@@ -103,7 +103,7 @@ func Parse(b []byte) (*Map, error) {
 		return nil, err
 	}
 	m.expand()
-	return m, m.check()
+	return m, m.Check()
 }
 
 func (m *Map) expand() {
@@ -141,7 +141,8 @@ func (m *Map) expand() {
 	m.Spawn1, m.Core1 = turn(m.Spawn), turn(m.Core)
 }
 
-func (m *Map) check() error {
+// Check looks for mistakes in the map. Clients run it on what a server sends.
+func (m *Map) Check() error {
 	g, err := m.Grid()
 	if err != nil {
 		return err

@@ -213,7 +213,7 @@ func LoadFS(fsys fs.FS) (*Set, error) {
 		}
 		s.Heroes = append(s.Heroes, h)
 	}
-	return s, s.check()
+	return s, s.Check()
 }
 
 func read(fsys fs.FS, name string, v any) error {
@@ -250,7 +250,8 @@ func (s *Set) Hero(id string) int {
 	return -1
 }
 
-func (s *Set) check() error {
+// Check looks for mistakes in the data. Clients run it on what a server sends.
+func (s *Set) Check() error {
 	r := &s.Rules
 	if r.TickRate <= 0 || r.SnapshotRate <= 0 || r.TickRate%r.SnapshotRate != 0 {
 		return fmt.Errorf("rules: tickRate must be a multiple of snapshotRate")

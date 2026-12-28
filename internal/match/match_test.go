@@ -1,0 +1,201 @@
+package match
+
+import (
+	"context"
+	"math"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	"gatepath/internal/data"
+	"gatepath/internal/nav"
+	"gatepath/internal/netclient"
+	"gatepath/internal/proto"
+	"gatepath/internal/sim"
+	"gatepath/internal/transport"
+	"gatepath/maps"
+)
+
+func seats() []SeatConfig {
+	return []SeatConfig{
+		{Team: 0, Hero: "cinder", Name: "Ann", Token: "a"}, {Team: 0, Hero: "wick"}, {Team: 0, Hero: "basalt"},
+		{Team: 1, Hero: "cinder", Name: "Bo", Token: "b"}, {Team: 1, Hero: "wick"}, {Team: 1, Hero: "basalt"}}
+}
+
+func start(t *testing.T) (*Match, context.Context) {
+	t.Helper()
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(Config{ID: "t", Map: maps.Default, Seed: 3, Seats: seats()}, set, maps.FS, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	return m, ctx
+}
+
+func join(t *testing.T, m *Match, ctx context.Context, token string, drop func() bool) *netclient.Client {
+	t.Helper()
+	a, b := transport.Pipe(drop)
+	go m.Serve(ctx, b)
+	jctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	c, err := netclient.Join(jctx, a, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// tick runs clients at the match's rate for a while.
+func tick(d time.Duration, f func()) {
+	tk := time.NewTicker(time.Second / 30)
+	defer tk.Stop()
+	for end := time.Now().Add(d); time.Now().Before(end); {
+		<-tk.C
+		f()
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	m, ctx := start(t)
+	go m.Run(ctx)
+	for _, h := range []proto.Hello{{Version: proto.Version, Token: "wrong"}, {Version: proto.Version}, {Version: 0, Token: "a"}} {
+		a, b := transport.Pipe(nil)
+		go m.Serve(ctx, b)
+		_ = a.Send(proto.EncodeJSON(proto.MsgHello, h))
+		r, err := a.Recv(ctx)
+		if err != nil || r[0] != proto.MsgRefuse {
+			t.Errorf("%+v got %v, %v", h, r, err)
+		}
+	}
+}
+
+// The client's guess at where its own hero is must agree with the server,
+// also over a network that loses datagrams.
+func TestPrediction(t *testing.T) {
+	t.Parallel()
+	for name, loss := range map[string]float64{"clean": 0, "lossy": 0.2} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, ctx := start(t)
+			a := join0(t, m, ctx, "a", func() bool { return loss > 0 && rand.Float64() < loss })
+			b := join0(t, m, ctx, "b", nil)
+			go m.Run(ctx)
+			n := 0
+			worst := 0.0
+			var prev nav.Vec
+			tick(4*time.Second, func() {
+				n++
+				o := nav.Order{Kind: nav.Point, At: nav.Vec{X: 8, Y: 60}}
+				if n > 60 {
+					o = nav.Order{Kind: nav.Dir, At: nav.Vec{X: math.Sin(float64(n) / 20), Y: math.Cos(float64(n) / 20)}}
+				}
+				a.Update(o)
+				b.Update(nav.Order{})
+				p := a.Me()
+				if n > 25 {
+					worst = max(worst, p.Dist(prev))
+				}
+				prev = p
+			})
+			if a.Err != nil {
+				t.Fatal(a.Err)
+			}
+			// Walking is 0.127 a tick; a visible jump is much more.
+			if worst > 0.4 {
+				t.Errorf("the hero jumped %.2f tiles in one tick", worst)
+			}
+			if a.Me().Dist(m.World().Map.Spawn.Vec()) < 2 {
+				t.Errorf("the hero never left: %v", a.Me())
+			}
+			// Stand still: both must agree on the spot.
+			tick(700*time.Millisecond, func() { a.Update(nav.Order{Kind: nav.Stop}); b.Update(nav.Order{}) })
+			if d := a.Me().Dist(a.Last().Self.Pos); d > 0.02 {
+				t.Errorf("client and server %.3f tiles apart at rest", d)
+			}
+		})
+	}
+}
+
+func join0(t *testing.T, m *Match, ctx context.Context, token string, drop func() bool) *netclient.Client {
+	ch := make(chan *netclient.Client, 1)
+	go func() { ch <- join(t, m, ctx, token, drop) }()
+	// Before Run starts, messages for the match have to be taken by hand.
+	for {
+		select {
+		case c := <-ch:
+			return c
+		case i := <-m.in:
+			m.take(i)
+		case <-time.After(3 * time.Second):
+			t.Fatal("nobody let in")
+		}
+	}
+}
+
+// What a team doesn't see must not be in what is sent to it.
+func TestNoLeaks(t *testing.T) {
+	m, _ := start(t)
+	w := m.World()
+	foe := w.Heroes[3]
+	ids := func(s *proto.Snapshot) map[uint16]bool {
+		r := map[uint16]bool{}
+		for _, u := range s.Units {
+			r[u.ID] = true
+		}
+		return r
+	}
+	m.Step()
+	if ids(m.see(0))[foe.ID] {
+		t.Fatal("told team 0 where an enemy at home is")
+	}
+	if !ids(m.see(1))[foe.ID] {
+		t.Fatal("didn't tell a team about its own hero")
+	}
+	// A cast and a bolt out of sight stay out of sight.
+	foe.Hero.Ready[0] = 0
+	if r := w.Cast(3, 0, foe.Pos().Add(nav.Vec{Y: 3}), 0); r != sim.OK {
+		t.Fatal(r)
+	}
+	for range 15 {
+		m.Step()
+		for _, e := range m.heard(0) {
+			if e.Unit == foe.ID || e.Src == foe.ID {
+				t.Errorf("team 0 heard %+v", e)
+			}
+		}
+		if n := len(m.see(0).Shots); n != 0 {
+			t.Errorf("team 0 sees %d shots", n)
+		}
+	}
+	// In sight, both see it all.
+	w.Heroes[0].Move.Place(nav.Vec{X: 8, Y: 44})
+	foe.Move.Place(nav.Vec{X: 8, Y: 40})
+	for range 4 {
+		m.Step()
+	}
+	if !ids(m.see(0))[foe.ID] {
+		t.Error("an enemy in plain sight is missing")
+	}
+}
+
+func TestBotTakesOver(t *testing.T) {
+	t.Parallel()
+	m, ctx := start(t)
+	a := join0(t, m, ctx, "a", nil)
+	b := join0(t, m, ctx, "b", nil)
+	go m.Run(ctx)
+	tick(500*time.Millisecond, func() { a.Update(nav.Order{Kind: nav.Stop}); b.Update(nav.Order{}) })
+	home := a.Me()
+	a.Close()
+	tick(2500*time.Millisecond, func() { b.Update(nav.Order{}) })
+	a = join(t, m, ctx, "a", nil)
+	tick(300*time.Millisecond, func() { a.Update(nav.Order{Kind: nav.Stop}); b.Update(nav.Order{}) })
+	if a.Me().Dist(home) < 2 {
+		t.Errorf("the hero stood at %v while its player was gone", a.Me())
+	}
+}

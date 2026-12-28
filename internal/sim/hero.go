@@ -465,3 +465,6 @@ func (w *World) Win(team int) {
 		w.emit(Event{Kind: EvEnd, Arg: uint8(team)})
 	}
 }
+
+// Casting reports whether a hero is winding an ability up.
+func (u *Unit) Casting() bool { return u.Hero != nil && u.Hero.cast != nil }
