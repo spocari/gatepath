@@ -19,6 +19,7 @@ Client to lobby, `type` and what goes with it:
 | `create` | `hero` | a room on the lobby's servers |
 | `join` | `code`, `hero` | a room |
 | `hero`, `team`, `start` | `hero`, `team` | in a room; only its leader starts |
+| `here` | | go on with a match whose ticket says `elsewhere`: the player is on it in another window or on another device |
 | `leave` | | the queue, room or match |
 
 The lobby answers with its whole view of the client each time that changes:
@@ -41,6 +42,20 @@ the ways to reach the match server:
 ```
 
 `GET /status` tells how many people and matches there are.
+
+### Accounts
+
+`POST /account/register`, `login`, `reset` or `logout`, JSON:
+
+```json
+{"session": "…", "name": "Kay", "password": "…", "code": "…"}
+```
+
+`session` is the client's own, as in `hello`; it is what gets signed in or
+out. `code`, the recovery code, goes with `reset` only. The answer has `error`,
+in words to show, or `name`, and after `register` and `reset` a new `recovery`
+code. The lobby then sends its WebSocket clients of that session a new state,
+whose `account` is the name signed in.
 
 ## Match
 

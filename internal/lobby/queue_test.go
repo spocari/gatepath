@@ -30,7 +30,7 @@ func queueOf(t *testing.T, ws ...waiting) *Lobby {
 	l.stop()
 	size := set.Rules.TeamSize
 	for i, w := range ws {
-		p := &player{session: fmt.Sprintf("player %d", i), hero: w.hero, anyone: w.anyone,
+		p := &player{key: fmt.Sprintf("player %d", i), hero: w.hero, anyone: w.anyone,
 			since: time.Now().Add(-time.Duration(w.waited * float64(time.Second)))}
 		// Play against a stand-in until the rating is about right.
 		for n := 0; n < 3000 && math.Abs(l.rating(p).Rating-w.rating) > 8; n++ {
@@ -39,7 +39,7 @@ func queueOf(t *testing.T, ws ...waiting) *Lobby {
 				win = 1
 			}
 			foe := fmt.Sprintf("foe %d %d", i, n)
-			l.cfg.Book.Record([]rating.Seat{{Key: rating.Key(p.session)}, {Key: foe, Team: 1}}, win, size)
+			l.cfg.Book.Record([]rating.Seat{{Key: p.key}, {Key: foe, Team: 1}}, win, size)
 		}
 		l.queue = append(l.queue, p)
 	}
@@ -197,7 +197,7 @@ func BenchmarkPick(b *testing.B) {
 	l := New(Config{Set: set})
 	l.stop()
 	for i := range 1000 { // all of one role: no match, so the most work
-		l.queue = append(l.queue, &player{session: fmt.Sprint(i), hero: "wick", since: time.Now()})
+		l.queue = append(l.queue, &player{key: fmt.Sprint(i), hero: "wick", since: time.Now()})
 	}
 	for b.Loop() {
 		l.pick()

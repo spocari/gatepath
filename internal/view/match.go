@@ -1055,8 +1055,13 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 
 // leave goes back to the menu.
 func (m *matchScene) leave() {
-	m.c.Close()
 	m.a.home.leftMatch()
+	m.shut()
+}
+
+// shut closes the match here without leaving it.
+func (m *matchScene) shut() {
+	m.c.Close()
 	m.a.match = nil
 	m.a.in.cancel()
 	m.a.snd.scene(false)

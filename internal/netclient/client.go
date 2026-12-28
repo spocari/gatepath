@@ -55,6 +55,7 @@ type Client struct {
 	started time.Time
 	Rtt     float64 // seconds, smoothed
 	Err     error   // set once the connection is over
+	Moved   bool    // it is over because the player joined from somewhere else
 }
 
 // Join says hello on a connection and waits to be let in.
@@ -203,6 +204,8 @@ func (c *Client) take(b []byte) {
 		if proto.DecodeJSON(b, &s) == nil && len(s.Seats) == len(c.Welcome.Seats) {
 			c.Scores = s
 		}
+	case proto.MsgRefuse: // once we were in, the only reason there is
+		c.Moved = true
 	case proto.MsgNo:
 		c.Refused = string(b[1:])
 	case proto.MsgPong:

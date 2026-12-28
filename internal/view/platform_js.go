@@ -45,3 +45,14 @@ func insets() (top, bottom int) {
 	v := f.Invoke()
 	return v.Index(0).Int(), v.Index(1).Int()
 }
+
+// account opens the page's sign-in form, or for somebody signed in the one
+// to sign out.
+func account(session, name string) bool {
+	f := js.Global().Get("gatepathAccount")
+	if f.Type() != js.TypeFunction {
+		return false
+	}
+	f.Invoke(session, name)
+	return true
+}

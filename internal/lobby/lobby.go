@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"gatepath/internal/account"
 	"gatepath/internal/data"
 	"gatepath/internal/host"
 	"gatepath/internal/match"
@@ -38,9 +39,11 @@ type Config struct {
 	RolesFor   time.Duration
 	BotsAfter  time.Duration
 	Ladder     *rating.Ladder
-	Book       *rating.Book // everyone's ratings; nil keeps them in memory
-	MaxMatches int          // running at once on Host
-	NoRemote   bool         // don't let players host rooms on their own machines
+	Book       *rating.Book   // everyone's ratings; nil keeps them in memory
+	Accounts   *account.Store // nil keeps them in memory
+	Proxy      bool           // the lobby is behind a proxy: X-Forwarded-For says who asks
+	MaxMatches int            // running at once on Host
+	NoRemote   bool           // don't let players host rooms on their own machines
 	Log        func(string)
 }
 
@@ -55,14 +58,19 @@ type Lobby struct {
 	queue   []*player // longest waiting first
 	rooms   map[string]*room
 	matches map[string]*running
-	bySess  map[string]*ticket
+	byKey   map[string]*ticket // matches people are in, by player.key
 	remotes map[*host.Remote]bool
+
+	limits limits
 }
 
 type player struct {
 	conn    transport.Conn
-	session string
-	name    string
+	session string // the browser's secret
+	key     string // who they are, to ratings and matches; see keyOf
+	called  string // the name they gave
+	name    string // the name others see
+	account bool   // signed in
 	hero    string
 	via     string // host name of the lobby as the player knows it
 	since   time.Time
@@ -94,9 +102,10 @@ type rated struct {
 
 type ticket struct {
 	Ticket
-	run  *running
-	name string
-	hero string
+	holder *player // the connection that plays it
+	run    *running
+	name   string
+	hero   string
 }
 
 // New makes a lobby and starts its clock.
@@ -109,6 +118,9 @@ func New(cfg Config) *Lobby {
 	}
 	if cfg.Book == nil {
 		cfg.Book, _ = rating.Open(cfg.Ladder, "")
+	}
+	if cfg.Accounts == nil {
+		cfg.Accounts, _ = account.Open("")
 	}
 	if cfg.RolesFor == 0 {
 		cfg.RolesFor = time.Duration(cfg.Ladder.RolesFor * float64(time.Second))
@@ -123,7 +135,7 @@ func New(cfg Config) *Lobby {
 		cfg.Log = func(string) {}
 	}
 	l := &Lobby{cfg: cfg, players: map[*player]bool{}, rooms: map[string]*room{}, matches: map[string]*running{},
-		bySess: map[string]*ticket{}, remotes: map[*host.Remote]bool{}}
+		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, limits: newLimits()}
 	l.ctx, l.stop = context.WithCancel(context.Background())
 	go func() {
 		t := time.NewTicker(time.Second)
@@ -155,6 +167,7 @@ func (l *Lobby) Close() {
 // Routes adds the lobby's addresses to a server.
 func (l *Lobby) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /lobby", l.serveClient)
+	mux.HandleFunc("POST /account/{what}", l.serveAccount)
 	mux.HandleFunc("GET /m/{id}", l.serveMatch)
 	mux.HandleFunc("GET /status", l.serveStatus)
 	mux.HandleFunc("GET /host", l.serveHost)
@@ -231,29 +244,30 @@ func (l *Lobby) request(p *player, q Request) {
 	}
 	switch q.Type {
 	case "hello":
-		p.name = match.CleanName(q.Name)
+		p.called = match.CleanName(q.Name)
 		if p.session == "" { // for good: ratings go by it
 			p.session = host.Ticket()
 			if len(q.Session) >= 16 && len(q.Session) <= 64 {
 				p.session = q.Session
 			}
 		}
+		l.identify(p)
 		if p.room != nil {
 			l.updateRoom(p.room)
 		}
 	case "queue":
 		p.anyone = q.Anyone
-		if l.bySess[p.session] != nil {
+		if l.byKey[p.key] != nil {
 			return // still in a match
 		}
 		if !slices.Contains(l.queue, p) {
 			l.leave(p)
-			// The same player in another tab gives way, or they could meet
+			// The same player in another tab or browser gives way, or they could meet
 			// themselves.
 			for _, o := range slices.Clone(l.queue) {
-				if o.session == p.session {
+				if o.key == p.key {
 					l.leave(o)
-					o.err = "You are looking for a match in another tab."
+					o.err = "You are looking for a match in another window."
 					l.update(o)
 				}
 			}
@@ -306,9 +320,13 @@ func (l *Lobby) request(p *player, q Request) {
 			h = r.remote
 		}
 		l.launch(slices.Clone(r.members), teams, h, true, false, r.code)
+	case "here":
+		if t := l.byKey[p.key]; t != nil {
+			t.holder = p
+		}
 	case "leave":
 		l.leave(p)
-		delete(l.bySess, p.session)
+		delete(l.byKey, p.key)
 	}
 }
 
@@ -374,7 +392,10 @@ func (l *Lobby) updateRoom(r *room) {
 func (l *Lobby) update(p *player) {
 	s := Status{State: "idle", Online: len(l.players), Error: p.err}
 	p.err = ""
-	if p.session != "" {
+	if p.key != "" {
+		if p.account {
+			s.Account = p.name
+		}
 		x := l.rating(p)
 		s.Rating, s.Rank = int(math.Round(x.Rating)), l.cfg.Ladder.Rank(x.Rating)
 		s.Games, s.Change = x.Games, int(math.Round(x.Last))
@@ -397,8 +418,13 @@ func (l *Lobby) update(p *player) {
 			s.Reach = int(l.reach(p))
 		}
 	}
-	if t := l.bySess[p.session]; t != nil && p.session != "" {
-		s.State, s.Ticket = "match", &t.Ticket
+	if t := l.byKey[p.key]; t != nil {
+		if !l.players[t.holder] {
+			t.holder = p
+		}
+		tk := t.Ticket
+		tk.Elsewhere = t.holder != p
+		s.State, s.Ticket = "match", &tk
 	}
 	l.tell(p, s)
 }
@@ -492,7 +518,7 @@ func (l *Lobby) launch(ps []*player, teams []int, h host.Host, custom, counts bo
 		if counts {
 			for i, p := range ps {
 				seat := slices.IndexFunc(cfg.Seats, func(s match.SeatConfig) bool { return s.Token == tokens[i] })
-				m.rated = append(m.rated, rated{rating.Key(p.session), seat})
+				m.rated = append(m.rated, rated{p.key, seat})
 			}
 		}
 		l.matches[m.id] = m
@@ -504,8 +530,8 @@ func (l *Lobby) launch(ps []*player, teams []int, h host.Host, custom, counts bo
 			}
 			o := run.Direct(name)
 			o.WebSocket = "/m/" + m.id
-			t := &ticket{Ticket: Ticket{Match: m.id, Token: tokens[i], Offer: o, Custom: custom}, run: m}
-			l.bySess[p.session] = t
+			t := &ticket{Ticket: Ticket{Match: m.id, Token: tokens[i], Offer: o, Custom: custom}, holder: p, run: m}
+			l.byKey[p.key] = t
 			l.update(p)
 		}
 		go l.watch(m)
@@ -520,9 +546,9 @@ func (l *Lobby) watch(m *running) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.matches, m.id)
-	for s, t := range l.bySess {
+	for k, t := range l.byKey {
 		if t.run == m {
-			delete(l.bySess, s)
+			delete(l.byKey, k)
 		}
 	}
 	for p := range l.players {
@@ -536,13 +562,15 @@ func (l *Lobby) watch(m *running) {
 func (l *Lobby) rate(m *running, res match.Result) {
 	var seats []rating.Seat
 	size := l.cfg.Set.Rules.TeamSize
+	l.mu.Lock() // a guest among them may be making an account; see inherit
 	for _, r := range m.rated {
-		if r.seat >= len(res.Seats) {
-			return
+		if r.seat < len(res.Seats) {
+			seats = append(seats, rating.Seat{Key: r.key, Team: r.seat / size, Left: res.Seats[r.seat].Gone})
 		}
-		seats = append(seats, rating.Seat{Key: r.key, Team: r.seat / size, Left: res.Seats[r.seat].Gone})
 	}
-	if l.cfg.Book.Record(seats, res.Winner, size) {
+	counts := len(seats) == len(m.rated) && l.cfg.Book.Record(seats, res.Winner, size)
+	l.mu.Unlock()
+	if counts {
 		if err := l.cfg.Book.Save(); err != nil {
 			l.cfg.Log("ratings not saved: " + err.Error())
 		}

@@ -131,6 +131,7 @@ Hurting someone shows you to them for 1.5 s.
 | `internal/match` | seats, joining, who may see what, bots stepping in |
 | `internal/host` | runs matches in the lobby, in a process, or on a player's machine |
 | `internal/lobby` | queue, rooms, relaying |
+| `internal/account` | names, passwords, who is signed in |
 | `internal/rating` | ratings, ranks, how far the queue looks |
 | `internal/netclient` | prediction and interpolation |
 | `internal/view` | drawing, sound, touch, menus |
@@ -176,12 +177,48 @@ and players can opt out with **Any rank**. The rest are defaults, all in
 - Leaving gains nothing from a win and costs a loss in full. A match everyone
   abandons doesn't count.
 
-**Who a player is.** There are no accounts yet. A rating belongs to the random
-id the browser keeps, so clearing site data or changing device starts over,
-and anyone who wants a fresh rating can have one. Accounts would fix that.
-
 Ratings are kept in one file, `lobby -ratings ratings.json`, rewritten after
-each match that counts. It holds hashes of those ids, never the ids or names.
+each match that counts.
+
+### Accounts
+
+As K asked, so that a rating follows the player across devices. How they work
+is a default:
+
+- **Guests stay welcome.** Nobody needs an account to play, be rated or join
+  a room. A guest's rating belongs to the random id their browser keeps.
+- **An account is a name and a password.** No email, so nothing to verify and
+  no mail server to run. Making one takes the guest's rating along; signing in
+  to an existing one leaves the guest's behind in that browser.
+- **A lost password** needs the recovery code shown once when the account was
+  made. It sets a new password, signs other devices out and gives a new code.
+  Lose both and the account is gone: that is the price of no email.
+- **One player, many devices.** They share a rating and a running match, so a
+  match can go on on another device: press **Play it here** there. They can't
+  queue twice.
+- **Names** have 3 to 16 letters, digits, `-` or `_`, whatever the case. An
+  account plays under its name; a guest using it is shown as "(guest)".
+- A second account is still easy to make, so a strong player can start over
+  among beginners. Faster steps in the first 10 matches shorten that; nothing
+  prevents it.
+
+Safety:
+
+- Passwords are kept as PBKDF2-SHA256 with 600,000 rounds and a salt each;
+  sessions and recovery codes as hashes. `accounts.json` is readable only by
+  the user the lobby runs as.
+- The sign-in form belongs to the page, not the game, so passwords never pass
+  through the WebAssembly and password managers work.
+- Signing in ties the browser's session to the account; at most 10 browsers,
+  and 90 days after the last visit.
+- Limits: 10 wrong passwords for a name, then one a minute; 20 tries from an
+  address, then one every 15 seconds; 5 new accounts from an address, then one
+  every 10 minutes. Somebody can use up the first to keep a player from signing
+  in on a new device, but not from playing where they already are.
+- **Serve the lobby over https before letting people in.** On plain http
+  passwords and sessions can be read on the way; the form says so.
+- Behind a proxy start the lobby with `-proxy`, or everyone shares one
+  address's limits. Without a proxy leave it off, or anyone can dodge them.
 
 ## Network model
 
@@ -284,11 +321,11 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
 ## Limits today
 
 - One map, three heroes, one song.
-- No accounts, chat, pings on the map, spectators or replays.
+- No chat, pings on the map, spectators or replays.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes;
   a few stall for 40.
 - The lobby keeps everything in memory: restarting it forgets rooms and the
-  queue (ratings are kept), and it can't be spread over several machines.
+  queue (ratings and accounts are kept), and it can't be spread over several machines.
 
 ## Open choices
 
@@ -301,8 +338,7 @@ Each works as described above until you say otherwise.
 5. **Match length.** About 10 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
-7. **Accounts**, so a rating follows the player and not the browser.
-8. **A licence for this repository.** None is set, so nobody else may use it.
+7. **A licence for this repository.** None is set, so nobody else may use it.
    ebistack has no licence file in its repository either; it is used here on
    K's word that it is K's own.
 

@@ -22,7 +22,7 @@ func (l *Lobby) reach(p *player) float64 {
 	return l.cfg.Ladder.Reach(time.Since(p.since).Seconds())
 }
 
-func (l *Lobby) rating(p *player) rating.Player { return l.cfg.Book.Get(rating.Key(p.session)) }
+func (l *Lobby) rating(p *player) rating.Player { return l.cfg.Book.Get(p.key) }
 
 func (l *Lobby) role(p *player) string { return l.cfg.Set.Heroes[l.cfg.Set.Hero(p.hero)].Role }
 

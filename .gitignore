@@ -4,3 +4,4 @@
 go.work
 go.work.sum
 /ratings.json*
+/accounts.json*

@@ -13,11 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"math"
-	"os"
-	"path/filepath"
 	"sync"
+
+	"gatepath/internal/jsonfile"
 )
 
 //go:embed ladder.json
@@ -122,15 +121,8 @@ func Open(l *Ladder, path string) (*Book, error) {
 	if path == "" {
 		return b, nil
 	}
-	f, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return b, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(f, &b.players)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("ratings in %s: %w", path, err)
+	if err := jsonfile.Read(path, &b.players); err != nil {
+		return nil, err
 	}
 	return b, nil
 }
@@ -196,8 +188,18 @@ func (b *Book) Record(seats []Seat, winner, size int) bool {
 	return true
 }
 
-// Save writes the book down if anything changed since the last time. The
-// file is replaced whole, so a crash leaves the old one or the new one.
+// Move gives what one key has to another, which must be new.
+func (b *Book) Move(from, to string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p, ok := b.players[from]; ok {
+		b.players[to] = p
+		delete(b.players, from)
+		b.changes++
+	}
+}
+
+// Save writes the book down if anything changed since the last time.
 func (b *Book) Save() error {
 	if b.path == "" {
 		return nil
@@ -215,22 +217,7 @@ func (b *Book) Save() error {
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(b.path), filepath.Base(b.path)+".*")
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(out)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), b.path)
-	}
-	if err != nil {
-		_ = os.Remove(f.Name())
+	if err := jsonfile.Write(b.path, out); err != nil {
 		return err
 	}
 	b.saved = n

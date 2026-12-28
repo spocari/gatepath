@@ -29,6 +29,22 @@ canvas { image-rendering: pixelated; touch-action: none; }
 	position: fixed; visibility: hidden; pointer-events: none;
 	padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
 }
+#account {
+	box-sizing: border-box; width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+	padding: 18px; background: #1a212c; color: #dfe6ef; border: 1px solid #46536a; touch-action: auto;
+}
+#account::backdrop { background: #0b0e13cc; }
+#account h2 { margin: 0 0 12px; font-size: 18px; color: #ffe6a0; }
+#account form { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+#account label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b7c1cf; }
+/* 16px, or iOS zooms in on a field that is tapped */
+#account input { font: 16px system-ui, sans-serif; padding: 10px; color: #fff; background: #10141c; border: 1px solid #46536a; user-select: text; -webkit-user-select: text; }
+#account button { font: inherit; min-height: 44px; color: #eaf2ff; background: #232c3a; border: 1px solid #46536a; }
+#account button.main { background: #2b4a7a; border-color: #4aa3ff; }
+#account button.link { min-height: 32px; background: none; border: 0; color: #8cc4ff; text-decoration: underline; }
+#account p { margin: 0; font-size: 13px; }
+#account .bad { color: #ff8f86; }
+#account code { display: block; padding: 12px 4px; text-align: center; font-size: 17px; color: #ffd666; background: #10141c; user-select: all; -webkit-user-select: all; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -40,6 +56,22 @@ canvas { image-rendering: pixelated; touch-action: none; }
 	<div id="say">Loading</div>
 	<button id="again" hidden>Reload</button>
 </div>
+<dialog id="account">
+	<h2 id="a-title"></h2>
+	<form id="a-form">
+		<p id="a-text"></p>
+		<code id="a-code" hidden></code>
+		<p id="a-plain" class="bad" hidden>This page isn't encrypted: anyone on this network could read the password. Use one you use nowhere else.</p>
+		<label id="a-name">Name<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16"></label>
+		<label id="a-recover">Recovery code<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"></label>
+		<label id="a-pass"><span></span><input name="password" type="password" maxlength="128"></label>
+		<p id="a-err" class="bad" role="alert"></p>
+		<button id="a-go" class="main" type="submit"></button>
+		<button id="a-other" class="link" type="button"></button>
+		<button id="a-lost" class="link" type="button">Lost your password?</button>
+		<button id="a-close" type="button">Close</button>
+	</form>
+</dialog>
 <script src="wasm_exec.js"></script>
 <script>
 'use strict';
@@ -53,7 +85,95 @@ window.gatepathInsets = () => {
 
 // Long presses, pinches and swipes belong to the game.
 for (const e of ['contextmenu', 'gesturestart', 'dblclick'])
-	document.addEventListener(e, x => x.preventDefault(), { passive: false });
+	document.addEventListener(e, x => at('account').contains(x.target) || x.preventDefault(), { passive: false });
+
+// Accounts. The form is the page's own and not the game's, so that phones
+// bring up the right keyboard and password managers can fill it in. The lobby
+// tells the game itself once somebody has signed in or out.
+const account = (() => {
+	const box = at('account'), form = at('a-form');
+	const pages = {
+		login: { title: 'Sign in', name: 1, pass: 'Password', auto: 'current-password', go: 'Sign in',
+			other: ['register', 'No account? Make one'], lost: 1 },
+		register: { title: 'Make an account', text: 'Your rating comes along and follows you to other devices.',
+			name: 1, pass: 'Password, at least 8 characters', auto: 'new-password', go: 'Make it', other: ['login', 'Have one? Sign in'] },
+		reset: { title: 'New password', text: 'With the recovery code you got with your account or your last new password. Other devices are signed out.',
+			name: 1, code: 1, pass: 'New password, at least 8 characters', auto: 'new-password', go: 'Set it', other: ['login', 'Back to signing in'] },
+		logout: { title: '', text: 'You are signed in on this device.', go: 'Sign out' },
+		saved: { title: 'Recovery code', text: 'The only way back in if you lose your password. It is shown this once: write it down.', go: 'I have it' },
+	};
+	let session = '', page = '';
+
+	function show(what, title) {
+		page = what;
+		const p = pages[what];
+		at('a-title').textContent = title || p.title;
+		at('a-text').textContent = p.text || '';
+		at('a-text').hidden = !p.text;
+		at('a-code').hidden = what !== 'saved';
+		at('a-plain').hidden = !p.pass || window.isSecureContext;
+		for (const [id, on, field] of [['a-name', p.name, 'username'], ['a-recover', p.code, 'code'], ['a-pass', p.pass, 'password']]) {
+			at(id).hidden = !on;
+			form.elements[field].required = !!on;
+			form.elements[field].disabled = !on;
+		}
+		at('a-pass').firstChild.textContent = p.pass || '';
+		form.elements.password.autocomplete = p.auto || 'off';
+		form.elements.password.value = '';
+		at('a-err').textContent = '';
+		at('a-go').textContent = p.go;
+		at('a-other').hidden = !p.other;
+		at('a-other').textContent = p.other ? p.other[1] : '';
+		at('a-lost').hidden = !p.lost;
+		at('a-close').hidden = what === 'saved';
+	}
+
+	form.addEventListener('submit', async e => {
+		e.preventDefault();
+		if (page === 'saved') return box.close();
+		const f = form.elements, ask = { session };
+		if (pages[page].name) ask.name = f.username.value.trim();
+		if (pages[page].code) ask.code = f.code.value;
+		if (pages[page].pass) ask.password = f.password.value;
+		at('a-go').disabled = true;
+		at('a-err').textContent = '';
+		let got;
+		try {
+			const res = await fetch('account/' + page, {
+				method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask),
+			});
+			got = await res.json();
+		} catch {
+			got = { error: "Can't reach the server." };
+		}
+		at('a-go').disabled = false;
+		if (got.error) {
+			at('a-err').textContent = got.error;
+			return;
+		}
+		if (!got.recovery) return box.close();
+		show('saved');
+		at('a-code').textContent = got.recovery;
+	});
+	at('a-other').onclick = () => show(pages[page].other[0]);
+	at('a-lost').onclick = () => show('reset');
+	at('a-close').onclick = () => box.close();
+	box.addEventListener('cancel', e => page === 'saved' && e.preventDefault()); // Escape would lose the code
+	box.addEventListener('close', () => {
+		form.reset();
+		at('a-code').textContent = '';
+		document.querySelector('canvas')?.focus();
+	});
+
+	// The game calls this: its session, and who is signed in or ''.
+	return (mine, name) => {
+		if (box.open) return;
+		session = mine;
+		show(name ? 'logout' : 'login', name);
+		box.showModal();
+	};
+})();
+window.gatepathAccount = account;
 
 function stop(text) {
 	at('load').hidden = false;

@@ -38,6 +38,7 @@ type App struct {
 	match       *matchScene
 	joining     <-chan joined
 	ticket      proto.LobbyTicket // of the match being played or joined
+	away        string            // a match this player went on with on another device
 	ticks       int
 	retry       int // ticks before trying to connect again
 	fails       int
@@ -145,9 +146,16 @@ func (a *App) Draw(dst *ebiten.Image) {
 // found is called whenever the lobby says which match this player is in.
 func (a *App) found(t *proto.LobbyTicket) {
 	if t == nil {
+		a.away = ""
 		if a.match == nil {
 			a.ticket = proto.LobbyTicket{}
 		}
+		return
+	}
+	if t.Elsewhere && a.match == nil && a.ticket.Match != t.Match {
+		a.away = t.Match
+	}
+	if t.Match == a.away {
 		return
 	}
 	if t.Match == a.ticket.Match {
@@ -180,9 +188,21 @@ func (a *App) enter() {
 // lost is a match whose connection broke: phones do that whenever they
 // change networks. Keep the picture up and connect again.
 func (a *App) lost() {
+	if a.match.c.Moved {
+		// Coming back would only throw the other device out.
+		a.away, a.ticket = a.ticket.Match, proto.LobbyTicket{}
+		a.match.shut()
+		return
+	}
 	if a.ticket.Match == "" {
 		a.match.leave()
 	}
+}
+
+// here takes a match back from another device.
+func (a *App) here() {
+	a.away = ""
+	a.home.ask(proto.LobbyRequest{Type: "here"})
 }
 
 func (a *App) giveUp() {

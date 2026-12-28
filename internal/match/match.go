@@ -303,7 +303,9 @@ func (m *Match) take(i incoming) {
 		return
 	case i.msg == nil:
 		if s.conn != nil {
-			s.conn.Close("you joined from somewhere else")
+			const why = "you joined from somewhere else"
+			_ = s.conn.Send(append([]byte{proto.MsgRefuse}, why...)) // so that it doesn't come back
+			s.conn.Close(why)
 		}
 		s.conn = i.conn
 		s.orders, s.ack = nil, 0

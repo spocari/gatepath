@@ -22,3 +22,6 @@ func prompt(what, was string) (string, bool) {
 }
 
 func insets() (top, bottom int) { return 0, 0 }
+
+// account has no form to open: accounts are the page's business.
+func account(session, name string) bool { return false }

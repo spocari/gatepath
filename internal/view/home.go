@@ -46,7 +46,10 @@ type dialed struct {
 const homeMarkup = `
 <div id="page">
 	<div id="title"></div>
-	<div id="name" class="line" data-act="name"></div>
+	<div id="who">
+		<div id="name" class="line" data-act="name"></div>
+		<div id="sign" class="line" data-act="account"></div>
+	</div>
 	<div id="rank"></div>
 	<div id="heroes"></div>
 	<div id="about"></div>
@@ -60,6 +63,7 @@ const homeCSS = `
 #title { height: 56px; pointer-events: none; }
 .line { background: #1a212c; border: 1px solid #39424f; padding: 15px 10px; color: #dfe6ef; text-align: center; }
 .line:hover { border: 1px solid #ffd666; }
+#who { display: flex; gap: 6px; }
 #rank { text-align: center; color: #ffd666; pointer-events: none; }
 #heroes { display: flex; gap: 6px; }
 .pair { display: flex; gap: 6px; }
@@ -244,6 +248,8 @@ func (h *home) update() {
 	w := min(a.w-20, 360)
 	page := h.doc.ByID("page")
 	page.SetStyle("width", px(w))
+	h.doc.ByID("name").SetStyle("width", px(w-6-96))
+	h.doc.ByID("sign").SetStyle("width", px(96))
 	page.SetStyle("top", px(a.top+max(4, (a.h-a.top-a.bottom-540)/3)))
 	// A low window, or a phone on its side: what can be done without goes.
 	low := a.h-a.top-a.bottom < 670
@@ -286,7 +292,16 @@ func (h *home) update() {
 
 func (h *home) act(what string) {
 	switch what {
+	case "account":
+		h.a.in.cancel()
+		if !account(h.session, h.last.Account) {
+			h.err, h.errFor = "Accounts work in the browser only", 60*6
+		}
 	case "name":
+		if h.last.Account != "" { // that's their name, then
+			h.act("account")
+			return
+		}
 		if n, ok := prompt("Your name", h.name); ok && strings.TrimSpace(n) != "" {
 			h.name = strings.TrimSpace(n)
 			save("name", h.name)
@@ -305,6 +320,8 @@ func (h *home) act(what string) {
 		h.ask(proto.LobbyRequest{Type: what, Hero: h.hero})
 	case "leave", "start":
 		h.ask(proto.LobbyRequest{Type: what})
+	case "here":
+		h.a.here()
 	case "custom":
 		h.custom = !h.custom
 	case "join":
@@ -326,7 +343,12 @@ func (h *home) act(what string) {
 // build fills the page in for where the player stands.
 func (h *home) build() {
 	a, s := h.a, &h.last
-	h.doc.ByID("name").Text = h.name
+	name, sign := h.name, "Sign in"
+	if s.Account != "" {
+		name, sign = s.Account, "Account"
+	}
+	h.doc.ByID("name").Text = name
+	h.doc.ByID("sign").Text = sign
 	h.doc.ByID("err").Text = h.err
 	rank := ""
 	if s.Rank != "" {
@@ -356,7 +378,7 @@ func (h *home) build() {
 		about.Append(r, t, b)
 	}
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.anyone, h.conn != nil, a.snd.muted, h.pairs(a)})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.anyone, h.conn != nil, a.snd.muted, h.pairs(a), a.away})
 	if string(key) == h.shown {
 		return
 	}
@@ -403,6 +425,9 @@ func (h *home) build() {
 	switch {
 	case h.conn == nil:
 		text("text", "Connecting...")
+	case s.State == "match" && a.away != "":
+		text("text", "Your match goes on on another device.")
+		buttons(button{"Play it here", "here", ""})
 	case s.State == "match":
 		text("text", "Joining the match...")
 	case s.State == "queue":

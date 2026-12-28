@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"gatepath/internal/account"
 	"gatepath/internal/data"
 	"gatepath/internal/host"
 	"gatepath/internal/lobby"
@@ -38,6 +39,8 @@ func main() {
 	bots := flag.Duration("bots-after", 0, "how long the queue waits for people before bots fill in (default: ladder.json's, 3m)")
 	roles := flag.Duration("roles-for", 0, "how long the queue holds out for one of each role on both teams (default: ladder.json's, 20s)")
 	ratings := flag.String("ratings", "ratings.json", "file to keep players' ratings in; empty forgets them")
+	accounts := flag.String("accounts", "accounts.json", "file to keep players' accounts in; empty forgets them")
+	proxy := flag.Bool("proxy", false, "the lobby is behind a proxy: take players' addresses from X-Forwarded-For")
 	most := flag.Int("max-matches", 50, "matches to run at once")
 	noRemote := flag.Bool("no-remote-hosts", false, "don't let players host custom games on their own machines")
 	flag.Parse()
@@ -53,6 +56,10 @@ func main() {
 	book, err := rating.Open(ladder, *ratings)
 	if err != nil {
 		log.Fatal(err) // starting without it would write an empty one over it
+	}
+	people, err := account.Open(*accounts)
+	if err != nil {
+		log.Fatal(err)
 	}
 	say := func(s string) { log.Print(s) }
 	var h host.Host
@@ -73,7 +80,7 @@ func main() {
 		h = &host.Proc{Path: p, Args: args, Log: say}
 	}
 	l := lobby.New(lobby.Config{Set: set, Host: h, PublicName: *public, RolesFor: *roles, BotsAfter: *bots,
-		Ladder: ladder, Book: book,
+		Ladder: ladder, Book: book, Accounts: people, Proxy: *proxy,
 		MaxMatches: *most, NoRemote: *noRemote, Log: say})
 	mux := http.NewServeMux()
 	l.Routes(mux)

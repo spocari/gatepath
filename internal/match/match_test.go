@@ -199,3 +199,23 @@ func TestBotTakesOver(t *testing.T) {
 		t.Errorf("the hero stood at %v while its player was gone", a.Me())
 	}
 }
+
+// Two devices of one player: the newer has the hero, and the older is told
+// not to fight over it.
+func TestMovedElsewhere(t *testing.T) {
+	t.Parallel()
+	m, ctx := start(t)
+	a := join0(t, m, ctx, "a", nil)
+	b := join0(t, m, ctx, "b", nil)
+	go m.Run(ctx)
+	both := func() { a.Update(nav.Order{}); b.Update(nav.Order{}) }
+	tick(300*time.Millisecond, both)
+	again := join(t, m, ctx, "a", nil)
+	tick(500*time.Millisecond, func() { both(); again.Update(nav.Order{}) })
+	if a.Err == nil || !a.Moved {
+		t.Errorf("the older one: %v, moved %v", a.Err, a.Moved)
+	}
+	if again.Err != nil || again.Moved || b.Moved {
+		t.Errorf("the newer one: %v, moved %v", again.Err, again.Moved)
+	}
+}
