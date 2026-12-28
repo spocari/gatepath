@@ -32,6 +32,9 @@ type effects struct {
 	vamp, spellVamp    float64
 	attackSpeed, power float64
 	onHit, shield      float64
+	thorns, rebirth    float64
+	silence, hide      bool
+	undying            bool
 }
 
 // sum adds a unit's buffs up. Slows don't add: the strongest counts.
@@ -56,6 +59,9 @@ func (w *World) sum(u *Unit) {
 		e.power += b.Power
 		e.onHit += b.OnHit
 		e.shield += b.Shield
+		e.thorns += b.Thorns
+		e.rebirth = max(e.rebirth, b.Rebirth)
+		e.silence, e.hide, e.undying = e.silence || b.Silence, e.hide || b.Hide, e.undying || b.Undying
 	}
 	e.speed = (1 - slow) * (1 + haste)
 	e.healed = 1 - min(cut, 1)
@@ -69,9 +75,28 @@ func (u *Unit) Speed() float64 { return u.Stats.Speed * u.eff.speed }
 // Shield is how much damage its shields still take.
 func (u *Unit) Shield() float64 { return u.eff.shield }
 
+// Hidden reports whether the unit is trying not to be seen.
+func (u *Unit) Hidden() bool { return u.eff.hide }
+
+// show ends a unit's hiding, for striking or casting.
+func (w *World) show(u *Unit) {
+	if !u.eff.hide {
+		return
+	}
+	for i := range u.Buffs {
+		if b := &u.Buffs[i]; b.Hide {
+			b.Hide = false
+			if b.Effect == (data.Effect{Dur: b.Dur}) {
+				b.Left = 0
+			}
+		}
+	}
+	w.sum(u)
+}
+
 // Flags for clients: what a unit is under.
 const (
-	FlagStun uint8 = 1 << iota
+	FlagStun uint16 = 1 << iota
 	FlagRoot
 	FlagSlow
 	FlagHaste
@@ -79,12 +104,16 @@ const (
 	FlagWeak  // takes more, or is healed less
 	FlagRage  // attacks faster, harder or heals from it
 	FlagLinked
+	FlagSilence
+	FlagHide
+	FlagThorns
+	FlagSaved // won't die yet
 )
 
 // Flags sums up what the unit is under, for showing.
-func (u *Unit) Flags() uint8 {
-	var f uint8
-	set := func(on bool, bit uint8) {
+func (u *Unit) Flags() uint16 {
+	var f uint16
+	set := func(on bool, bit uint16) {
 		if on {
 			f |= bit
 		}
@@ -99,6 +128,10 @@ func (u *Unit) Flags() uint8 {
 		set(b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0, FlagWeak)
 		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0, FlagRage)
 		set(b.Share > 0, FlagLinked)
+		set(b.Silence, FlagSilence)
+		set(b.Hide, FlagHide)
+		set(b.Thorns > 0, FlagThorns)
+		set(b.Undying || b.Rebirth > 0, FlagSaved)
 	}
 	return f
 }
@@ -194,10 +227,31 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 			w.heal(src, src, amount*src.eff.spellVamp, true)
 		}
 	}
-	if u.HP <= 0 {
+	if u.HP <= 0 && !w.saved(u) {
 		w.kill(src, u)
 	}
+	if how == basic && u.Alive && u.eff.thorns > 0 && src != nil {
+		w.damage(u, src, full*u.eff.thorns, proc)
+	}
 	return amount
+}
+
+// saved keeps a unit from dying, if something on it does.
+func (w *World) saved(u *Unit) bool {
+	if u.eff.undying {
+		u.HP = 1
+		return true
+	}
+	if u.eff.rebirth <= 0 {
+		return false
+	}
+	u.HP = u.Stats.Health * u.eff.rebirth
+	for i := range u.Buffs {
+		u.Buffs[i].Rebirth = 0
+	}
+	w.sum(u)
+	w.emit(Event{Kind: EvSaved, Unit: u.ID, Pos: u.Pos()})
+	return true
 }
 
 func (u *Unit) blame(by uint16, at float64) {
@@ -240,6 +294,9 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 		if e.Damage > 0 {
 			w.damage(src, u, e.Damage*scale, spell)
 		}
+		if e.Missing > 0 && u.Alive && !u.Kind.Structure() {
+			w.damage(src, u, e.Missing*(u.Stats.Health-u.HP), spell)
+		}
 		if e.Heal > 0 {
 			w.heal(src, u, e.Heal*scale, false)
 		}
@@ -247,8 +304,12 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 			continue // nothing sticks to a building
 		}
 		if e.Push != 0 && u.Alive {
-			d := u.Pos().Sub(from).Norm().Mul(e.Push)
-			u.Move.Place(w.Grid.Slide(u.Team, u.Pos(), d))
+			d := u.Pos().Sub(from)
+			far := e.Push
+			if far < 0 { // to its feet and no further
+				far = min(0, max(far, src.Size+u.Size-d.Len()))
+			}
+			u.shove = d.Norm().Mul(far)
 		}
 		if e.Dur <= 0 || !u.Alive {
 			continue
@@ -257,7 +318,7 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 		e.OnHit *= scale
 		e.Regen *= scale
 		e.Burn *= scale
-		e.Damage, e.Heal, e.Push = 0, 0, 0
+		e.Damage, e.Heal, e.Push, e.Missing = 0, 0, 0, 0
 		b := Buff{Effect: e, Left: e.Dur, Src: src.ID, Tag: tag<<3 | uint8(i&7)}
 		found := false
 		for j := range u.Buffs {
@@ -274,8 +335,30 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 				u.Hero.cast = nil
 			}
 		}
+		if e.Silence && u.Hero != nil {
+			u.Hero.cast = nil
+		}
 		w.sum(u)
 	}
+}
+
+// stepShove carries a unit on with a push or pull, and reports whether one
+// is under way. Dashes and leaps aren't moved off their course.
+func (w *World) stepShove(u *Unit) bool {
+	l := u.shove.Len()
+	if l < 1e-6 {
+		return false
+	}
+	step := min(l, w.Data.Rules.ShoveSpeed*w.Dt)
+	d := u.shove.Mul(step / l)
+	from := u.Pos()
+	u.Swing = 0
+	u.Move.Place(w.Grid.Slide(u.Team, from, d))
+	u.shove = u.shove.Sub(d)
+	if u.Pos().Dist(from) < step*0.3 { // against a wall
+		u.shove = Vec{}
+	}
+	return true
 }
 
 // strike lands a basic attack of src on u.
@@ -338,6 +421,7 @@ func (w *World) stepSwing(u *Unit) {
 	if v == nil || !v.Alive || v.Team == u.Team || gap(u, v) > w.reach(u, v)+1.5 {
 		return
 	}
+	w.show(u)
 	w.emit(Event{Kind: EvSwing, Unit: u.ID, Src: v.ID, Pos: u.Pos()})
 	d := u.Stats.Damage
 	if u.Kind == Tower || u.Kind == Defender {
@@ -407,10 +491,24 @@ func (w *World) stepShot(p *Projectile) bool {
 		return true
 	}
 	a := p.Pos
+	src := w.byID[p.Src]
+	if p.home {
+		if src == nil || !src.Alive {
+			return false
+		}
+		d := src.Pos().Sub(a)
+		if d.Len() <= step+src.Size {
+			return false
+		}
+		p.Dir, p.Left = d.Norm(), step
+	}
 	step = min(step, p.Left)
 	p.Pos = a.Add(p.Dir.Mul(step))
 	p.Left -= step
-	src := w.byID[p.Src]
+	from := a // what is pushed goes the way of the bolt, what is pulled to the caster
+	if src != nil {
+		from = src.Pos()
+	}
 	for _, u := range w.along(a, p.Pos, p.ab.Radius) {
 		if u.ID == p.Src || has(p.hit, u.ID) {
 			continue
@@ -426,15 +524,19 @@ func (w *World) stepShot(p *Projectile) bool {
 			continue
 		}
 		p.hit = append(p.hit, u.ID)
-		w.apply(src, u, es, p.scale, p.Look, a)
+		w.apply(src, u, es, p.scale, p.Look, from)
 		if !p.ab.Pierce {
 			return false
 		}
 	}
-	if w.Grid.At(p.Pos) == nav.Wall {
-		return false
+	if p.home {
+		return true
 	}
-	return p.Left > 1e-6
+	if w.Grid.At(p.Pos) == nav.Wall || p.Left <= 1e-6 {
+		p.home, p.hit = p.ab.Back, nil
+		return p.home
+	}
+	return true
 }
 
 // along lists the units whose edge comes within r of the line a to b, the

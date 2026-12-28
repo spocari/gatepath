@@ -485,7 +485,7 @@ func (m *Match) see(team int) *proto.Snapshot {
 		}
 	}
 	for _, f := range w.Fields {
-		if f.Team == team || w.TeamSees(team, f.Pos) {
+		if f.Team == team || !f.Trap() && w.TeamSees(team, f.Pos) {
 			s.Fields = append(s.Fields, proto.Field{ID: f.ID, Team: uint8(f.Team), Hero: hero(f.Src), Slot: f.Slot, Pos: f.Pos, Radius: f.Radius()})
 		}
 	}
@@ -524,6 +524,9 @@ func (m *Match) heard(team int) []proto.Event {
 			}
 		case sim.EvLevel, sim.EvRespawn:
 			seen = u != nil && (u.Team == team || u.Seen[team])
+		}
+		if u != nil && u.Team != team && u.Hidden() && !u.Seen[team] && e.Kind != sim.EvDeath {
+			seen = false // or its healing and the like would give it away
 		}
 		if !seen {
 			continue

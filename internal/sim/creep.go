@@ -60,6 +60,9 @@ func (w *World) lanePoint(team, lane, i int) Vec {
 
 func (w *World) stepCreep(u *Unit) {
 	u.Walking = false
+	if w.stepShove(u) {
+		return
+	}
 	if u.eff.stun {
 		return
 	}

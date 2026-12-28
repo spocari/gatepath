@@ -22,7 +22,9 @@ type Rules struct {
 	TickRate     int     `json:"tickRate"`     // simulation steps a second
 	SnapshotRate int     `json:"snapshotRate"` // snapshots a second to each client
 	TeamSize     int     `json:"teamSize"`
-	PickTime     float64 `json:"pickTime"` // seconds to pick a hero before a match
+	PickTime     float64 `json:"pickTime"`     // seconds to pick a hero before a match
+	NoticeRadius float64 `json:"noticeRadius"` // how close heroes and buildings notice someone hidden
+	ShoveSpeed   float64 `json:"shoveSpeed"`   // of being pushed or pulled, tiles a second
 
 	ImproveLevels []int   `json:"improveLevels"` // levels that improve one ability
 	UltimateLevel int     `json:"ultimateLevel"` // pick one of two ultimates
@@ -94,7 +96,9 @@ type Unit struct {
 type Effect struct {
 	Damage float64 `json:"damage,omitempty"` // spell damage
 	Heal   float64 `json:"heal,omitempty"`
-	Push   float64 `json:"push,omitempty"` // tiles away from the source; negative pulls
+	Push   float64 `json:"push,omitempty"` // tiles away from the source; negative pulls, but never past it
+	// Missing is spell damage: this share of the health the target has lost.
+	Missing float64 `json:"missing,omitempty"`
 
 	Dur         float64 `json:"dur,omitempty"`
 	Shield      float64 `json:"shield,omitempty"`
@@ -109,11 +113,16 @@ type Effect struct {
 	Vamp        float64 `json:"vamp,omitempty"`
 	SpellVamp   float64 `json:"spellVamp,omitempty"`
 	AttackSpeed float64 `json:"attackSpeed,omitempty"`
-	Power       float64 `json:"power,omitempty"` // deals this much more damage
-	OnHit       float64 `json:"onHit,omitempty"` // spell damage added to basic attacks
-	Regen       float64 `json:"regen,omitempty"` // healing a second
-	Burn        float64 `json:"burn,omitempty"`  // spell damage a second
-	Share       float64 `json:"share,omitempty"` // damage the source takes for it
+	Power       float64 `json:"power,omitempty"`   // deals this much more damage
+	OnHit       float64 `json:"onHit,omitempty"`   // spell damage added to basic attacks
+	Regen       float64 `json:"regen,omitempty"`   // healing a second
+	Burn        float64 `json:"burn,omitempty"`    // spell damage a second
+	Share       float64 `json:"share,omitempty"`   // damage the source takes for it
+	Thorns      float64 `json:"thorns,omitempty"`  // share of each basic attack that goes back to who struck, as spell damage
+	Silence     bool    `json:"silence,omitempty"` // can't cast
+	Hide        bool    `json:"hide,omitempty"`    // unseen by the enemy except close up, until it strikes or casts
+	Undying     bool    `json:"undying,omitempty"` // stops at 1 health
+	Rebirth     float64 `json:"rebirth,omitempty"` // dying uses it up instead, and leaves this share of health
 }
 
 // Ability is one thing a hero casts.
@@ -122,7 +131,7 @@ type Ability struct {
 	Name     string  `json:"name"`
 	Text     string  `json:"text"`
 	Kind     string  `json:"kind"`  // direct, support, mobility or ultimate
-	Shape    string  `json:"shape"` // bolt, area, around, unit or dash
+	Shape    string  `json:"shape"` // bolt, area, around, unit, dash or trap
 	Range    float64 `json:"range"` // how far it is aimed, flies or dashes
 	Cooldown float64 `json:"cooldown"`
 	Windup   float64 `json:"windup"` // standing still before it goes off
@@ -134,7 +143,12 @@ type Ability struct {
 	Delay    float64 `json:"delay,omitempty"`    // area: before the first pulse
 	Pulses   int     `json:"pulses,omitempty"`   // area, around: how many times (0 is once)
 	Interval float64 `json:"interval,omitempty"` // between pulses
-	Land     float64 `json:"land,omitempty"`     // dash: radius Foe and Friend reach where it ends
+	Land     float64 `json:"land,omitempty"`     // dash: radius Foe and Friend reach where it ends; trap: the same when it springs
+	Back     bool    `json:"back,omitempty"`     // a bolt comes back to the caster, reaching everyone again
+	Hops     int     `json:"hops,omitempty"`     // unit: goes on to this many more of the same side,
+	Hop      float64 `json:"hop,omitempty"`      // each within this far of the last
+	Join     bool    `json:"join,omitempty"`     // unit: the caster springs to an ally's side, at Speed
+	Life     float64 `json:"life,omitempty"`     // trap: seconds it lies there for an enemy hero to come within Radius
 
 	Foe    []Effect `json:"foe,omitempty"`    // to enemies it reaches
 	Friend []Effect `json:"friend,omitempty"` // to allies it reaches, the caster too for area and around
@@ -182,6 +196,7 @@ type Hero struct {
 	Role      string      `json:"role"` // tank, support or damage
 	Text      string      `json:"text"`
 	Model     string      `json:"model"`
+	Color     string      `json:"color"` // of its magic, as rrggbb
 	Size      float64     `json:"size"`
 	Stats     Stats       `json:"stats"`
 	Growth    Stats       `json:"growth"` // added each level
@@ -264,8 +279,8 @@ func (s *Set) Check() error {
 	if r.TickRate <= 0 || r.SnapshotRate <= 0 || r.TickRate%r.SnapshotRate != 0 {
 		return fmt.Errorf("rules: tickRate must be a multiple of snapshotRate")
 	}
-	if r.PickTime <= 0 {
-		return fmt.Errorf("rules: pickTime must be above 0")
+	if r.PickTime <= 0 || r.ShoveSpeed <= 0 {
+		return fmt.Errorf("rules: pickTime and shoveSpeed must be above 0")
 	}
 	if r.XPShared < 0 || r.XPShared > 1 {
 		return fmt.Errorf("rules: xpShared must be from 0 to 1")
@@ -301,10 +316,27 @@ func (h *Hero) check(r *Rules) error {
 	if h.Role != "tank" && h.Role != "support" && h.Role != "damage" {
 		return fmt.Errorf("role %q", h.Role)
 	}
+	if _, err := strconv.ParseUint(h.Color, 16, 24); err != nil || len(h.Color) != 6 {
+		return fmt.Errorf("color %q is not rrggbb", h.Color)
+	}
 	want := [3]string{"direct", "support", "mobility"}
 	for i, a := range h.Abilities {
 		if a.Kind != want[i] {
 			return fmt.Errorf("ability %d is %q, not %q", i+1, a.Kind, want[i])
+		}
+	}
+	for _, a := range []Ability{h.Abilities[0], h.Abilities[1], h.Abilities[2], h.Ultimates[0].Ability, h.Ultimates[1].Ability} {
+		switch a.Shape {
+		case "bolt", "area", "around", "unit", "dash":
+		case "trap":
+			if a.Life <= 0 || a.Radius <= 0 || a.Land <= 0 {
+				return fmt.Errorf("trap %s needs life, radius and land", a.ID)
+			}
+		default:
+			return fmt.Errorf("ability %s has shape %q", a.ID, a.Shape)
+		}
+		if (a.Shape == "bolt" || a.Shape == "dash" || a.Join) && a.Speed <= 0 {
+			return fmt.Errorf("ability %s needs speed", a.ID)
 		}
 	}
 	if len(h.Tiers) != len(r.ImproveLevels) {

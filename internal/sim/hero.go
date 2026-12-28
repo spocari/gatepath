@@ -84,7 +84,7 @@ func (w *World) Order(seat int, o nav.Order) {
 // Negative means a dash is carrying it.
 func (u *Unit) Hold() float64 {
 	h := u.Hero
-	if h.dash != nil {
+	if h.dash != nil || u.shove != (Vec{}) {
 		return -1
 	}
 	t := 0.0
@@ -118,7 +118,11 @@ func (w *World) stepHero(u *Unit) {
 	}
 	u.Walking = false
 	if h.dash != nil {
+		u.shove = Vec{}
 		w.stepDash(u)
+		return
+	}
+	if w.stepShove(u) {
 		return
 	}
 	if u.eff.stun {
@@ -233,7 +237,7 @@ func (w *World) revive(u *Unit) {
 	u.Alive = true
 	u.HP = u.Stats.Health
 	u.Buffs, u.hurtBy = nil, nil
-	u.Swing, u.Reload, u.Target = 0, 0, 0
+	u.Swing, u.Reload, u.Target, u.shove = 0, 0, 0, Vec{}
 	u.Hero.Respawn, u.Hero.Order = 0, nav.Order{}
 	u.Move.Place(w.SpawnPoint(u.Team, u.Hero.Seat))
 	w.sum(u)

@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"sort"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -34,13 +35,8 @@ func heroCol(set *data.Set, i int) color.RGBA {
 	if i < 0 || i >= len(set.Heroes) {
 		return color.RGBA{220, 220, 220, 255}
 	}
-	switch set.Heroes[i].Role {
-	case "tank":
-		return color.RGBA{198, 160, 110, 255}
-	case "support":
-		return color.RGBA{255, 236, 150, 255}
-	}
-	return color.RGBA{255, 120, 60, 255}
+	c, _ := strconv.ParseUint(set.Heroes[i].Color, 16, 24) // checked when loaded
+	return color.RGBA{uint8(c >> 16), uint8(c >> 8), uint8(c), 255}
 }
 
 // aiming is an ability button being held, or a key.
@@ -368,6 +364,16 @@ func (m *matchScene) event(e *proto.Event) {
 		} else {
 			snd.play("lose", 1)
 		}
+	case sim.EvLink:
+		col := heroCol(m.c.Set, int(e.Value))
+		if from := m.unit(e.Src); from != nil {
+			m.fx.trail(from.Pos, e.Pos, col)
+		}
+		m.fx.ring(e.Pos, 0.7, col, 0.3, true)
+	case sim.EvSaved:
+		m.fx.ring(e.Pos, 1.8, healCol, 0.7, true)
+		m.fx.burst(e.Pos, 24, 3, healCol)
+		snd.play("quest", 0.8*m.loud(e.Pos))
 	case sim.EvRespawn:
 		m.fx.ring(e.Pos, 1.5, usCol, 0.6, true)
 	}
@@ -582,7 +588,12 @@ func (m *matchScene) pickFor(a *data.Ability, at nav.Vec) *proto.Unit {
 	for i := range m.units {
 		u := &m.units[i]
 		friend := int(u.Team) == m.c.Team
-		if u.ID == m.me() || u.Kind != uint8(sim.Hero) && friend || friend != (len(a.Friend) > 0) || !friend && !m.enemy(u) {
+		switch {
+		case u.ID == m.me() || u.Kind >= uint8(sim.Tower):
+			continue
+		case friend && (len(a.Friend) == 0 || u.Kind != uint8(sim.Hero) && !a.Join):
+			continue
+		case !friend && (len(a.Foe) == 0 || !m.enemy(u)):
 			continue
 		}
 		if u.Pos.Dist(m.c.Me())-m.c.Size(u) > a.Range+0.4 {
@@ -615,7 +626,7 @@ func (m *matchScene) quick(slot int) nav.Vec {
 			return worst.Pos
 		}
 	}
-	if a.Shape != "dash" {
+	if a.Shape != "dash" && !a.Join {
 		if u := m.nearest(r, m.enemy); u != nil {
 			return u.Pos
 		}
@@ -673,7 +684,7 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 		if a.Land > 0 {
 			m.cam.circle(dst, ring, me.Add(d.Norm().Mul(a.Range)), a.Land, line)
 		}
-	case "area":
+	case "area", "trap":
 		m.cam.circle(dst, ring, me, a.Range, col)
 		if d.Len() > a.Range {
 			at = me.Add(d.Norm().Mul(a.Range))
@@ -913,6 +924,13 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		}
 	}
 	for _, f := range c.Fields() {
+		if a := m.trap(&f); a != nil { // only one's own team is told of it
+			v := cam.turn(f.Pos)
+			x, y := cam.view(v, up(m.level(f.Pos)))
+			cam.circle(dst, ring, f.Pos, f.Radius, fade(usCol, 0.5+0.2*math.Sin(float64(m.ticks)/9)))
+			m.a.icons.draw(dst, m.a.icons.ofAbility(a), x, y, 2, look{faint: 0.25})
+			continue
+		}
 		col := heroCol(c.Set, int(f.Hero))
 		edge := usCol
 		if int(f.Team) != c.Team {
@@ -930,6 +948,17 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 	m.drawAim(dst)
 }
 
+// trap is the ability behind a field that is a trap still waiting, or nil.
+func (m *matchScene) trap(f *proto.Field) *data.Ability {
+	if int(f.Hero) >= len(m.c.Set.Heroes) || f.Slot > 2 {
+		return nil
+	}
+	if a := &m.c.Set.Heroes[f.Hero].Abilities[f.Slot]; a.Shape == "trap" {
+		return a
+	}
+	return nil
+}
+
 func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 	cam := &m.cam
 	if u.Kind >= uint8(sim.Tower) {
@@ -938,7 +967,9 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		return
 	}
 	r := m.c.Size(u)
-	cam.circle(dst, disc, u.Pos, r*1.1, color.NRGBA{0, 0, 0, 70})
+	if u.Flags&sim.FlagHide == 0 {
+		cam.circle(dst, disc, u.Pos, r*1.1, color.NRGBA{0, 0, 0, 70})
+	}
 	if u.Kind == uint8(sim.Hero) {
 		col := usCol
 		if u.ID == m.me() {
@@ -959,7 +990,7 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		y -= cam.tile * 0.5
 		m.fx.burst(u.Pos, 1, 0.5, heroCol(m.c.Set, int(u.Type)))
 	}
-	m.a.models.unit(dst, u.ID, m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, m.ticks*2+btoi(!m.half))
+	m.a.models.unit(dst, u.ID, m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, m.ticks*2+btoi(!m.half), u.Flags&sim.FlagHide != 0)
 	if u.Flags&sim.FlagStun != 0 {
 		for i := range 3 {
 			t := float64(m.ticks)/6 + float64(i)*2.1
@@ -1052,10 +1083,11 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 		label(dst, n, x+w/2, y-15, 1, fade(color.RGBA{230, 230, 235, 255}, 0.85))
 	}
 	icons := []struct {
-		f   uint8
+		f   uint16
 		col color.RGBA
 	}{{sim.FlagSlow, color.RGBA{120, 190, 255, 255}}, {sim.FlagRoot, color.RGBA{150, 110, 70, 255}}, {sim.FlagHaste, color.RGBA{180, 255, 180, 255}},
-		{sim.FlagGuard, color.RGBA{220, 220, 230, 255}}, {sim.FlagWeak, painCol}, {sim.FlagRage, color.RGBA{255, 170, 60, 255}}, {sim.FlagLinked, color.RGBA{255, 236, 150, 255}}}
+		{sim.FlagGuard, color.RGBA{220, 220, 230, 255}}, {sim.FlagWeak, painCol}, {sim.FlagRage, color.RGBA{255, 170, 60, 255}}, {sim.FlagLinked, color.RGBA{255, 236, 150, 255}},
+		{sim.FlagSilence, color.RGBA{190, 120, 255, 255}}, {sim.FlagThorns, color.RGBA{90, 210, 200, 255}}, {sim.FlagSaved, color.RGBA{150, 255, 150, 255}}}
 	k := 0.0
 	for _, i := range icons {
 		if u.Flags&i.f != 0 {

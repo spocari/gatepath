@@ -53,6 +53,7 @@ type Unit struct {
 	Buffs []Buff
 	eff   effects // Buffs added up, kept current each step
 
+	shove    Vec     // still to be pushed or pulled
 	Swing    float64 // seconds left before a basic attack goes off
 	Reload   float64 // seconds before the next may start
 	Target   uint16  // whom it is attacking
@@ -93,6 +94,7 @@ type Projectile struct {
 	ab     *data.Ability
 	hit    []uint16
 	scale  float64
+	home   bool // on its way back
 }
 
 // Field is an ability that stays on the ground a while.
@@ -107,7 +109,12 @@ type Field struct {
 	next   float64
 	left   int
 	follow bool
+	life   float64 // a trap's, in seconds; 0 for everything else
 }
+
+// Trap reports whether the field waits for somebody to step on it, unseen
+// by the other team.
+func (f *Field) Trap() bool { return f.life > 0 }
 
 // Radius is how far the field reaches.
 func (f *Field) Radius() float64 { return f.ab.Radius }
@@ -129,6 +136,8 @@ const (
 	EvEnd                       // team Arg won
 	EvBlast                     // slot Arg went off at Pos with radius Value; Src cast it
 	EvRespawn                   // Unit is back
+	EvLink                      // slot Arg of hero type Value went from Src on to Unit
+	EvSaved                     // Unit would have died, but for a rebirth
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -373,8 +382,23 @@ func (w *World) look() {
 		if !u.Alive {
 			continue
 		}
+		if u.eff.hide {
+			u.Seen[foe] = w.bumped(foe, u)
+			continue
+		}
 		u.Seen[foe] = u.revealed[foe] > 0 || w.TeamSees(foe, u.Pos())
 	}
+}
+
+// bumped reports whether a team has someone so close to a hidden unit that
+// they notice it. Its heroes and buildings do; creeps have no eye for it.
+func (w *World) bumped(team int, u *Unit) bool {
+	for _, v := range w.Units {
+		if v.Team == team && v.Alive && v.Kind != Creep && gap(u, v) <= w.Data.Rules.NoticeRadius && w.Grid.Sees(v.Pos(), u.Pos()) {
+			return true
+		}
+	}
+	return false
 }
 
 // TeamSees reports whether a team sees a place.

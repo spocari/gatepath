@@ -1,0 +1,79 @@
+{
+	"id": "sorrel",
+	"name": "Sorrel",
+	"role": "support",
+	"text": "Grows on you. Seeds that hop from friend to friend, and roots for everyone else.",
+	"model": "sorrel",
+	"color": "8fd860",
+	"size": 0.42,
+	"stats": {"health": 620, "regen": 2.8, "armor": 16, "ward": 18, "damage": 38, "range": 4.8, "every": 1.25, "windup": 0.3, "shot": 12, "speed": 3.75, "sight": 9},
+	"growth": {"health": 50, "regen": 0.3, "armor": 2, "ward": 1.8, "damage": 2.5, "every": 0.015},
+	"abilities": [
+		{"id": "pollen", "name": "Pollen", "kind": "direct", "shape": "unit",
+			"text": "Heal an ally, then up to 2 more around; or sting an enemy and 2 more. It can hop back to you.",
+			"range": 6.5, "cooldown": 6, "windup": 0.15, "hops": 2, "hop": 4.5,
+			"foe": [{"damage": 52}],
+			"friend": [{"heal": 75}]},
+		{"id": "snare", "name": "Snare", "kind": "support", "shape": "trap",
+			"text": "Plant a snare the enemy can't see. The first hero to step on it is rooted, and those around.",
+			"range": 6, "cooldown": 12, "windup": 0.2, "radius": 0.9, "delay": 0.6, "life": 40, "land": 1.7,
+			"foe": [{"damage": 60}, {"root": true, "dur": 1.5}]},
+		{"id": "runner", "name": "Runner", "kind": "mobility", "shape": "unit",
+			"text": "Spring to an ally's side, over walls too, and shield you both. Creeps will do.",
+			"range": 7, "cooldown": 14, "windup": 0, "speed": 20, "join": true,
+			"friend": [{"shield": 100, "dur": 3}],
+			"caster": [{"shield": 100, "dur": 3}]}
+	],
+	"tiers": [
+		[
+			{"id": "s1a", "name": "Green Thumb", "text": "Quest: cast 30 times. Until then Pollen heals 8 more.",
+				"mods": [{"slot": 0, "path": "friend.0.heal", "add": 8}],
+				"quest": {"count": "casts", "goal": 30, "text": "Another 32, and one hop more.",
+					"mods": [{"slot": 0, "path": "friend.0.heal", "add": 32}, {"slot": 0, "path": "hops", "add": 1}]}},
+			{"id": "s1b", "name": "Deep Roots", "text": "Snare holds on for 0.7 seconds longer.",
+				"mods": [{"slot": 1, "path": "foe.1.dur", "add": 0.7}]},
+			{"id": "s1c", "name": "Creeper", "text": "Runner has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "s2a", "name": "Burrs", "text": "Enemies stung by Pollen are slowed by 25% for 2 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"slow": 0.25, "dur": 2}}]},
+			{"id": "s2b", "name": "Sap", "text": "Whoever Snare catches takes 20% more damage for 4 seconds.",
+				"mods": [{"slot": 1, "path": "foe", "effect": {"vulnerable": 0.2, "dur": 4}}]},
+			{"id": "s2c", "name": "Evergreen", "text": "Runner also heals its ally 30 a second.",
+				"mods": [{"slot": 2, "path": "friend.0.regen", "add": 30}]}
+		],
+		[
+			{"id": "s3a", "name": "Stiff Breeze", "text": "Pollen hops 2 tiles further and stings for 35 more.",
+				"mods": [{"slot": 0, "path": "hop", "add": 2}, {"slot": 0, "path": "foe.0.damage", "add": 35}]},
+			{"id": "s3b", "name": "Nettle Bed", "text": "Snare is bigger and does 70 more damage.",
+				"mods": [{"slot": 1, "path": "land", "add": 1}, {"slot": 1, "path": "radius", "add": 0.5}, {"slot": 1, "path": "foe.0.damage", "add": 70}]},
+			{"id": "s3c", "name": "Bark", "text": "Runner has its ally take 20% less damage.",
+				"mods": [{"slot": 2, "path": "friend.0.mitigate", "add": 0.2}]}
+		],
+		[
+			{"id": "s4a", "name": "Full Bloom", "text": "Pollen has 1.5 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -1.5}]},
+			{"id": "s4b", "name": "Seed Bed", "text": "Snare has 5 seconds less cooldown.",
+				"mods": [{"slot": 1, "path": "cooldown", "add": -5}]},
+			{"id": "s4c", "name": "Hardwood", "text": "220 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 220}]}
+		]
+	],
+	"ultimates": [
+		{"id": "overgrowth", "name": "Overgrowth", "kind": "ultimate", "shape": "area",
+			"text": "Vines break out of the ground and hold everyone there, three times over.",
+			"range": 7.5, "cooldown": 70, "windup": 0.35, "radius": 3.3, "delay": 0.5, "pulses": 3, "interval": 1.2,
+			"foe": [{"damage": 60}, {"root": true, "dur": 0.8}],
+			"final": {"id": "sfa", "name": "Canopy", "text": "Overgrowth also heals allies in it for 80 each time.",
+				"mods": [{"slot": 3, "path": "friend", "effect": {"heal": 80}}]}},
+		{"id": "secondspring", "name": "Second Spring", "kind": "ultimate", "shape": "around",
+			"text": "For 5 seconds, you and allies close by come back with 40% health instead of dying.",
+			"range": 0, "cooldown": 90, "windup": 0.2, "radius": 6,
+			"friend": [{"rebirth": 0.4, "dur": 5}],
+			"final": {"id": "sfb", "name": "Early Thaw", "text": "Second Spring gives back 20% more health, and heals 40 a second.",
+				"mods": [{"slot": 3, "path": "friend.0.rebirth", "add": 0.2}, {"slot": 3, "path": "friend.0.regen", "add": 40}]}}
+	],
+	"feature": {"id": "sfc", "name": "Perennial", "text": "Pollen also shields allies for 70, and hops to one more.",
+		"mods": [{"slot": 0, "path": "friend", "effect": {"shield": 70, "dur": 3}}, {"slot": 0, "path": "hops", "add": 1}]}
+}

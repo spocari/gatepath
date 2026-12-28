@@ -1,0 +1,78 @@
+{
+	"id": "gloam",
+	"name": "Gloam",
+	"role": "damage",
+	"text": "The last of the evening. Seldom seen, and then too late.",
+	"model": "gloam",
+	"color": "9a7cf0",
+	"size": 0.42,
+	"stats": {"health": 640, "regen": 2.4, "armor": 18, "ward": 16, "damage": 60, "range": 1.5, "every": 0.95, "windup": 0.2, "speed": 4, "sight": 9},
+	"growth": {"health": 54, "regen": 0.25, "armor": 2, "ward": 1.4, "damage": 4.5, "every": 0.03},
+	"abilities": [
+		{"id": "crescent", "name": "Crescent", "kind": "direct", "shape": "bolt",
+			"text": "Throw a blade that cuts everyone on its way out, and again on its way back to you.",
+			"range": 6, "cooldown": 7, "windup": 0.2, "speed": 13, "radius": 0.5, "pierce": true, "back": true,
+			"foe": [{"damage": 65}]},
+		{"id": "lastlight", "name": "Last Light", "kind": "support", "shape": "unit",
+			"text": "Stab an enemy close by, for more the less health they have left.",
+			"range": 2.2, "cooldown": 9, "windup": 0.1,
+			"foe": [{"damage": 60, "missing": 0.14}]},
+		{"id": "dusk", "name": "Dusk", "kind": "mobility", "shape": "around",
+			"text": "Go unseen for 3 seconds, and run faster. Striking or casting shows you again.",
+			"range": 0, "cooldown": 16, "windup": 0, "radius": 0,
+			"caster": [{"hide": true, "dur": 3}, {"haste": 0.3, "dur": 3}]}
+	],
+	"tiers": [
+		[
+			{"id": "g1a", "name": "Hooked Edge", "text": "Crescent slows by 25% for 1.5 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"slow": 0.25, "dur": 1.5}}]},
+			{"id": "g1b", "name": "Tally", "text": "Quest: 4 takedowns. Until then Last Light does 10 more damage.",
+				"mods": [{"slot": 1, "path": "foe.0.damage", "add": 10}],
+				"quest": {"count": "takedowns", "goal": 4, "text": "Another 45.",
+					"mods": [{"slot": 1, "path": "foe.0.damage", "add": 45}]}},
+			{"id": "g1c", "name": "Early Dark", "text": "Dusk has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "g2a", "name": "Wide Arc", "text": "Crescent flies faster and 2 tiles further.",
+				"mods": [{"slot": 0, "path": "range", "add": 2}, {"slot": 0, "path": "speed", "add": 4}]},
+			{"id": "g2b", "name": "Sip", "text": "Last Light heals you for 70.",
+				"mods": [{"slot": 1, "path": "caster", "effect": {"heal": 70}}]},
+			{"id": "g2c", "name": "Ambush", "text": "You deal 25% more damage for 5 seconds from casting Dusk.",
+				"mods": [{"slot": 2, "path": "caster", "effect": {"power": 0.25, "dur": 5}}]}
+		],
+		[
+			{"id": "g3a", "name": "Whetted", "text": "Crescent does 30 more damage each way.",
+				"mods": [{"slot": 0, "path": "foe.0.damage", "add": 30}]},
+			{"id": "g3b", "name": "Open Wound", "text": "Last Light has its target take 20% more damage for 3 seconds.",
+				"mods": [{"slot": 1, "path": "foe", "effect": {"vulnerable": 0.2, "dur": 3}}]},
+			{"id": "g3c", "name": "Late Hours", "text": "Dusk lasts 2 seconds longer.",
+				"mods": [{"slot": 2, "path": "caster.0.dur", "add": 2}, {"slot": 2, "path": "caster.1.dur", "add": 2}]}
+		],
+		[
+			{"id": "g4a", "name": "Sure Catch", "text": "Crescent has 2 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -2}]},
+			{"id": "g4b", "name": "Finish It", "text": "Last Light does another 10% of the health its target has lost.",
+				"mods": [{"slot": 1, "path": "foe.0.missing", "add": 0.1}]},
+			{"id": "g4c", "name": "Red Hands", "text": "Basic attacks heal you for 15% of their damage.",
+				"mods": [{"slot": -1, "path": "vamp", "add": 0.15}]}
+		]
+	],
+	"ultimates": [
+		{"id": "nightfall", "name": "Nightfall", "kind": "ultimate", "shape": "area",
+			"text": "Drop the night on a place: it hurts, and nobody under it can cast for 2 seconds.",
+			"range": 7.5, "cooldown": 65, "windup": 0.25, "radius": 3, "delay": 0.5,
+			"foe": [{"damage": 190}, {"silence": true, "slow": 0.3, "dur": 2}],
+			"final": {"id": "gfa", "name": "Moonless", "text": "Nightfall does 110 more damage and lasts a second longer.",
+				"mods": [{"slot": 3, "path": "foe.0.damage", "add": 110}, {"slot": 3, "path": "foe.1.dur", "add": 1}]}},
+		{"id": "witchinghour", "name": "Witching Hour", "kind": "ultimate", "shape": "around",
+			"text": "You and allies close by go unseen for 4 seconds, and you deal 30% more damage for 7.",
+			"range": 0, "cooldown": 70, "windup": 0, "radius": 5,
+			"friend": [{"hide": true, "dur": 4}, {"haste": 0.2, "dur": 4}],
+			"caster": [{"power": 0.3, "dur": 7}],
+			"final": {"id": "gfb", "name": "All Hallows", "text": "Witching Hour gives allies 20% more damage too, for 7 seconds.",
+				"mods": [{"slot": 3, "path": "friend", "effect": {"power": 0.2, "dur": 7}}]}}
+	],
+	"feature": {"id": "gfc", "name": "Second Shadow", "text": "18 more damage, and you walk faster.",
+		"mods": [{"slot": -1, "path": "damage", "add": 18}, {"slot": -1, "path": "speed", "add": 0.35}]}
+}

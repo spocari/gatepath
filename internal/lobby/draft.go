@@ -28,6 +28,7 @@ type draft struct {
 	ends    time.Time
 	timer   *time.Timer
 	begun   bool // the match is being started
+	seed    uint64
 }
 
 type member struct {
@@ -56,7 +57,7 @@ func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *r
 		}
 		return
 	}
-	d := &draft{host: h, counts: counts, room: r, ends: time.Now().Add(l.cfg.PickFor)}
+	d := &draft{host: h, counts: counts, room: r, ends: time.Now().Add(l.cfg.PickFor), seed: rand.Uint64()}
 	for i, p := range ps {
 		if l.picking[p.key] != nil {
 			continue // the same player in two windows of one room
@@ -209,7 +210,7 @@ func (l *Lobby) seats(d *draft) []match.SeatConfig {
 	for i, m := range d.members {
 		people = append(people, match.SeatConfig{Team: m.team, Hero: m.hero, Name: m.name, Token: strconv.Itoa(i)})
 	}
-	return Seats(l.cfg.Set, people)
+	return Seats(l.cfg.Set, people, d.seed)
 }
 
 // view is a draft as one of its members may see it: what the other team
@@ -231,29 +232,38 @@ func (l *Lobby) view(d *draft, key string) *Pick {
 }
 
 // Seats lays a match's seats out: team 0's then team 1's, bots where nobody
-// sits, with the roles their team lacks.
-func Seats(set *data.Set, people []match.SeatConfig) []match.SeatConfig {
+// sits. Bots take the roles their team lacks, with a hero it doesn't have yet
+// if there is one. The same seed gives them the same taste.
+func Seats(set *data.Set, people []match.SeatConfig, seed uint64) []match.SeatConfig {
 	var out []match.SeatConfig
 	names := []string{"Alder", "Briar", "Clove", "Dune", "Elm", "Fern"}
+	liked := rand.New(rand.NewPCG(seed, 1)).Perm(len(set.Heroes))
 	for team := range 2 {
-		has := map[string]bool{}
+		roles, heroes := map[string]bool{}, map[string]bool{}
 		n := 0
 		for _, p := range people {
 			if p.Team == team {
 				out = append(out, p)
-				has[set.Heroes[set.Hero(p.Hero)].Role] = true
+				heroes[p.Hero], roles[set.Heroes[set.Hero(p.Hero)].Role] = true, true
 				n++
 			}
 		}
 		for ; n < set.Rules.TeamSize; n++ {
-			h := set.Heroes[n%len(set.Heroes)]
-			for _, x := range set.Heroes {
-				if !has[x.Role] {
-					h = x
-					break
+			best, most := 0, -1
+			for k := range liked {
+				i := liked[(k+3*team)%len(liked)] // the teams don't like the same
+				worth := 0
+				if h := &set.Heroes[i]; !roles[h.Role] {
+					worth = 2
+				} else if !heroes[h.ID] {
+					worth = 1
+				}
+				if worth > most {
+					best, most = i, worth
 				}
 			}
-			has[h.Role] = true
+			h := &set.Heroes[best]
+			heroes[h.ID], roles[h.Role] = true, true
 			out = append(out, match.SeatConfig{Team: team, Hero: h.ID, Name: names[len(out)%len(names)]})
 		}
 	}
@@ -268,7 +278,7 @@ func (l *Lobby) launch(d *draft) {
 	}
 	d.begun = true
 	d.timer.Stop()
-	cfg := match.Config{ID: host.Ticket(), Map: maps.Default, Seed: rand.Uint64(), Seats: l.seats(d)}
+	cfg := match.Config{ID: host.Ticket(), Map: maps.Default, Seed: d.seed, Seats: l.seats(d)}
 	tokens, seats := make([]string, len(d.members)), make([]int, len(d.members))
 	for i := range cfg.Seats {
 		if n, err := strconv.Atoi(cfg.Seats[i].Token); err == nil {

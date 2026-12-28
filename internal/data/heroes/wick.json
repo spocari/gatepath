@@ -4,6 +4,7 @@
 	"role": "support",
 	"text": "Keeps a small flame between friends: heals, shields, and takes wounds for them.",
 	"model": "wick",
+	"color": "ffec96",
 	"size": 0.42,
 	"stats": {"health": 620, "regen": 2.5, "armor": 15, "ward": 20, "damage": 38, "range": 5, "every": 1.25, "windup": 0.3, "shot": 12, "speed": 3.75, "sight": 9},
 	"growth": {"health": 50, "regen": 0.25, "armor": 2, "ward": 2, "damage": 2.5, "every": 0.015},

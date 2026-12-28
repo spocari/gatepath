@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 2
+const Version = 3
 
 // Message types.
 const (
@@ -167,8 +167,8 @@ type Unit struct {
 	Face  float64
 	HP    float64
 	Max   float64
-	Bits  uint8 // BitWalk...
-	Flags uint8 // sim.Flag...
+	Bits  uint8  // BitWalk...
+	Flags uint16 // sim.Flag...
 	// Heroes only.
 	Shield float64
 	Level  uint8
@@ -394,7 +394,7 @@ func (u *Unit) code(c *coder) {
 	c.place(&u.Pos)
 	c.angle(&u.Face)
 	c.u8(&u.Bits)
-	c.u8(&u.Flags)
+	c.u16(&u.Flags)
 	if u.Kind == kindCreep {
 		share := 0.0
 		if u.Max > 0 {

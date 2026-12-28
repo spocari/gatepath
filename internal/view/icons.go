@@ -141,7 +141,7 @@ func (ic *icons) ofAbility(a *data.Ability) string {
 	if ic.src[a.ID] != nil {
 		return a.ID
 	}
-	return map[string]string{"bolt": "flare", "dash": "draft", "area": "cinderfall", "around": "stoneskin", "unit": "kindred"}[a.Shape]
+	return map[string]string{"bolt": "flare", "dash": "draft", "area": "cinderfall", "around": "stoneskin", "unit": "kindred", "trap": "snare"}[a.Shape]
 }
 
 // ofHero is a hero's emblem, or for one that has none that of its role.
@@ -160,12 +160,12 @@ type change struct{ kind, by string }
 
 // percents are the fields that are shares.
 var percents = map[string]bool{"slow": true, "haste": true, "mitigate": true, "vulnerable": true, "healCut": true,
-	"vamp": true, "spellVamp": true, "attackSpeed": true, "power": true, "share": true}
+	"vamp": true, "spellVamp": true, "missing": true, "thorns": true, "rebirth": true, "attackSpeed": true, "power": true, "share": true}
 
 // badges are the badges of fields that aren't called what their badge is.
 var badges = map[string]string{"dur": "duration", "haste": "speed", "healCut": "healcut", "spellVamp": "vamp",
-	"attackSpeed": "attackspeed", "every": "attackspeed", "onHit": "damage", "armor": "mitigate", "ward": "mitigate",
-	"interval": "pulses", "delay": "cooldown", "windup": "cooldown", "land": "radius", "push": "range", "root": "stun", "shot": "speed"}
+	"attackSpeed": "attackspeed", "every": "attackspeed", "onHit": "damage", "hop": "range", "back": "pulses", "join": "leap", "armor": "mitigate", "ward": "mitigate",
+	"interval": "pulses", "delay": "cooldown", "windup": "cooldown", "land": "radius", "push": "range", "life": "duration", "shot": "speed"}
 
 func badge(field string) string {
 	if b := badges[field]; b != "" {
@@ -211,11 +211,13 @@ func changes(mods []data.Mod) []change {
 			for _, f := range effectFields(e) {
 				add(f.name, amount(f.name, f.v))
 			}
-			if e.Stun || e.Root {
-				add("stun", "")
-			}
-			if e.Taunt {
-				add("taunt", "")
+			for _, f := range []struct {
+				on   bool
+				name string
+			}{{e.Stun, "stun"}, {e.Root, "root"}, {e.Taunt, "taunt"}, {e.Silence, "silence"}, {e.Hide, "hide"}, {e.Undying, "undying"}} {
+				if f.on {
+					add(f.name, "")
+				}
 			}
 			if len(out) == 0 && e.Dur != 0 {
 				add("dur", amount("dur", e.Dur))
@@ -246,7 +248,7 @@ func effectFields(e *data.Effect) (out []field) {
 	for _, f := range []field{{"damage", e.Damage}, {"heal", e.Heal}, {"shield", e.Shield}, {"burn", e.Burn}, {"slow", e.Slow},
 		{"haste", e.Haste}, {"mitigate", e.Mitigate}, {"vulnerable", e.Vulnerable}, {"healCut", e.HealCut}, {"vamp", e.Vamp},
 		{"spellVamp", e.SpellVamp}, {"attackSpeed", e.AttackSpeed}, {"power", e.Power}, {"onHit", e.OnHit}, {"regen", e.Regen},
-		{"share", e.Share}, {"push", e.Push}} {
+		{"share", e.Share}, {"push", e.Push}, {"missing", e.Missing}, {"thorns", e.Thorns}, {"rebirth", e.Rebirth}} {
 		if f.v != 0 {
 			out = append(out, f)
 		}

@@ -17,6 +17,7 @@ type models struct {
 	loose        map[string]*ebistack.Sprite
 	still        map[string]*ebiten.Image // models that never move, drawn once
 	tile         float64
+	scrap        *ebiten.Image
 }
 
 type sprite struct {
@@ -56,7 +57,7 @@ func flat(x, y float64) *ebiten.DrawImageOptions {
 }
 
 // unit draws a moving unit.
-func (m *models) unit(dst *ebiten.Image, id uint16, model, anim string, x, y, angle, tile float64, tick int) {
+func (m *models) unit(dst *ebiten.Image, id uint16, model, anim string, x, y, angle, tile float64, tick int, faint bool) {
 	if m.names[model] == nil {
 		return
 	}
@@ -75,7 +76,21 @@ func (m *models) unit(dst *ebiten.Image, id uint16, model, anim string, x, y, an
 	}
 	s.Scale = tile * unitScale
 	s.Rotation = angle
-	s.Draw(dst, flat(x, y))
+	if !faint {
+		s.Draw(dst, flat(x, y))
+		return
+	}
+	// Its slices overlap, so to be seen through it is drawn whole first.
+	w := int(tile*4) + 1
+	if m.scrap == nil || m.scrap.Bounds().Dx() < w {
+		m.scrap = ebiten.NewImage(w, w)
+	}
+	m.scrap.Clear()
+	s.Draw(m.scrap, flat(float64(w)/2, float64(w)*0.7))
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(x-float64(w)/2, y-float64(w)*0.7)
+	op.ColorScale.ScaleAlpha(0.45)
+	dst.DrawImage(m.scrap, &op)
 }
 
 // forget drops sprites of units not drawn for a while.

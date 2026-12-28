@@ -4,6 +4,7 @@
 	"role": "damage",
 	"text": "Quick hands and a hot temper. Never where you left them.",
 	"model": "cinder",
+	"color": "ff783c",
 	"size": 0.42,
 	"stats": {"health": 580, "regen": 2, "armor": 14, "ward": 14, "damage": 56, "range": 5.5, "every": 1, "windup": 0.22, "shot": 15, "speed": 3.8, "sight": 9},
 	"growth": {"health": 46, "regen": 0.2, "armor": 1.8, "ward": 1.2, "damage": 4.5, "every": 0.03},

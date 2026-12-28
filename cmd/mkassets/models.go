@@ -91,6 +91,76 @@ func units() []stack {
 			g.ball(fire, r+3, -4.6, 11.5+b, 1.6, 1.6, 1.6)
 			g.ball(fire, 10-r, 4.6, 11.5+b, 1.6, 1.6, 1.6)
 		}))
+		out = append(out, animated("tarn"+s.suffix, 26, 24, func(g *grid, p pose) {
+			b := p.bob
+			deep, water, foam := hex(0x1d5f6b), hex(0x37a3a5), hex(0xe4fbf4)
+			g.cone(deep, 0, 0, 9.5+0.6*p.stride, 7, 0, 4) // no legs: it flows
+			g.cone(water, 0, 0, 7.5, 6, 3, 9+b)
+			g.ball(water, 0, 0, 11+b, 6.5, 7.8, 5.5)
+			g.ball(deep, -1.5, 0, 13+b, 6, 7, 4.5)
+			g.cone(foam, 0, 0, 8.4+0.6*p.stride, 7.8, 3, 4)
+			g.box(a, 0, -7.6, 5.5, 3.4, 13+b, 17+b)
+			g.box(a, 0, 7.6, 5.5, 3.4, 13+b, 17+b)
+			g.box(d, 5, 0, 2, 7, 7+b, 9+b)
+			g.ball(water.mul(1.15), 1.5, 0, 18+b, 3.8, 3.8, 3.4)
+			g.box(foam, 4.8, -1.6, 1.6, 1.4, 18+b, 19.4+b)
+			g.box(foam, 4.8, 1.6, 1.6, 1.4, 18+b, 19.4+b)
+			g.ball(foam, -1.5, 0, 21+b, 2.8, 1.6, 1.6) // a crest
+			g.box(moss, -3, 2.5, 1, 1, 17+b, 23+b)
+			g.box(moss, -3.5, -2, 1, 1, 17+b, 22+b)
+			r := 2 + 7*p.strike
+			g.ball(water, r-2*p.stride, -8.5, 9+b+2*p.strike, 3, 2.6, 3.4)
+			g.ball(foam, r+2-2*p.stride, -8.5, 7.6+b+2*p.strike, 1.8, 1.8, 1.8)
+			g.ball(water, 2+2*p.stride, 8.5, 9+b, 3, 2.6, 3.4)
+			g.ball(foam, 4+2*p.stride, 8.5, 7.6+b, 1.8, 1.8, 1.8)
+		}))
+		out = append(out, animated("gloam"+s.suffix, 26, 24, func(g *grid, p pose) {
+			b := p.bob
+			cloak, night, eye := hex(0x5a4a8c), hex(0x221c38), hex(0xf4e9ff)
+			g.box(night, 2.4*p.stride, -1.8, 2.6, 2.2, 0, 4)
+			g.box(night, -2.4*p.stride, 1.8, 2.6, 2.2, 0, 4)
+			g.cone(cloak, -0.6-0.6*math.Abs(p.stride), 0, 5.6, 3.2, 3, 14+b)
+			g.cone(cloak.mul(0.8), -4-math.Abs(p.stride), 0, 3.4, 1.6, 3, 11+b)
+			g.cone(a, 0, 0, 4, 3.8, 12+b, 15+b)
+			g.box(d, -3.6, 0, 2, 5, 11+b, 13+b)
+			g.cone(cloak.mul(1.15), -0.2, 0, 3.4, 0.6, 15+b, 23+b) // the hood
+			g.ball(night, 1.7, 0, 17+b, 2, 2.3, 2)
+			g.box(eye, 3.4, -1, 1, 1, 17+b, 18+b)
+			g.box(eye, 3.4, 1, 1, 1, 17+b, 18+b)
+			// A crescent blade in the hand.
+			x := 3 + 5*p.strike
+			g.box(night, x-1, -4.6, 4, 1.6, 9+b, 11+b)
+			g.fill(steel, func(px, py, pz float64) bool {
+				px, pz = px-x-1.5, pz-10-b
+				return math.Abs(py+5) < 0.9 && math.Hypot(px, pz) <= 5 && math.Hypot(px-2.2, pz) > 4.2
+			})
+		}))
+		out = append(out, animated("sorrel"+s.suffix, 26, 24, func(g *grid, p pose) {
+			b := p.bob
+			leafy, stem, petal := hex(0x5fae4a), hex(0x3f7a3a), hex(0xf2a7c3)
+			g.box(stem, 2*p.stride, -1.6, 2, 2, 0, 4)
+			g.box(stem, -2*p.stride, 1.6, 2, 2, 0, 4)
+			g.cone(leafy, 0, 0, 6.6, 3, 3, 10+b)
+			for i := range 6 { // the hem is leaves
+				t := float64(i) * math.Pi / 3
+				g.ball(leafy.mul(1.2), 5.4*math.Cos(t), 5.4*math.Sin(t), 4, 2, 2, 1.6)
+			}
+			g.cone(a, 0, 0, 3.8, 3.4, 9+b, 13+b)
+			g.box(d, -3, 0, 2, 5, 9+b, 12+b)
+			g.ball(skin, 0.6, 0, 15.6+b, 2.8, 2.7, 2.6)
+			g.box(dark, 3.2, -1.1, 1, 0.9, 15+b, 16.4+b)
+			g.box(dark, 3.2, 1.1, 1, 0.9, 15+b, 16.4+b)
+			for i := range 6 {
+				t := float64(i)*math.Pi/3 + 0.5
+				g.ball(petal, -0.4+2.9*math.Cos(t), 2.9*math.Sin(t), 18.4+b, 1.9, 1.9, 1.2)
+			}
+			g.ball(glow, -0.4, 0, 19.2+b, 1.7, 1.7, 1.3)
+			r := 4.5 + 3.5*p.strike
+			g.box(wood, r, -5.2, 1.4, 1.4, 0, 16+b)
+			g.ball(leafy.mul(1.25), r, -5.2, 17+b+p.strike, 2.2+p.strike*0.8, 2.2+p.strike*0.8, 1.6)
+			g.box(skin, 2.4, -4.4, 4.4, 1.6, 9+b, 10.6+b)
+			g.box(skin, 1.5, 4.2, 3, 1.6, 8+b, 9.8+b)
+		}))
 		out = append(out, animated("blade"+s.suffix, 26, 16, func(g *grid, p pose) {
 			b := p.bob * 0.7
 			g.box(dark, 1.6*p.stride, -2, 2.4, 2, 0, 3)

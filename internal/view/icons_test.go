@@ -1,6 +1,7 @@
 package view
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -52,6 +53,25 @@ func TestIcons(t *testing.T) {
 	}
 	for _, n := range refusals {
 		need("refusal", n)
+	}
+}
+
+// Every effect there is has a badge, whoever comes to use it.
+func TestBadges(t *testing.T) {
+	ic, err := loadIcons()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []any{data.Effect{}, data.Ability{}, data.Stats{}} {
+		for f := range reflect.TypeOf(x).Fields() {
+			if k := f.Type.Kind(); k != reflect.Float64 && k != reflect.Int && k != reflect.Bool {
+				continue
+			}
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if ic.src["b-"+badge(name)] == nil {
+				t.Errorf("%T.%s has no badge", x, name)
+			}
+		}
 	}
 }
 

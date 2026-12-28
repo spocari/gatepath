@@ -69,6 +69,20 @@ func (e *effects) burst(at nav.Vec, n int, speed float64, col color.RGBA) {
 	}
 }
 
+// trail draws a line of sparks from one place to another.
+func (e *effects) trail(a, b nav.Vec, col color.RGBA) {
+	n := int(a.Dist(b)*5) + 2
+	for i := range n {
+		if len(e.sparks) > 400 {
+			return
+		}
+		t := float64(i) / float64(n-1)
+		at := a.Lerp(b, t)
+		e.sparks = append(e.sparks, spark{at: at, up: 0.6 + 0.8*math.Sin(t*math.Pi), rise: 1.5,
+			col: shade(col, 0.9+rand.Float64()*0.3), span: 0.3 + 0.25*t, size: 3})
+	}
+}
+
 func (e *effects) update(dt float64) {
 	notes := e.notes[:0]
 	for _, n := range e.notes {

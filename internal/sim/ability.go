@@ -29,9 +29,9 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 	switch {
 	case ab.ID == "":
 		return NoSuch
-	case !u.Alive || u.eff.stun || u.eff.taunt != 0 || h.dash != nil || h.cast != nil:
+	case !u.Alive || u.eff.stun || u.eff.silence || u.eff.taunt != 0 || u.shove != (Vec{}) || h.dash != nil || h.cast != nil:
 		return Busy
-	case ab.Shape == "dash" && u.eff.root:
+	case (ab.Shape == "dash" || ab.Join) && u.eff.root:
 		return Busy
 	case h.Ready[slot] > 0:
 		return NotReady
@@ -40,10 +40,7 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 	switch ab.Shape {
 	case "unit":
 		v := w.byID[target]
-		if v == nil || !v.Alive || v == u || v.Hero == nil && len(ab.Friend) > 0 {
-			return NoAim
-		}
-		if v.Team == u.Team && len(ab.Friend) == 0 || v.Team != u.Team && (len(ab.Foe) == 0 || !w.CanTarget(u, v)) {
+		if v == nil || !v.Alive || v == u || !w.Takes(u, v, ab) {
 			return NoAim
 		}
 		if gap(u, v) > ab.Range+0.5 {
@@ -51,7 +48,7 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 		}
 		aim = v.Pos()
 		d = aim.Sub(u.Pos())
-	case "area":
+	case "area", "trap":
 		if d.Len() > ab.Range { // as far that way as it goes
 			d = d.Norm().Mul(ab.Range)
 			aim = u.Pos().Add(d)
@@ -65,6 +62,7 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 	}
 	u.Swing = 0
 	h.Ready[slot] = ab.Cooldown
+	w.show(u)
 	w.count(u, "casts", 1)
 	w.emit(Event{Kind: EvCast, Unit: u.ID, Arg: uint8(slot), Pos: aim})
 	c := casting{slot: slot, left: ab.Windup, aim: aim, target: target}
@@ -74,6 +72,19 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 		h.cast = &c
 	}
 	return OK
+}
+
+// Takes reports whether v can be the target of u's ability on a unit:
+// allied heroes for what helps, creeps too for springing to; whoever can be
+// attacked, but no building, for what hurts.
+func (w *World) Takes(u, v *Unit, ab *data.Ability) bool {
+	if v.Kind.Structure() {
+		return false
+	}
+	if v.Team == u.Team {
+		return len(ab.Friend) > 0 && (v.Hero != nil || ab.Join)
+	}
+	return len(ab.Foe) > 0 && w.CanTarget(u, v)
 }
 
 func dirOf(a float64) Vec {
@@ -120,13 +131,22 @@ func (w *World) release(u *Unit, c casting) {
 		if f.left > 0 {
 			w.Fields = append(w.Fields, f)
 		}
+	case "trap":
+		w.nextShot()
+		w.Fields = append(w.Fields, &Field{ID: w.nextID, Team: u.Team, Src: u.ID, Slot: uint8(c.slot),
+			Pos: w.Grid.Nearest(u.Team, c.aim), ab: ab, scale: k, next: ab.Delay, life: ab.Life})
 	case "unit":
-		if v := w.byID[c.target]; v != nil && v.Alive {
-			es := ab.Foe
-			if v.Team == u.Team {
-				es = ab.Friend
+		v := w.byID[c.target]
+		if v == nil || !v.Alive {
+			return
+		}
+		w.chain(u, v, &ab, k, uint8(c.slot))
+		if ab.Join {
+			d := v.Pos().Sub(u.Pos())
+			if far := d.Len() - v.Size - u.Size; far > 0.1 {
+				u.Move.Clear()
+				h.dash = &dashing{slot: c.slot, ab: data.Ability{Leap: true, Speed: ab.Speed}, dir: d.Norm(), left: far, scale: k}
 			}
-			w.apply(u, v, es, k, tag, u.Pos())
 		}
 	case "dash":
 		far := ab.Range
@@ -144,9 +164,61 @@ func (w *World) release(u *Unit, c casting) {
 	}
 }
 
+// chain puts an ability on a unit, and on those it hops on to: the closest
+// of the same side that it hasn't reached yet, the caster included.
+func (w *World) chain(u, v *Unit, ab *data.Ability, k float64, slot uint8) {
+	es := ab.Foe
+	friend := v.Team == u.Team
+	if friend {
+		es = ab.Friend
+	}
+	last, hit := u, []uint16(nil)
+	for range ab.Hops + 1 {
+		at := v.Pos()
+		w.emit(Event{Kind: EvLink, Unit: v.ID, Src: last.ID, Arg: slot, Value: float64(u.Type), Pos: at})
+		hit = append(hit, v.ID)
+		w.apply(u, v, es, k, slot+2, u.Pos())
+		last, v = v, nil
+		bd := ab.Hop
+		for _, x := range w.Units {
+			if !x.Alive || has(hit, x.ID) || (x.Team == u.Team) != friend || !w.Takes(u, x, ab) {
+				continue
+			}
+			if d := x.Pos().Dist(at); d <= bd {
+				v, bd = x, d
+			}
+		}
+		if v == nil {
+			return
+		}
+	}
+}
+
+// stepTrap has a trap wait, and reports whether it goes on waiting.
+func (w *World) stepTrap(f *Field) bool {
+	f.life -= w.Dt
+	f.next -= w.Dt
+	if f.next > 0 {
+		return f.life > 0
+	}
+	for _, v := range w.Heroes {
+		if v.Alive && v.Team != f.Team && v.Pos().Dist(f.Pos) <= f.ab.Radius+v.Size {
+			w.burst(w.byID[f.Src], &f.ab, f.Slot, f.Pos, f.ab.Land, f.scale)
+			return false
+		}
+	}
+	return f.life > 0
+}
+
 func (w *World) stepFields() {
 	keep := w.Fields[:0]
 	for _, f := range w.Fields {
+		if f.Trap() {
+			if w.stepTrap(f) {
+				keep = append(keep, f)
+			}
+			continue
+		}
 		if f.follow {
 			if u := w.byID[f.Src]; u != nil && u.Alive {
 				f.Pos = u.Pos()

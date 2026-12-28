@@ -27,8 +27,8 @@ const pickCSS = `
 .place.them { background: #33241c; border: 1px solid #6b4630; }
 .place.you { border: 1px solid #ffd666; }
 .gap { width: 8px; }
-#heroes { display: flex; gap: 6px; }
-.hero { background: #1a212c; border: 2px solid #2b3442; height: 104px; }
+#heroes { display: flex; flex-direction: column; gap: 6px; }
+.hero { background: #1a212c; border: 2px solid #2b3442; }
 .hero:hover { border: 2px solid #6d7f99; }
 .hero.on { border: 2px solid #ffd666; background: #2a3140; }
 #about { background: #141a23; padding: 6px 8px; }
@@ -61,7 +61,7 @@ func (h *home) newPick() {
 		vector.FillRect(dst, float32(r.Min.X), float32(r.Max.Y-4), float32(r.Dx()), 3, color.RGBA{38, 46, 60, 255}, false)
 		vector.FillRect(dst, float32(r.Min.X), float32(r.Max.Y-4), wide, 3, col, false)
 	}
-	for _, x := range a.set.Heroes {
+	for _, x := range byRole(a.set) {
 		e := ui.New("div", "hero")
 		e.Attrs = map[string]string{"data-hero": x.ID, "data-hint": x.Name}
 		e.Paint = func(dst *ebiten.Image, r image.Rectangle) {
@@ -71,9 +71,53 @@ func (h *home) newPick() {
 				t = math.Pi/2 + math.Sin(float64(a.ticks)/60)*0.9
 			}
 			a.icons.draw(dst, roles[x.Role], float64(box.Min.X)+14, float64(box.Min.Y)+14, 1, look{})
-			a.models.show(dst, x.Model+"_us", float64(box.Min.X+box.Max.X)/2, float64(box.Min.Y)+80, t, 2.4)
+			a.models.show(dst, x.Model+"_us", float64(box.Min.X+box.Max.X)/2, float64(box.Max.Y)-24, t, 2.4)
 		}
-		h.doc.ByID("heroes").Append(e)
+		h.cards = append(h.cards, e)
+	}
+}
+
+// byRole lists the heroes so that in rows of three each role has a column.
+func byRole(set *data.Set) []*data.Hero {
+	var out []*data.Hero
+	for n := 0; len(out) < len(set.Heroes); n++ {
+		for _, role := range []string{"tank", "damage", "support"} {
+			k := 0
+			for i := range set.Heroes {
+				if x := &set.Heroes[i]; x.Role == role {
+					if k == n {
+						out = append(out, x)
+					}
+					k++
+				}
+			}
+		}
+	}
+	return out
+}
+
+// layCards puts the heroes in rows.
+func (h *home) layCards(w int) {
+	per, high := 3, 104
+	if h.flat() {
+		per = 6
+	} else if h.a.h-h.a.top-h.a.bottom < 560 {
+		high = 78
+	}
+	e := h.doc.ByID("heroes")
+	if k := fmt.Sprint(per); e.Attr("data-per") != k {
+		e.Clear()
+		e.Attrs = map[string]string{"data-per": k}
+		for i := 0; i < len(h.cards); i += per {
+			r := ui.New("div", "pair")
+			r.Append(h.cards[i:min(i+per, len(h.cards))]...)
+			e.Append(r)
+		}
+	}
+	for _, c := range h.cards {
+		c.SetStyle("width", px((w-6*(per-1))/per))
+		c.SetStyle("height", px(high))
+		c.SetClass("on", c.Attr("data-hero") == h.hero)
 	}
 }
 
@@ -102,10 +146,7 @@ func (h *home) picked(p *proto.LobbyPick, began bool) {
 // updatePick lays the page out and counts the last seconds down.
 func (h *home) updatePick(w int) {
 	p := h.last.Pick
-	for _, e := range h.doc.ByID("heroes").Children {
-		e.SetStyle("width", px((w-12)/3))
-		e.SetClass("on", e.Attr("data-hero") == h.hero)
-	}
+	h.layCards(w)
 	h.buildAbout()
 	h.buildSeats(w)
 	if n := int(math.Ceil(h.left())); !p.Begun && n <= h.ticked && n > 0 {
@@ -203,7 +244,7 @@ func (h *home) buildSeats(w int) {
 func (h *home) buildAbout() {
 	a := h.a
 	about := h.doc.ByID("about")
-	k := fmt.Sprint(h.hero, h.skill, a.w)
+	k := fmt.Sprint(h.hero, h.skill, h.width())
 	if about.Attr("data-for") == k {
 		return
 	}
@@ -216,7 +257,7 @@ func (h *home) buildAbout() {
 	for i, y := range five {
 		e := ui.New("div", "skill")
 		e.Attrs = map[string]string{"data-skill": fmt.Sprint(i), "data-hint": y.Name}
-		e.SetStyle("width", px((min(a.w-20, 360)-16)/5))
+		e.SetStyle("width", px((h.width()-16)/5))
 		e.Paint = func(dst *ebiten.Image, r image.Rectangle) {
 			cx, cy := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2
 			back := slotCols[min(i, 3)]

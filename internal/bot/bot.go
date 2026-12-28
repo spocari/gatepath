@@ -74,7 +74,8 @@ func (b *Brain) Think(w *sim.World) {
 	if b.home {
 		b.support(w, u, friends)
 		if len(foes) > 0 {
-			b.cast(w, u, 2, spawn, nil)
+			b.save(w, u, friends)
+			b.away(w, u, friends, spawn)
 			b.cast(w, u, 1, me, foe)
 		}
 		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: spawn})
@@ -100,6 +101,7 @@ func (b *Brain) Think(w *sim.World) {
 		for _, v := range foes {
 			theirs += v.HP
 		}
+		b.save(w, u, friends)
 		good := mine > theirs*0.8 || foe.HP < foe.Stats.Health*0.35
 		d := foe.Pos().Dist(me)
 		b.fight(w, u, foe, d, len(foes))
@@ -137,7 +139,7 @@ func (b *Brain) Think(w *sim.World) {
 	if foeCreeps > 2 {
 		for _, v := range w.Units {
 			if v.Alive && v.Team != u.Team && v.Kind == sim.Creep && v.Seen[u.Team] && v.Pos().Dist(me) < 6 {
-				if a := &u.Hero.Kit.Abilities[0]; len(a.Foe) > 0 && a.Pierce {
+				if a := &u.Hero.Kit.Abilities[0]; len(a.Foe) > 0 && (a.Pierce || a.Hops > 0) {
 					b.cast(w, u, 0, v.Pos(), v)
 				}
 				break
@@ -151,7 +153,13 @@ func (b *Brain) Think(w *sim.World) {
 func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 	for slot := range 4 {
 		a := &u.Hero.Kit.Abilities[slot]
-		if a.ID == "" || u.Hero.Ready[slot] > 0 || a.Shape == "dash" {
+		if a.ID == "" || u.Hero.Ready[slot] > 0 || a.Shape == "dash" || a.Join || saves(a) {
+			continue
+		}
+		if hides(a) { // to come close unseen, not to waste it in the thick of it
+			if d > u.Stats.Range+1.5 && d < 9 && foe.HP < foe.Stats.Health*0.75 {
+				b.cast(w, u, slot, u.Pos(), foe)
+			}
 			continue
 		}
 		if slot == 3 && foes < 2 && foe.HP > foe.Stats.Health*0.6 {
@@ -176,6 +184,18 @@ func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 				}
 				b.cast(w, u, slot, at, foe)
 			}
+		case "trap": // where they are going, or between us
+			if d < a.Range {
+				at := foe.Pos().Lerp(u.Pos(), 0.3)
+				if foe.Walking {
+					at = foe.Pos().Add(sim.Vec{X: math.Cos(foe.Face), Y: math.Sin(foe.Face)}.Mul(1.5))
+				}
+				b.cast(w, u, slot, at, foe)
+			}
+		case "unit":
+			if len(a.Foe) > 0 && d < a.Range && (a.Foe[0].Missing == 0 || foe.HP < foe.Stats.Health*0.7) {
+				b.cast(w, u, slot, foe.Pos(), foe)
+			}
 		case "around":
 			r := max(a.Radius, u.Stats.Range+1)
 			if len(a.Foe) > 0 {
@@ -186,7 +206,7 @@ func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 			}
 		}
 	}
-	if a := &u.Hero.Kit.Abilities[2]; len(a.Foe) > 0 && d < a.Range && u.HP > u.Stats.Health*0.5 && foe.HP < foe.Stats.Health*0.6 {
+	if a := &u.Hero.Kit.Abilities[2]; a.Shape == "dash" && len(a.Foe) > 0 && d < a.Range && u.HP > u.Stats.Health*0.5 && foe.HP < foe.Stats.Health*0.6 {
 		b.cast(w, u, 2, foe.Pos(), foe)
 	}
 }
@@ -206,13 +226,65 @@ func (b *Brain) support(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
 	d := worst.Pos().Dist(u.Pos())
 	for slot := range 4 {
 		a := &u.Hero.Kit.Abilities[slot]
-		if a.ID == "" || len(a.Friend) == 0 || a.Shape == "dash" || slot == 3 && low > 0.5 || !helps(a) {
+		if a.ID == "" || len(a.Friend) == 0 || a.Shape == "dash" || slot == 3 && low > 0.5 || !helps(a) ||
+			a.Join && (low > 0.6 || u.HP < u.Stats.Health*0.5) {
 			continue
 		}
 		if d < a.Range*0.95 || a.Shape == "around" && d < a.Radius {
 			b.cast(w, u, slot, worst.Pos(), worst)
 		}
 	}
+}
+
+// save uses what keeps somebody from dying when that is about to happen.
+func (b *Brain) save(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
+	a := &u.Hero.Kit.Abilities[3]
+	if a.ID == "" || !saves(a) {
+		return
+	}
+	need := u.HP < u.Stats.Health*0.35
+	for _, v := range friends {
+		need = need || len(a.Friend) > 0 && v.HP < v.Stats.Health*0.35 && v.Pos().Dist(u.Pos()) < a.Radius
+	}
+	if need {
+		b.cast(w, u, 3, u.Pos(), u)
+	}
+}
+
+// away gets off with the mobility spell, towards home or to a friend who is
+// nearer to it.
+func (b *Brain) away(w *sim.World, u *sim.Unit, friends []*sim.Unit, home sim.Vec) {
+	a := &u.Hero.Kit.Abilities[2]
+	if !a.Join {
+		b.cast(w, u, 2, home, nil)
+		return
+	}
+	for _, v := range friends {
+		if v.Pos().Dist(u.Pos()) < a.Range && v.Pos().Dist(home)+2 < u.Pos().Dist(home) {
+			b.cast(w, u, 2, v.Pos(), v)
+			return
+		}
+	}
+}
+
+func saves(a *data.Ability) bool {
+	return gives(a, func(e *data.Effect) bool { return e.Undying || e.Rebirth > 0 })
+}
+
+func hides(a *data.Ability) bool {
+	return gives(a, func(e *data.Effect) bool { return e.Hide })
+}
+
+// gives reports whether something the ability does to its own side is so.
+func gives(a *data.Ability, ok func(*data.Effect) bool) bool {
+	for _, es := range [][]data.Effect{a.Friend, a.Caster} {
+		for i := range es {
+			if ok(&es[i]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func helps(a *data.Ability) bool {

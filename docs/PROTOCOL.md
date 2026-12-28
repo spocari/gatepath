@@ -1,6 +1,6 @@
 # Protocol
 
-Version 1 (`proto.Version`). Raise it whenever an older client would misread
+Version 3 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.

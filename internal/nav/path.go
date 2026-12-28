@@ -6,8 +6,9 @@ import (
 )
 
 type node struct {
-	i int32
-	f float32
+	i   int32
+	f   float32
+	tie int32 // settles ties the same way everywhere
 }
 
 type queue []node
@@ -17,7 +18,7 @@ func (q queue) Less(a, b int) bool {
 	if q[a].f != q[b].f {
 		return q[a].f < q[b].f
 	}
-	return q[a].i < q[b].i // ties the same way everywhere
+	return q[a].tie < q[b].tie
 }
 func (q queue) Swap(a, b int) { q[a], q[b] = q[b], q[a] }
 func (q *queue) Push(x any)   { *q = append(*q, x.(node)) }
@@ -30,6 +31,10 @@ func (q *queue) Pop() any {
 
 // Path finds a way for a unit of team from a to b, as the corners to walk
 // through, ending at b or at the closest place to b it can reach.
+//
+// Of ways equally long, team 1 takes the one that is team 0's turned half
+// around, as the map is. Were both to lean the same way, one team would keep
+// to the better side of it: bots at the bottom used to win 58% of matches.
 func (g *Grid) Path(team int, a, b Vec) []Vec {
 	b = g.Nearest(team, b)
 	if g.Walkable(team, a, b) {
@@ -49,7 +54,8 @@ func (g *Grid) Path(team int, a, b Vec) []Vec {
 		from[i] = -1
 	}
 	cost[start] = 0
-	q := queue{{start, est(start)}}
+	turn := 1 - 2*team // 1 or -1
+	q := queue{{start, est(start), start}}
 	best, bestEst := start, est(start)
 	done := make([]bool, len(g.Height))
 	for len(q) > 0 {
@@ -66,8 +72,9 @@ func (g *Grid) Path(team int, a, b Vec) []Vec {
 			break
 		}
 		x, y := int(n.i)%g.W, int(n.i)/g.W
-		for dy := -1; dy <= 1; dy++ {
-			for dx := -1; dx <= 1; dx++ {
+		for y1 := -1; y1 <= 1; y1++ {
+			for x1 := -1; x1 <= 1; x1++ {
+				dx, dy := x1*turn, y1*turn
 				if dx == 0 && dy == 0 || !g.in(x+dx, y+dy) {
 					continue
 				}
@@ -86,7 +93,7 @@ func (g *Grid) Path(team int, a, b Vec) []Vec {
 				}
 				if c := cost[n.i] + step; c < cost[j] {
 					cost[j], from[j] = c, n.i
-					heap.Push(&q, node{j, c + est(j)})
+					heap.Push(&q, node{j, c + est(j), j * int32(turn)})
 				}
 			}
 		}

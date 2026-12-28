@@ -81,25 +81,38 @@ Defaults:
 | No mana: cooldowns only | | |
 | The same hero can be picked twice in a team | | lobby |
 
-One hero for each role ships:
+Two heroes for each role ship:
 
 | Hero | Role | Direct | Support | Mobility | Ultimates |
 |---|---|---|---|---|---|
 | Basalt | tank | Fault Line | Stoneskin | Landslide | Monolith, Blood Quarry |
 | Cinder | damage | Flare | Tinder | Updraft | Cinderfall, Overheat |
 | Wick | support | Glimmer | Kindred | Draft | Hearth, Snuff Out |
+| Tarn | tank | Undertow | Spindrift | Breaker | Maelstrom, Unsinkable |
+| Gloam | damage | Crescent | Last Light | Dusk | Nightfall, Witching Hour |
+| Sorrel | support | Pollen | Snare | Runner | Overgrowth, Second Spring |
+
+The second three each do what nobody in the first does. Tarn pulls enemies
+in, sends basic attacks back and can't be killed for a while. Gloam goes
+unseen, silences, and hits harder the less health is left. Sorrel's spells hop
+from one to the next, lie hidden in the ground, and bring back the dying.
 
 A hero is a JSON file, a voxel model and a few icons. Abilities are built
-from five shapes (bolt, area, around, unit, dash) and a list of effects
-(damage, heal, push, shield, stun, root, taunt, slow, haste, mitigate,
-vulnerable, healCut, vamp, spellVamp, attackSpeed, power, onHit, regen, burn,
-share). `internal/data/data.go` documents every field and `go test
+from six shapes (bolt, area, around, unit, dash, trap) and a list of effects
+(damage, missing, heal, push, shield, stun, root, silence, taunt, slow, haste,
+mitigate, vulnerable, healCut, vamp, spellVamp, attackSpeed, power, onHit,
+regen, burn, share, thorns, hide, undying, rebirth). A bolt can come `back`, a
+unit spell can take more `hops` or `join` its caster to an ally. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
 
 ### Sight
 
 A team sees what its heroes, creeps and structures see. Walls block sight.
 Hurting someone shows you to them for 1.5 s.
+
+Someone hidden is seen only from within 1.6 tiles (`noticeRadius`) of an enemy
+hero or building; creeps don't notice. Striking or casting ends it. An enemy's
+trap is never seen, and the client isn't told of it until it springs.
 
 ## Programs
 
@@ -191,6 +204,7 @@ The rest are defaults:
 - **Own team's picks show, the other team's don't,** or the last to pick would
   have the better of it.
 - **Bots** take the roles their team still lacks, and change with its picks.
+  Which hero of a role they like differs from match to match.
 - **Doing nothing** plays the hero last played.
 - **Leaving calls the match off.** People from the queue go back to it with the
   time they had waited, people from a room to the room. There is no penalty
@@ -374,10 +388,11 @@ borrows that of another that works like it, and a hero its role's.
 
 ## Limits today
 
-- One map, three heroes, one song.
+- One map, six heroes, one song.
 - No chat, pings on the map, spectators or replays.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes;
-  a few stall for 40.
+  a few stall for 40 or more. Over 420 of them each hero won between 46% and
+  54%, and each side half. How heroes fare between people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms and the
   queue (ratings and accounts are kept), and it can't be spread over several machines.
 

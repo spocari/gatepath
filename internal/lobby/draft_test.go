@@ -3,6 +3,8 @@ package lobby
 import (
 	"testing"
 	"time"
+
+	"gatepath/internal/data"
 )
 
 func you(s Status) (x Seat) {
@@ -36,16 +38,17 @@ func TestPickAnyHeroUnseenByTheOthers(t *testing.T) {
 		}
 		return false
 	})
+	set, _ := data.Load()
 	bots := map[string]bool{}
 	for _, x := range s.Pick.Seats {
 		if x.Team != s.Pick.Team && x.Hero != "" {
 			t.Errorf("sees the other team's %+v", x)
 		}
 		if x.Team == s.Pick.Team && x.Bot {
-			bots[x.Hero] = true
+			bots[set.Heroes[set.Hero(x.Hero)].Role] = true
 		}
 	}
-	if !bots["basalt"] || !bots["cinder"] {
+	if !bots["tank"] || !bots["damage"] {
 		t.Errorf("bots don't fill the roles left: %v", bots)
 	}
 	// Changing one's mind takes the ready back.

@@ -295,7 +295,7 @@ func TestSelfHosted(t *testing.T) {
 
 func TestSeats(t *testing.T) {
 	set, _ := data.Load()
-	s := Seats(set, []match.SeatConfig{{Team: 1, Hero: "wick", Name: "W", Token: "x"}})
+	s := Seats(set, []match.SeatConfig{{Team: 1, Hero: "wick", Name: "W", Token: "x"}}, 7)
 	if len(s) != 6 {
 		t.Fatal(len(s))
 	}
@@ -312,5 +312,29 @@ func TestSeats(t *testing.T) {
 		if len(roles) != 3 {
 			t.Errorf("team %d has roles %v", team, roles)
 		}
+	}
+}
+
+// Bots don't all play the same heroes.
+func TestBotsVary(t *testing.T) {
+	set, _ := data.Load()
+	seen := map[string]bool{}
+	for seed := range uint64(40) {
+		team := map[string]bool{}
+		for i, x := range Seats(set, []match.SeatConfig{{Team: 0, Hero: "wick", Name: "W", Token: "x"}, {Team: 0, Hero: "wick", Name: "V", Token: "y"}}, seed) {
+			if i < 3 && x.Token == "" && set.Heroes[set.Hero(x.Hero)].Role == "support" {
+				t.Errorf("seed %d: a third support", seed)
+			}
+			if i >= 3 && team[x.Hero] {
+				t.Errorf("seed %d: %s twice", seed, x.Hero)
+			}
+			if i >= 3 {
+				team[x.Hero] = true
+				seen[x.Hero] = true
+			}
+		}
+	}
+	if len(seen) != len(set.Heroes) {
+		t.Errorf("bots only ever play %v", seen)
 	}
 }

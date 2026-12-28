@@ -34,10 +34,11 @@ type home struct {
 	custom  bool // the custom game page is showing
 	anyone  bool // meet players of any rank in the queue
 	shown   string
-	bots    bool // start practice at once
-	skill   int  // of the hero's five, the one being read about; -1 for none
-	ticked  int  // the last second of picking that hasn't been heard yet
-	howto   bool // how to host is showing
+	bots    bool          // start practice at once
+	skill   int           // of the hero's five, the one being read about; -1 for none
+	cards   []*ui.Element // of the heroes to pick from
+	ticked  int           // the last second of picking that hasn't been heard yet
+	howto   bool          // how to host is showing
 
 	pickEnds time.Time
 }
@@ -251,6 +252,17 @@ func (h *home) leftMatch() {
 	}
 }
 
+// width is the page's. Where it is wide but low, as on a phone on its side,
+// all the heroes to pick from go in one row.
+func (h *home) width() int {
+	if h.last.Pick != nil && h.flat() {
+		return min(h.a.w-20, 560)
+	}
+	return min(h.a.w-20, 360)
+}
+
+func (h *home) flat() bool { return h.a.h-h.a.top-h.a.bottom < 460 && h.a.w >= 500 }
+
 type button struct{ icon, act, class, hint string }
 
 func (h *home) update() {
@@ -261,7 +273,7 @@ func (h *home) update() {
 		}
 	}
 	h.build()
-	w := min(a.w-20, 360)
+	w := h.width()
 	page := h.doc.ByID("page")
 	page.SetStyle("width", px(w))
 	h.doc.ByID("name").SetStyle("width", px(w-6-52))
@@ -402,7 +414,7 @@ func (h *home) build() {
 		e.Append(x)
 	}
 	// row puts buttons side by side.
-	wide := min(a.w-20, 360)
+	wide := h.width()
 	row := func(bs ...button) {
 		r := ui.New("div", "pair")
 		for _, b := range bs {
