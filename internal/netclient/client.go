@@ -278,6 +278,11 @@ func (c *Client) Cast(slot int, aim nav.Vec, target uint16) {
 	_ = c.conn.Send(proto.Encode(&proto.Cast{Slot: uint8(slot), Aim: aim, Target: target}))
 }
 
+// Call marks a place, or a unit if on isn't 0, for the player's team.
+func (c *Client) Call(kind uint8, at nav.Vec, on uint16) {
+	_ = c.conn.Send(proto.Encode(&proto.Call{Kind: kind, Pos: at, On: on}))
+}
+
 func (c *Client) snapshot(s *proto.Snapshot) {
 	if n := len(c.snaps); n > 0 && s.Tick <= c.snaps[n-1].Tick {
 		return

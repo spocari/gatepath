@@ -1,0 +1,169 @@
+package bot
+
+import (
+	"testing"
+
+	"gatepath/internal/data"
+	"gatepath/internal/mapfile"
+	"gatepath/internal/nav"
+	"gatepath/internal/sim"
+	"gatepath/maps"
+)
+
+// team is a match where seat 0 is a player who stands still, 1 and 2 are
+// bots, and the other team is nobody's.
+func team(t *testing.T) (*sim.World, func(seconds float64, each func())) {
+	t.Helper()
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := mapfile.Load(maps.FS, maps.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seats []sim.Seat
+	for i, id := range []string{"cinder", "basalt", "wick", "cinder", "basalt", "wick"} {
+		seats = append(seats, sim.Seat{Team: i / 3, Hero: set.Hero(id)})
+	}
+	w, err := sim.New(set, m, seats, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bots := []*Brain{{Seat: 1}, {Seat: 2}}
+	return w, func(seconds float64, each func()) {
+		for end := w.Time + seconds; w.Time < end; {
+			w.BeginStep()
+			for _, b := range bots {
+				b.Think(w)
+			}
+			w.Step()
+			if each != nil {
+				each()
+			}
+		}
+	}
+}
+
+func ping(t *testing.T, w *sim.World, k sim.CallKind, at sim.Vec, on uint16) {
+	t.Helper()
+	if r := w.Call(0, k, at, on); r != sim.OK {
+		t.Fatal(r)
+	}
+}
+
+// west and east are in the middle of the two lanes, on team 0's side.
+var west, east = sim.Vec{X: 8, Y: 46}, sim.Vec{X: 24, Y: 46}
+
+func put(w *sim.World, seat int, at sim.Vec) {
+	w.Heroes[seat].Move.Place(w.Grid.Nearest(w.Heroes[seat].Team, at))
+}
+
+func TestBotsComeToHelpAndHold(t *testing.T) {
+	for _, k := range []sim.CallKind{sim.Help, sim.Defend, sim.Attack} {
+		w, run := team(t)
+		put(w, 0, east)
+		put(w, 1, west)
+		put(w, 2, west)
+		run(0.5, nil)
+		ping(t, w, k, east, 0)
+		answers := map[uint16]bool{}
+		near := [3]float64{99, 99, 99}
+		run(16, func() {
+			for _, e := range w.Events {
+				if e.Kind == sim.EvAnswer {
+					answers[e.Unit] = true
+				}
+			}
+			for i := range near {
+				near[i] = min(near[i], w.Heroes[i].Pos().Dist(east))
+			}
+		})
+		if len(answers) != 2 || near[1] > 3.5 || near[2] > 3.5 {
+			t.Errorf("call %d: %d answered, came within %.1f and %.1f", k, len(answers), near[1], near[2])
+		}
+		run(40, nil)
+		if d := w.Heroes[1].Pos().Dist(east); d < 5 {
+			t.Errorf("call %d: still there a minute later, %.1f away", k, d)
+		}
+	}
+}
+
+func TestOneBotHasALook(t *testing.T) {
+	w, run := team(t)
+	put(w, 1, sim.Vec{X: 24, Y: 56})
+	put(w, 2, west)
+	run(0.5, nil)
+	ping(t, w, sim.Look, east, 0)
+	var who []uint16
+	near := 99.0
+	run(8, func() {
+		for _, e := range w.Events {
+			if e.Kind == sim.EvAnswer {
+				who = append(who, e.Unit)
+			}
+		}
+		near = min(near, w.Heroes[1].Pos().Dist(east))
+	})
+	if len(who) != 1 || who[0] != w.Heroes[1].ID || near > 3 {
+		t.Errorf("%v went, the nearest is %d and came within %.1f", who, w.Heroes[1].ID, near)
+	}
+}
+
+func TestBotsRetreat(t *testing.T) {
+	w, run := team(t)
+	at := sim.Vec{X: 8, Y: 40}
+	put(w, 0, at)
+	put(w, 1, at)
+	put(w, 2, w.SpawnPoint(0, 2)) // too far off to be meant
+	run(0.5, nil)
+	home := w.SpawnPoint(0, 1)
+	from := w.Heroes[1].Pos().Dist(home)
+	ping(t, w, sim.Retreat, at, 0)
+	run(1, func() {
+		for _, e := range w.Events {
+			if e.Kind == sim.EvAnswer && e.Unit != w.Heroes[1].ID {
+				t.Error("one far off thinks it is meant")
+			}
+		}
+	})
+	run(4, nil)
+	if d := w.Heroes[1].Pos().Dist(home); d > from-6 {
+		t.Errorf("%.1f from home, then %.1f", from, d)
+	}
+}
+
+// Asked to go for somebody, bots go for them and not for whoever is nearer.
+func TestBotsAttackWhoTheyAreShown(t *testing.T) {
+	w, run := team(t)
+	put(w, 0, west)
+	put(w, 1, west)
+	put(w, 2, west)
+	put(w, 3, sim.Vec{X: 7, Y: 41})
+	put(w, 4, sim.Vec{X: 9, Y: 43})
+	run(0.3, nil)
+	ping(t, w, sim.Attack, sim.Vec{}, w.Heroes[3].ID)
+	run(1.2, nil)
+	for _, i := range []int{1, 2} {
+		if o := w.Heroes[i].Hero.Order; o.Kind != nav.Attack || o.Target != w.Heroes[3].ID {
+			t.Errorf("bot %d does %+v, not attack %d", i, o, w.Heroes[3].ID)
+		}
+	}
+}
+
+// A ping far beyond the enemy's towers doesn't walk bots to their death.
+func TestBotsDontFollowBlindly(t *testing.T) {
+	w, run := team(t)
+	put(w, 0, west)
+	put(w, 1, west)
+	put(w, 2, west)
+	run(0.3, nil)
+	ping(t, w, sim.Look, sim.Vec{X: 8, Y: 12}, 0)
+	run(30, func() {
+		for _, e := range w.Events {
+			if e.Kind == sim.EvDeath && (e.Unit == w.Heroes[1].ID || e.Unit == w.Heroes[2].ID) {
+				t.Fatalf("bot %d died at %.0f s", e.Unit, w.Time)
+			}
+		}
+	})
+}

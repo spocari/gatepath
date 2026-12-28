@@ -114,6 +114,38 @@ Someone hidden is seen only from within 1.6 tiles (`noticeRadius`) of an enemy
 hero or building; creeps don't notice. Striking or casting ends it. An enemy's
 trap is never seen, and the client isn't told of it until it springs.
 
+### Pings
+
+As K asked, players can tell their team something by marking a place: look
+here, help, defend, attack or retreat.
+
+| | How |
+|---|---|
+| Mouse and keys | hold G or the middle button at a place, slide, let go |
+| Fingers | tap the ping button, then press the place, slide, let go |
+| What the slide says | none: look here; left: help; right: defend; up: attack; down: retreat |
+| Changing one's mind | slide far away, or Esc |
+
+The minimap works as well as the ground. On a hero or a building the ping goes
+with it for as long as the team sees it. It shows for 6 s on the ground, on the
+minimap and in the news; one out of view shows at the screen's edge with an
+arrow. The dead can ping too. Each player has four at once and gets another
+every 2.5 s (`pings` in `rules.json`). Only the own team is told, and pinging a
+unit the team doesn't see gives nothing away.
+
+**Bots** act on the newest ping by a team mate, and answer with a tick when
+they do:
+
+- **Look here:** the nearest one goes, has a look and goes back.
+- **Help:** all go to whoever called, and take worse odds in a fight there.
+- **Defend:** all go and hold the place for 20 s.
+- **Attack:** all go for it, a hero that was pinged before any other. With
+  somebody at their side they dare to go under a tower.
+- **Retreat:** those within 14 tiles fall back to the next building behind them.
+
+A bot that is badly hurt goes home first, and none walks past a tower alone.
+Bots don't ping themselves.
+
 ## Programs
 
 ```
@@ -346,7 +378,7 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
 - Tap a spell to cast it at the best target; hold and drag to aim; drag to
   **Cancel** to take it back.
 - Tapping the ground walks there and tapping an enemy attacks it.
-- Mouse: right-click walks and attacks, Q W E R cast at the cursor, A
+- Mouse: right-click walks and attacks, Q W E R cast at the cursor, G pings, A
   attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores and T, with
   them, everyone's talents.
 - Every screen shows the same area of ground, so a large monitor sees no
@@ -389,7 +421,7 @@ borrows that of another that works like it, and a hero its role's.
 ## Limits today
 
 - One map, six heroes, one song.
-- No chat, pings on the map, spectators or replays.
+- No chat, spectators or replays, and no way to mute a team mate's pings.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes;
   a few stall for 40 or more. Over 420 of them each hero won between 46% and
   54%, and each side half. How heroes fare between people is not known yet.

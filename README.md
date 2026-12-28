@@ -19,6 +19,7 @@ the core. "Gatepath" is a working title.
   a rating between devices; guests can play too.
 - Players can host custom games on their own machine, relayed by the lobby.
 - One map, with a script; two heroes for each role; bots.
+- Pings: look here, help, defend, attack, retreat. Bots answer them.
 - Heroes are picked in a lobby of 30 seconds before each match.
 
 Read [docs/DESIGN.md](docs/DESIGN.md) for the rules, the reasons and what's
@@ -92,6 +93,7 @@ setup needed.
 | Walk | left thumb, anywhere; or tap the ground | right button |
 | Attack | the sword; or tap an enemy | right button on an enemy; A attacks along the way |
 | Spells | tap to cast, drag to aim, drag to Cancel | Q W E R at the cursor |
+| Ping | ping button, then press a place and slide | hold G or the middle button at a place and slide |
 | Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
 | Talents, taken and to come | tap your level | click your level |
 | Scores and menu | tap the menu | Tab, Esc |

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"gatepath/assets"
 	"gatepath/internal/data"
 )
 
@@ -53,6 +54,12 @@ func TestIcons(t *testing.T) {
 	}
 	for _, n := range refusals {
 		need("refusal", n)
+	}
+	for _, p := range pings {
+		need("ping", p.icon)
+		if _, err := assets.FS.ReadFile("sfx_" + p.sound + ".it"); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

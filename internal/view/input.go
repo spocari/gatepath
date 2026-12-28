@@ -60,7 +60,7 @@ func (in *input) update() {
 		in.pointers = append(in.pointers, &pointer{id: mouseID, x0: x, y0: y, x: x, y: y, down: true})
 		in.touch = false
 	}
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonMiddle) {
 		in.touch = false
 	}
 	in.mx, in.my = x, y

@@ -345,6 +345,14 @@ func (m *Match) take(i incoming) {
 		if r := m.w.Cast(i.seat, int(c.Slot), c.Aim, c.Target); r != sim.OK {
 			_ = s.conn.Send(append([]byte{proto.MsgNo}, r...))
 		}
+	case proto.MsgCall:
+		var c proto.Call
+		if proto.Decode(i.msg, &c) != nil {
+			return
+		}
+		if r := m.w.Call(i.seat, sim.CallKind(c.Kind), c.Pos, c.On); r != sim.OK {
+			_ = s.conn.Send(append([]byte{proto.MsgNo}, r...))
+		}
 	case proto.MsgPick:
 		var p proto.PickMsg
 		if proto.Decode(i.msg, &p) != nil {
@@ -514,7 +522,7 @@ func (m *Match) heard(team int) []proto.Event {
 			if !isHero(u) && !isHero(src) && !(u != nil && u.Kind.Structure()) {
 				continue // creeps scuffling: the snapshot shows enough
 			}
-		case sim.EvQuest:
+		case sim.EvQuest, sim.EvCall, sim.EvAnswer: // between team mates
 			if u == nil || u.Team != team {
 				continue
 			}

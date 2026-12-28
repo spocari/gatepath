@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 3
+const Version = 4
 
 // Message types.
 const (
@@ -32,6 +32,7 @@ const (
 	MsgCast  byte = 3 // Cast
 	MsgPick  byte = 4 // Pick
 	MsgPing  byte = 5 // Ping, datagram
+	MsgCall  byte = 6 // Call: what players know as a ping
 
 	// From the server.
 	MsgWelcome  byte = 65 // Welcome, gzipped JSON
@@ -155,6 +156,13 @@ type PickMsg struct {
 type Ping struct {
 	Sent uint32 // client milliseconds
 	Tick uint32 // server tick, filled in on the way back
+}
+
+// Call marks a place on the map for the player's team.
+type Call struct {
+	Kind uint8 // sim.CallKind
+	Pos  nav.Vec
+	On   uint16 // a unit, or 0
 }
 
 // Unit is a unit in a snapshot.
@@ -383,6 +391,8 @@ func (m *PickMsg) code(c *coder) { c.u8(&m.Option); c.u8(&m.Have) }
 
 func (m *Ping) code(c *coder) { c.u32(&m.Sent); c.u32(&m.Tick) }
 
+func (m *Call) code(c *coder) { c.u8(&m.Kind); c.exact(&m.Pos); c.u16(&m.On) }
+
 const kindCreep = 1 // sim.Creep; sim isn't imported here
 
 func (u *Unit) code(c *coder) {
@@ -480,6 +490,8 @@ func typeOf(m message) byte {
 		return MsgPick
 	case *Ping:
 		return MsgPing
+	case *Call:
+		return MsgCall
 	case *Events:
 		return MsgEvents
 	}

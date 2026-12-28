@@ -1,6 +1,6 @@
 # Protocol
 
-Version 3 (`proto.Version`). Raise it whenever an older client would misread
+Version 4 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -90,6 +90,7 @@ Every message starts with a byte for its type. Numbers are little-endian.
 | | 3 | Cast | slot, aim, target |
 | | 4 | Pick | option, how many the client had taken |
 | | 5 | Ping *D* | client's clock |
+| | 6 | Call | what players know as a ping: kind, place, unit it is on or 0 |
 | server | 65 | Welcome | gzipped JSON: seats, map, and all rules, units and heroes |
 | | 66 | Snapshot *D* | tick, part, parts, bytes |
 | | 67 | Events | tick, list |
@@ -97,7 +98,7 @@ Every message starts with a byte for its type. Numbers are little-endian.
 | | 69 | Scores | JSON, once a second. Each seat's `t` lists the options it has taken, by its levels in order |
 | | 70 | Pong *D* | the ping, with the server's tick |
 | | 71 | Refuse | text; the connection ends |
-| | 72 | No | why a cast didn't happen |
+| | 72 | No | why a cast or a call didn't happen |
 
 Welcome carries the rules and the map, so changing numbers or maps needs no
 new client.

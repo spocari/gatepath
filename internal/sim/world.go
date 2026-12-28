@@ -138,6 +138,8 @@ const (
 	EvRespawn                   // Unit is back
 	EvLink                      // slot Arg of hero type Value went from Src on to Unit
 	EvSaved                     // Unit would have died, but for a rebirth
+	EvCall                      // Unit's player pinged CallKind Arg at Pos, on Src if that isn't 0
+	EvAnswer                    // Unit acts on a ping of CallKind Arg
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -175,6 +177,7 @@ type World struct {
 	Fields []*Field
 	Events []Event // of the last step
 	Heroes []*Unit // by seat; never removed
+	Calls  []Call  // fresh pings, oldest first
 
 	Exposed [2]bool // cores that can be hurt
 	Winner  int     // -1 while it goes on
@@ -182,6 +185,8 @@ type World struct {
 
 	rng    *rand.Rand
 	nextID uint16
+	callID int // the last call's
+	toldID int // the last one told of
 	byID   map[uint16]*Unit
 	fallen []int // towers lost, by gatepath
 }
@@ -207,7 +212,7 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 		}
 		h := &set.Heroes[s.Hero]
 		u := w.add(&Unit{Kind: Hero, Type: s.Hero, Team: s.Team, Lane: -1, Size: h.Size,
-			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1}})
+			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1, calls: set.Rules.Pings.Burst}})
 		u.Stats = u.Hero.Kit.At(1)
 		u.HP = u.Stats.Health
 		u.Move.Place(w.SpawnPoint(s.Team, i))
@@ -286,6 +291,7 @@ func (w *World) Step() {
 	if w.Winner >= 0 {
 		return
 	}
+	w.stepCalls()
 	for _, u := range w.Units {
 		if u.Alive {
 			w.tickUnit(u)

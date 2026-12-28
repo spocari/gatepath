@@ -5,6 +5,7 @@ package bot
 
 import (
 	"math"
+	"slices"
 
 	"gatepath/internal/data"
 	"gatepath/internal/nav"
@@ -16,6 +17,8 @@ type Brain struct {
 	Seat int
 	next float64
 	home bool
+	call sim.Call // the ping it acts on; the last one, if it is over
+	till float64  // when it is done with it
 }
 
 // Think gives the seat's orders, a few times a second.
@@ -93,6 +96,42 @@ func (b *Brain) Think(w *sim.World) {
 		return nil
 	}
 
+	// short stops a way that ends under a tower before it, unless there are
+	// creeps to take the shots.
+	short := func(p sim.Vec, bold bool) sim.Vec {
+		if t := danger(p); t != nil && creeps < 2 && !bold {
+			back := p.Sub(t.Pos()).Norm().Mul(t.Stats.Range + t.Size + 1)
+			return t.Pos().Add(back)
+		}
+		return p
+	}
+
+	call := b.heed(w, u, len(foes))
+	if call != nil && call.Kind == sim.Retreat {
+		if len(foes) > 0 {
+			b.save(w, u, friends)
+			b.away(w, u, friends, spawn)
+		}
+		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: b.behind(w, u)})
+		return
+	}
+	// Asked to attack, with somebody at its side, it dares more.
+	bold := call != nil && call.Kind == sim.Attack && health > 0.5 && slices.ContainsFunc(friends, func(v *sim.Unit) bool {
+		return v.Pos().Dist(me) < 8
+	})
+	if call != nil {
+		if v := w.Unit(call.On); v != nil && call.Kind == sim.Attack && v.Kind == sim.Hero && slices.Contains(foes, v) {
+			foe = v
+		}
+		if call.Pos.Dist(me) > 7 && (foe == nil || foe.Pos().Dist(me) > 5 && foe.Pos().Dist(call.Pos) > 9) {
+			if danger(me) == nil || creeps > 1 || bold {
+				w.Order(b.Seat, nav.Order{Kind: nav.Point, At: short(w.Grid.Nearest(u.Team, call.Pos), bold)})
+				return
+			}
+			call, b.till = nil, 0 // not past a tower, alone
+		}
+	}
+
 	if foe != nil {
 		mine, theirs := u.HP, 0.0
 		for _, v := range friends {
@@ -102,10 +141,14 @@ func (b *Brain) Think(w *sim.World) {
 			theirs += v.HP
 		}
 		b.save(w, u, friends)
-		good := mine > theirs*0.8 || foe.HP < foe.Stats.Health*0.35
+		dare := 0.8
+		if call != nil && (bold || call.Kind == sim.Help || call.Kind == sim.Defend) {
+			dare = 0.5
+		}
+		good := mine > theirs*dare || foe.HP < foe.Stats.Health*0.35
 		d := foe.Pos().Dist(me)
 		b.fight(w, u, foe, d, len(foes))
-		if good && d < 9 && (danger(foe.Pos()) == nil || creeps > 1 && health > 0.6) {
+		if good && d < 9 && (danger(foe.Pos()) == nil || bold || creeps > 1 && health > 0.6) {
 			w.Order(b.Seat, nav.Order{Kind: nav.Attack, Target: foe.ID})
 			if d > u.Stats.Range+2 && foe.HP < foe.Stats.Health*0.4 {
 				b.cast(w, u, 2, foe.Pos(), foe)
@@ -120,15 +163,15 @@ func (b *Brain) Think(w *sim.World) {
 	if !ok {
 		front = b.hold(w, u, lane)
 	}
-	if t := danger(front); t != nil && creeps < 2 {
-		back := front.Sub(t.Pos()).Norm().Mul(t.Stats.Range + t.Size + 1)
-		front = t.Pos().Add(back)
+	if call != nil {
+		front = w.Grid.Nearest(u.Team, call.Pos)
 	}
+	front = short(front, bold)
 	if t := danger(me); t != nil && t.Target == u.ID && health < 0.75 {
 		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: b.hold(w, u, lane)})
 		return
 	}
-	if creeps > 1 {
+	if creeps > 1 || bold {
 		for _, v := range w.Units {
 			if v.Alive && v.Team != u.Team && v.Kind.Structure() && w.Vulnerable(v) && v.Pos().Dist(me) < u.Stats.Range+4 && foeCreeps < 3 {
 				w.Order(b.Seat, nav.Order{Kind: nav.Attack, Target: v.ID})
@@ -147,6 +190,72 @@ func (b *Brain) Think(w *sim.World) {
 		}
 	}
 	w.Order(b.Seat, nav.Order{Kind: nav.AttackMove, At: front})
+}
+
+// heed is the ping to act on now, or nil. The newest by a team mate counts,
+// until its time is up or there is nothing left to do. To have a look, one
+// goes, the nearest; for the rest everyone who can does.
+func (b *Brain) heed(w *sim.World, u *sim.Unit, foes int) *sim.Call {
+	for _, c := range slices.Backward(w.Calls) {
+		if c.Team != u.Team || c.Seat == b.Seat {
+			continue
+		}
+		if c.ID <= b.call.ID {
+			break // the one it has, or is done with
+		}
+		d := c.Pos.Dist(u.Pos())
+		if c.Kind == sim.Retreat && d > 14 {
+			break // meant for others
+		}
+		wait := 0.4 // nobody reacts at once
+		if c.Kind == sim.Look {
+			if c.Taken {
+				continue
+			}
+			wait += d * 0.05 // the nearest is the first to answer
+		}
+		if w.Time-c.At < wait {
+			break
+		}
+		b.call = c
+		b.till = w.Time + w.Heed(c.Kind)
+		if c.Kind != sim.Retreat {
+			b.till += d / max(u.Speed(), 1) * 1.4 // the way there
+		}
+		w.Answer(b.Seat, c.ID)
+		break
+	}
+	c := &b.call
+	if w.Time > b.till {
+		return nil
+	}
+	there := false
+	if v := w.Unit(c.On); v != nil && v.Alive && v.Seen[u.Team] {
+		c.Pos = v.Pos()
+	} else if c.On != 0 && c.Kind == sim.Attack && c.Pos.Dist(u.Pos()) < 7 {
+		there = true // gone, or got away
+	}
+	if v := w.Heroes[c.Seat]; c.Kind == sim.Help && v.Alive && v.Pos().Dist(c.Pos) < 12 {
+		c.Pos = v.Pos()
+	}
+	there = there || (c.Kind == sim.Look || c.Kind == sim.Help) && foes == 0 && c.Pos.Dist(u.Pos()) < 3
+	if there { // nothing left to do but look around a little
+		b.till = min(b.till, w.Time+2)
+	}
+	return c
+}
+
+// behind is the nearest of its team's structures on the way home, or home.
+func (b *Brain) behind(w *sim.World, u *sim.Unit) sim.Vec {
+	home := w.SpawnPoint(u.Team, b.Seat)
+	best, near := home, math.Inf(1)
+	for _, v := range w.Units {
+		d := v.Pos().Dist(u.Pos())
+		if v.Alive && v.Team == u.Team && v.Kind.Structure() && d < near && v.Pos().Dist(home)+2 < u.Pos().Dist(home) {
+			best, near = v.Pos(), d
+		}
+	}
+	return w.Grid.Nearest(u.Team, best.Lerp(home, min(1, 3/max(best.Dist(home), 0.1))))
 }
 
 // fight uses abilities on an enemy hero.

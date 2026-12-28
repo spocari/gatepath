@@ -25,6 +25,7 @@ type HeroState struct {
 	cast         *casting
 	dash         *dashing
 	casts        int
+	calls        float64 // pings it may make now
 }
 
 // Score is what the scoreboard shows.

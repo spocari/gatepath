@@ -244,3 +244,39 @@ func TestTalentsAreShown(t *testing.T) {
 		}
 	}
 }
+
+// A ping goes to the player's own team and nobody else.
+func TestPingsStayInTheTeam(t *testing.T) {
+	t.Parallel()
+	m, ctx := start(t)
+	a, b := join0(t, m, ctx, "a", nil), join0(t, m, ctx, "b", nil)
+	go m.Run(ctx)
+	at := nav.Vec{X: 8, Y: 50}
+	pinged, answered, asked := 0, 0, 0
+	tick(3*time.Second, func() {
+		a.Update(nav.Order{})
+		b.Update(nav.Order{})
+		for _, e := range a.Events() {
+			switch sim.EventKind(e.Kind) {
+			case sim.EvCall:
+				if pinged++; sim.CallKind(e.Arg) != sim.Defend || e.Pos != at || e.Unit != a.Welcome.Seats[0].Unit {
+					t.Errorf("heard %+v", e)
+				}
+			case sim.EvAnswer:
+				answered++
+			}
+		}
+		for _, e := range b.Events() {
+			if k := sim.EventKind(e.Kind); k == sim.EvCall || k == sim.EvAnswer {
+				t.Errorf("the other team heard %+v", e)
+			}
+		}
+		if a.Last() != nil && asked == 0 {
+			asked++
+			a.Call(uint8(sim.Defend), at, 0)
+		}
+	})
+	if pinged != 1 || answered != 2 {
+		t.Errorf("%d pings and %d answers", pinged, answered)
+	}
+}

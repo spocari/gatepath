@@ -53,6 +53,7 @@ const hudMarkup = `
 <div id="b1" class="ab" data-slot="1"></div>
 <div id="b2" class="ab" data-slot="2"></div>
 <div id="b3" class="ab" data-slot="3"></div>
+<div id="ping" data-act="ping" data-hint="Ping"></div>
 <div id="tip"></div>
 <div id="me"></div>
 <div id="level" data-act="talents" data-hint="Talents"></div>
@@ -70,7 +71,7 @@ const hudCSS = `
 #net { position: absolute; right: 52px; top: 10px; width: 18px; height: 14px; }
 .small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; background: #10141ccc; border: 1px solid #39424f; }
 #levelup { position: absolute; }
-.ab, #attack { position: absolute; }
+.ab, #attack, #ping { position: absolute; }
 #tip { position: absolute; background: #10141cee; border: 1px solid #46536a; padding: 6px; width: 230px; pointer-events: none; }
 #me { position: absolute; pointer-events: none; }
 #drop { position: absolute; left: 50%; translate: -50% 0px; width: 64px; height: 64px; background: #5a1c1ccc; border: 1px solid #ff5c54; }
@@ -94,6 +95,7 @@ func newHUD(m *matchScene) *hud {
 	}
 	doc.ByID("attack").Paint = h.paintAttack
 	doc.ByID("mini").Paint = h.paintMini
+	doc.ByID("ping").Paint = h.paintPing
 	doc.ByID("me").Paint = h.paintMe
 	doc.ByID("level").Paint = h.paintLevel
 	doc.ByID("levelup").Paint = h.paintLevelUp
@@ -146,11 +148,13 @@ func (h *hud) update() {
 			place(h.doc.ByID(fmt.Sprintf("b%d", i)), w-p[0], ht-p[1], 58)
 		}
 		show(h.doc.ByID("attack"), true)
+		place(h.doc.ByID("ping"), w-52, ht-196, 44)
 	} else {
 		show(h.doc.ByID("attack"), false)
 		for i := range 4 {
 			place(h.doc.ByID(fmt.Sprintf("b%d", i)), w/2-78+i*52, ht-32, 48)
 		}
+		place(h.doc.ByID("ping"), w/2-78+4*52, ht-28, 40)
 	}
 	me := h.doc.ByID("me")
 	mw := min(w-20, 230)
@@ -478,6 +482,9 @@ func (h *hud) press(p *pointer) bool {
 			m.lookFor = 0
 		case "mini":
 			h.drag = p
+		case "ping":
+			m.arm()
+			p.use = k
 		default:
 			p.use = k
 		}
@@ -500,13 +507,10 @@ func (h *hud) held() {
 		}
 	}
 	if d := h.drag; d != nil {
-		r := h.doc.ByID("mini").Rect.Inset(1)
 		if d.up {
 			h.drag, m.peek = nil, nil
-		} else if r.Dx() > 0 && r.Dy() > 0 {
-			vw, vh := m.cam.size()
-			v := nav.Vec{X: float64(d.x-r.Min.X) / float64(r.Dx()) * vw, Y: float64(d.y-r.Min.Y) / float64(r.Dy()) * vh}
-			p := m.cam.unturn(nav.Vec{X: max(0, min(vw, v.X)), Y: max(0, min(vh, v.Y))})
+		} else {
+			p := h.miniPlace(d.x, d.y)
 			m.peek = &p
 		}
 	}
@@ -567,12 +571,22 @@ func (h *hud) held() {
 		}
 	}
 	if key(ebiten.KeyEscape) {
-		if h.open {
+		if m.wheel != nil || m.armed > 0 {
+			m.wheel, m.armed = nil, 0
+		} else if h.open {
 			h.open = false
 		} else {
 			h.board = !h.board
 		}
 	}
+}
+
+// miniPlace is the place on the map under a point of the minimap.
+func (h *hud) miniPlace(x, y int) nav.Vec {
+	r := h.doc.ByID("mini").Rect.Inset(1)
+	vw, vh := h.m.cam.size()
+	v := nav.Vec{X: float64(x-r.Min.X) / float64(max(1, r.Dx())) * vw, Y: float64(y-r.Min.Y) / float64(max(1, r.Dy())) * vh}
+	return h.m.cam.unturn(nav.Vec{X: max(0, min(vw, v.X)), Y: max(0, min(vh, v.Y))})
 }
 
 func (h *hud) draw(dst *ebiten.Image) {
@@ -824,6 +838,19 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 			}
 			dot(u.Pos, size, col)
 		}
+	}
+	for i := range m.marks {
+		k := &m.marks[i]
+		at, col := m.markAt(k), pings[k.kind].col
+		if int(k.age*4)%2 == 0 {
+			dot(at, 9, color.RGBA{10, 10, 14, 255})
+			dot(at, 7, col)
+		}
+		v, d := m.cam.turn(at), float32(6+14*math.Mod(k.age, 1))
+		vector.StrokeRect(dst, float32(float64(r.Min.X)+v.X*sx)-d/2, float32(float64(r.Min.Y)+v.Y*sy)-d/2, d, d, 1, fade(col, 1-math.Mod(k.age, 1)), false)
+	}
+	if m.wheel != nil && m.wheel.mini {
+		dot(m.wheel.at, 7, color.RGBA{255, 246, 220, 255})
 	}
 	// What the screen shows.
 	w, ht := float64(m.a.w)/m.cam.tile*sx, float64(m.a.h)/(m.cam.tile*squash)*sy

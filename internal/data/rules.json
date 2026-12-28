@@ -33,6 +33,17 @@
 	"shoveSpeed": 16,
 	"attackBuildingsGap": 0.6,
 
+	"pings": {
+		"burst": 4,
+		"every": 2.5,
+		"shown": 6,
+		"look": 6,
+		"help": 12,
+		"defend": 20,
+		"attack": 20,
+		"retreat": 7
+	},
+
 	"waveFirst": 8,
 	"waveEvery": 25,
 	"wave": ["blade", "blade", "blade", "sling", "sling"],

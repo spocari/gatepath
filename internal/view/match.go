@@ -71,6 +71,10 @@ type matchScene struct {
 	overFor int
 	said    []saying
 	feed    []saying
+	wheel   *wheel // a ping being chosen
+	armed   int    // the ping button was pressed: ticks left to say where
+	marks   []mark // pings on the map
+	nods    []nod
 }
 
 type saying struct {
@@ -148,6 +152,7 @@ func (m *matchScene) update() {
 	}
 	m.cam.follow(at, m.ticks <= 2)
 	m.fx.update(1.0 / 60)
+	m.agePings(1.0 / 60)
 	m.shake *= 0.86
 	for _, l := range []*[]saying{&m.said, &m.feed} {
 		keep := (*l)[:0]
@@ -376,6 +381,15 @@ func (m *matchScene) event(e *proto.Event) {
 		snd.play("quest", 0.8*m.loud(e.Pos))
 	case sim.EvRespawn:
 		m.fx.ring(e.Pos, 1.5, usCol, 0.6, true)
+	case sim.EvCall:
+		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) {
+			m.pinged(s, sim.CallKind(e.Arg), e.Pos, e.Src)
+		}
+	case sim.EvAnswer:
+		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) {
+			m.nods = append(m.nods, nod{unit: e.Unit, kind: sim.CallKind(e.Arg)})
+			m.news(m.emblem(s), sign{icon: "check"}, pings[e.Arg].sign())
+		}
 	}
 }
 
@@ -389,7 +403,8 @@ func (m *matchScene) wasWork(id uint16) bool {
 // Controls. Fingers: the left thumb is a stick wherever it lands, the
 // buttons on the right cast; dragging from one aims it. Tapping the ground
 // walks there, tapping an enemy attacks it. Mouse: the right button walks
-// and attacks, Q W E R cast at the cursor, A attacks along the way.
+// and attacks, Q W E R cast at the cursor, A attacks along the way. G or the
+// middle button pings, as does the ping button and then a place.
 
 func (m *matchScene) alive() bool {
 	l := m.c.Last()
@@ -408,6 +423,10 @@ func (m *matchScene) control() {
 	}
 	for _, p := range in.pointers {
 		if p.down && p.use == nil {
+			if m.armed > 0 && m.openWheel(p.x, p.y, p) {
+				p.use = m.wheel
+				continue
+			}
 			if m.hud.press(p) {
 				continue
 			}
@@ -422,6 +441,7 @@ func (m *matchScene) control() {
 		}
 	}
 	m.hud.held()
+	m.turnWheel()
 	if !m.alive() {
 		m.aim, m.stick, m.attack = nil, nil, nil
 		m.order = nav.Order{}
@@ -823,7 +843,9 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 			m.drawBar(dst, u)
 		}
 	}
+	m.drawPings(dst)
 	m.hud.draw(dst)
+	m.drawWheel(dst)
 }
 
 func (m *matchScene) level(p nav.Vec) float64 {
@@ -940,6 +962,7 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		cam.circle(dst, ring, f.Pos, f.Radius, fade(edge, 0.8))
 	}
 	m.fx.under(dst, cam)
+	m.drawPingsFlat(dst)
 	if m.order.Kind == nav.Attack {
 		if u := m.unit(m.order.Target); u != nil {
 			cam.circle(dst, ring, u.Pos, c.Size(u)+0.35, fade(painCol, 0.9))

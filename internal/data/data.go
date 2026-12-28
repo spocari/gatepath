@@ -56,12 +56,27 @@ type Rules struct {
 	RevealTime         float64 `json:"revealTime"`         // hurting someone shows you to them this long
 	AttackBuildingsGap float64 `json:"attackBuildingsGap"` // how big a structure is to walk up to
 
+	Pings Pings `json:"pings"`
+
 	WaveFirst float64  `json:"waveFirst"`
 	WaveEvery float64  `json:"waveEvery"`
 	Wave      []string `json:"wave"`    // creeps in each lane
 	BigWave   []string `json:"bigWave"` // instead, every BigEvery waves
 	BigEvery  int      `json:"bigEvery"`
 	CreepGrow float64  `json:"creepGrow"` // share stronger each minute
+}
+
+// Pings are the marks players put on the map for their team.
+type Pings struct {
+	Burst float64 `json:"burst"` // as many as this at once,
+	Every float64 `json:"every"` // then one in so many seconds
+	Shown float64 `json:"shown"` // seconds on the map
+	// How long bots act on each kind, once they are there.
+	Look    float64 `json:"look"`
+	Help    float64 `json:"help"`
+	Defend  float64 `json:"defend"`
+	Attack  float64 `json:"attack"`
+	Retreat float64 `json:"retreat"`
 }
 
 // Stats are what a unit has before any effect on it.
@@ -281,6 +296,9 @@ func (s *Set) Check() error {
 	}
 	if r.PickTime <= 0 || r.ShoveSpeed <= 0 {
 		return fmt.Errorf("rules: pickTime and shoveSpeed must be above 0")
+	}
+	if r.Pings.Burst < 1 || r.Pings.Every <= 0 {
+		return fmt.Errorf("rules: pings need a burst of 1 or more, and every above 0")
 	}
 	if r.XPShared < 0 || r.XPShared > 1 {
 		return fmt.Errorf("rules: xpShared must be from 0 to 1")

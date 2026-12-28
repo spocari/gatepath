@@ -233,6 +233,8 @@ func sounds() []sound {
 		{"gate", sweep("chain", "square", 0.7, 90, 150, 3, 0.5), []int{0, x, 1, x, 0, x, 1, x, 0}, 44},
 		{"click", sweep("click", "sine", 0.05, 900, 700, 40, 0.1), []int{0}, 34},
 		{"no", sweep("no", "square", 0.12, 170, 150, 14, 0), []int{0, x, x, -2}, 26},
+		{"ping", bell, []int{12, x, 19}, 44},
+		{"alarm", bell, []int{12, x, 9, x, 12, x, 9}, 44},
 		{"win", bell, []int{0, x, x, 4, x, x, 7, x, x, 12, x, x, 16, x, x, 19, x, x, 24}, 54},
 		{"lose", bell, []int{0, x, x, x, -2, x, x, x, -4, x, x, x, -5, x, x, x, -12}, 54},
 	}
