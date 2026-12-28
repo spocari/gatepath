@@ -118,6 +118,9 @@ func (a *App) Update() error {
 			a.home.err = ""
 			a.in.cancel()
 			a.snd.scene(true)
+			// Ebitengine may draw before it updates again, and drawing needs
+			// the camera and HUD laid out.
+			a.match.update()
 		default:
 		}
 	}
