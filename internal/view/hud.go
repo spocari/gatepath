@@ -586,7 +586,7 @@ func (h *hud) held() {
 			return
 		}
 	}
-	if key(ebiten.KeyEscape) {
+	if m.a.in.back {
 		if m.wheel != nil || m.armed > 0 {
 			m.wheel, m.armed = nil, 0
 		} else if h.open {

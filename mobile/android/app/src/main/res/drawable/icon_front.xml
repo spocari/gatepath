@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- web/icon.svg, with room around it for the shapes phones cut icons to. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#4AA3FF"
+        android:pathData="M30,66h48v4h-48zM30,74h48v4h-48zM34,62h4v20h-4zM46,62h4v20h-4zM58,62h4v20h-4zM70,62h4v20h-4z" />
+    <path
+        android:fillColor="#FF8A3C"
+        android:pathData="M30,30h48v4h-48zM30,38h48v4h-48zM34,26h4v20h-4zM46,26h4v20h-4zM58,26h4v20h-4zM70,26h4v20h-4z" />
+</vector>

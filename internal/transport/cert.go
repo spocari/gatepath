@@ -11,8 +11,10 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"errors"
 	"math/big"
 	"net"
+	"slices"
 	"time"
 )
 
@@ -50,4 +52,31 @@ func SelfSigned(hosts ...string) (tls.Certificate, string, error) {
 	}
 	sum := sha256.Sum256(der)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, hex.EncodeToString(sum[:]), nil
+}
+
+// trusting accepts the certificates with these hashes and no others, as a
+// browser does with serverCertificateHashes. Without hashes the usual rules
+// hold. A match's own certificate is signed by nobody: what vouches for it is
+// the lobby, which sent the hash.
+func trusting(hashes []string) *tls.Config {
+	c := &tls.Config{MinVersion: tls.VersionTLS13}
+	if len(hashes) == 0 {
+		return c
+	}
+	c.InsecureSkipVerify = true // VerifyConnection does it instead
+	c.VerifyConnection = func(cs tls.ConnectionState) error {
+		if len(cs.PeerCertificates) == 0 {
+			return errors.New("the server showed no certificate")
+		}
+		x, now := cs.PeerCertificates[0], time.Now()
+		h := sha256.Sum256(x.Raw)
+		if !slices.Contains(hashes, hex.EncodeToString(h[:])) {
+			return errors.New("the server's certificate is not the one the lobby named")
+		}
+		if now.Before(x.NotBefore) || now.After(x.NotAfter) {
+			return errors.New("the server's certificate is out of date")
+		}
+		return nil
+	}
+	return c
 }

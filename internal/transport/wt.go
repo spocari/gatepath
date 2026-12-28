@@ -22,6 +22,14 @@ import (
 // -tags noquic to leave it out.
 const HaveQUIC = true
 
+// quicConfig has the two extensions that WebTransport needs from QUIC.
+func quicConfig() *quic.Config {
+	return &quic.Config{
+		MaxIdleTimeout: 15 * time.Second, KeepAlivePeriod: 5 * time.Second,
+		EnableDatagrams: true, EnableStreamResetPartialDelivery: true,
+	}
+}
+
 // ServeWebTransport serves sessions at /wt on a UDP socket until ctx ends,
 // handing each to serve, which may take as long as the session lasts.
 func ServeWebTransport(ctx context.Context, udp net.PacketConn, cert tls.Certificate, serve func(Conn)) error {
@@ -29,8 +37,9 @@ func ServeWebTransport(ctx context.Context, udp net.PacketConn, cert tls.Certifi
 	h3 := &http3.Server{
 		Handler:    mux,
 		TLSConfig:  &tls.Config{Certificates: []tls.Certificate{cert}, NextProtos: []string{http3.NextProtoH3}, MinVersion: tls.VersionTLS13},
-		QUICConfig: &quic.Config{MaxIdleTimeout: 15 * time.Second, KeepAlivePeriod: 5 * time.Second},
+		QUICConfig: quicConfig(),
 	}
+	webtransport.ConfigureHTTP3Server(h3) // tells clients that there is WebTransport here
 	// Any page may connect: what lets a client in is its token, not where
 	// its page came from.
 	s := &webtransport.Server{H3: h3, CheckOrigin: func(*http.Request) bool { return true }}

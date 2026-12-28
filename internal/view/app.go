@@ -6,6 +6,7 @@ package view
 import (
 	"context"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -24,11 +25,19 @@ type Options struct {
 	Hero  string
 	Map   string // for practice and rooms of one's own
 	Bots  bool   // start a match with bots at once
+
+	// ChooseLobby lets the player say where the lobby is. What they said
+	// last is used while Lobby is empty.
+	ChooseLobby bool
+	Device      Device // nil for the browser, or in a desktop build the terminal
 }
 
 // App is the whole client, an ebiten.Game.
 type App struct {
 	opt         Options
+	dev         Device
+	back        atomic.Bool // the back button was pressed and is still to be answered
+	inside      atomic.Bool // there is something to go back from
 	set         *data.Set
 	maps        []*mapfile.Map
 	w, h        int // of the screen the game draws, in its own pixels
@@ -54,7 +63,13 @@ func New(opt Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{opt: opt, set: set, w: 390, h: 844}
+	a := &App{opt: opt, dev: opt.Device, set: set, w: 390, h: 844}
+	if a.dev == nil {
+		a.dev = thisDevice()
+	}
+	if opt.ChooseLobby && opt.Lobby == "" {
+		a.opt.Lobby = a.dev.Load("lobby")
+	}
 	if a.maps, err = loadMaps(); err != nil {
 		return nil, err
 	}
@@ -67,7 +82,7 @@ func New(opt Options) (*App, error) {
 	if a.snd, err = loadSounds(); err != nil {
 		return nil, err
 	}
-	a.setMuted(load("muted") == "1")
+	a.setMuted(a.dev.Load("muted") == "1")
 	if a.home, err = newHome(a); err != nil {
 		return nil, err
 	}
@@ -80,7 +95,7 @@ func (a *App) setMuted(on bool) {
 	if on {
 		v = "1"
 	}
-	save("muted", v)
+	a.dev.Save("muted", v)
 }
 
 // Layout picks a screen whose shorter side is some 400 pixels, whole times
@@ -89,7 +104,7 @@ func (a *App) setMuted(on bool) {
 func (a *App) Layout(ow, oh int) (int, int) {
 	a.scale = max(1, int(math.Round(float64(min(ow, oh))/450)))
 	a.w, a.h = max(1, (ow+a.scale-1)/a.scale), max(1, (oh+a.scale-1)/a.scale)
-	t, b := insets()
+	t, b := a.dev.Insets()
 	a.top, a.bottom = t/a.scale, b/a.scale
 	return a.w, a.h
 }
@@ -98,6 +113,8 @@ func (a *App) Layout(ow, oh int) (int, int) {
 func (a *App) Update() error {
 	a.ticks++
 	a.in.update()
+	a.in.back = a.back.Swap(false) || key(ebiten.KeyEscape)
+	defer func() { a.inside.Store(a.match != nil || a.home.nested()) }()
 	a.home.net()
 	if a.match != nil {
 		a.match.update()
@@ -142,6 +159,17 @@ func (a *App) Update() error {
 		a.enter()
 	}
 	return nil
+}
+
+// Back is a phone's back button, which does what Escape does. It says whether
+// there is anything to go back from; if not, the app is what to leave. It may
+// be called from any goroutine.
+func (a *App) Back() bool {
+	if !a.inside.Load() {
+		return false
+	}
+	a.back.Store(true)
+	return true
 }
 
 // Draw draws the screen.

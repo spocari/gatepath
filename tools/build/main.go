@@ -55,6 +55,13 @@ func main() {
 	Task("desktop").
 		Exec("go", "run", "./cmd/client", "-bots")
 
+	// The Android app. It needs Android Studio's SDK and NDK; the README says
+	// how. GATEPATH_LOBBY names the lobby to build it for.
+	Task("android").
+		Exec("go", "run", "./tools/android")
+	Task("android-install").
+		Exec("go", "run", "./tools/android", "-install")
+
 	// Pictures and sounds are drawn and written by code: change
 	// cmd/mkassets, then run this.
 	Task("assets").

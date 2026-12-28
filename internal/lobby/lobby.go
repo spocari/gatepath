@@ -217,7 +217,7 @@ func (l *Lobby) serveClient(w http.ResponseWriter, r *http.Request) {
 		}
 		if first {
 			if q.Type != "hello" || q.Version != proto.Version {
-				l.tell(p, Status{State: "idle", Error: "This page is out of date. Reload it."})
+				l.tell(p, Status{State: "idle", Error: "This client is out of date. Reload the page, or update the app."})
 				c.Close("out of date")
 				return
 			}

@@ -9,19 +9,21 @@ import (
 	"strings"
 )
 
-var kept = map[string]string{}
+// terminal serves the game in a window, which is for development: it keeps
+// nothing beyond the run.
+type terminal map[string]string
 
-func load(k string) string { return kept[k] }
-func save(k, v string)     { kept[k] = v }
+func thisDevice() Device { return terminal{} }
 
-// prompt asks in the terminal: desktop builds are for development.
-func prompt(what, was string) (string, bool) {
+func (t terminal) Load(k string) string { return t[k] }
+func (t terminal) Save(k, v string)     { t[k] = v }
+
+func (terminal) Ask(_ AskKind, what, was string, then func(string)) {
 	fmt.Printf("%s [%s]: ", what, was)
-	s, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	return strings.TrimSpace(s), err == nil
+	if s, err := bufio.NewReader(os.Stdin).ReadString('\n'); err == nil {
+		then(strings.TrimSpace(s))
+	}
 }
 
-func insets() (top, bottom int) { return 0, 0 }
-
-// account has no form to open: accounts are the page's business.
-func account(session, name string) bool { return false }
+func (terminal) Insets() (top, bottom int)             { return 0, 0 }
+func (terminal) Account(lobby, session, _ string) bool { return false }

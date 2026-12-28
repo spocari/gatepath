@@ -219,6 +219,8 @@ Bots don't ping themselves.
   standard input, says where it listens, and prints the result.
 - **client** (`cmd/client`) is the game: js/wasm for browsers, or a window on
   a desktop for development.
+- **Android app** (`mobile`) is the same client as a native library with a thin
+  app around it; see below.
 
 | Package | What it does |
 |---|---|
@@ -387,7 +389,8 @@ a web page. What is:
    needs punching when the server has a public address. Used first.
 2. **WebSocket through the lobby**: TCP, works anywhere the page loads. Used
    when UDP is blocked, the browser has no WebTransport, or the page isn't
-   on https or localhost. One lost packet delays those behind it.
+   on https or localhost. One lost packet delays those behind it. The Android
+   app isn't held to that last rule and tries WebTransport everywhere.
 3. **WebRTC data channels**: the only way two home machines reach each other
    from a browser, with ICE doing the punching. Not built. It would let a
    self-hosted game skip the relay, at the cost of showing players each
@@ -475,8 +478,32 @@ artwork. A new ability or hero needs one icon, named after its id, in
 `internal/view/icons.txt`: 16 lines of 16 characters. Without one an ability
 borrows that of another that works like it, and a hero its role's.
 
+## The Android app
+
+`tools/android` has ebitenmobile make a library of `mobile/play`, then Gradle
+the app in `mobile/android`. The view asks for what a page or a phone has to do
+for it through one interface, `view.Device`: keep settings, ask for a line of
+text, say where the notch is, open the sign-in form. The page does it for
+browsers and two Java classes do it for Android.
+
+- **Text** comes from Android's own boxes, never the game's, so keyboards and
+  password managers work. The game doesn't wait for the answer.
+- **Back** does what Escape does. Where there is nothing to close the app goes
+  to the background; a match goes on without its player, as in a browser.
+- **The lobby's address** is built in or asked for. Each lobby gets a session
+  secret of its own: with another lobby's it could pass for the player there.
+- **Match certificates** are signed by nobody. The app accepts only the one
+  whose hash the lobby named, the rule browsers go by.
+- A phone and the servers must be of the same version. An old app is told so;
+  a page is never old, since the lobby serves it.
+- iOS would need the same two things: a build with ebitenmobile, and a thin app
+  that does what `play.Phone` asks.
+
 ## Limits today
 
+- The Android app has been compiled and tried only in parts: its Go code
+  against a simulated phone, its Java code against stand-ins for Android's
+  classes. It hasn't run on a phone yet.
 - Two maps, nine heroes, one song.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes on

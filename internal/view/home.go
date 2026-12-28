@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -40,6 +42,7 @@ type home struct {
 	cards   []*ui.Element // of the heroes to pick from
 	ticked  int           // the last second of picking that hasn't been heard yet
 	howto   bool          // how to host is showing
+	asked   bool          // for the address of a lobby
 
 	pickEnds time.Time
 }
@@ -91,23 +94,20 @@ func newHome(a *App) (*home, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &home{a: a, doc: doc, session: load("session"), name: a.opt.Name, hero: a.opt.Hero, bots: a.opt.Bots,
-		anyone: load("anyone") == "1", skill: -1}
-	if len(h.session) < 16 {
-		h.session = proto.NewSession()
-		save("session", h.session)
-	}
+	h := &home{a: a, doc: doc, name: a.opt.Name, hero: a.opt.Hero, bots: a.opt.Bots,
+		anyone: a.dev.Load("anyone") == "1", skill: -1}
+	h.newSession()
 	if h.name == "" {
-		h.name = load("name")
+		h.name = a.dev.Load("name")
 	}
 	if h.name == "" {
 		h.name = "Player " + strings.ToUpper(h.session[:3])
 	}
 	if h.hero == "" {
-		h.hero = load("hero")
+		h.hero = a.dev.Load("hero")
 	}
 	if h.where = a.opt.Map; h.where == "" {
-		h.where = load("map")
+		h.where = a.dev.Load("map")
 	}
 	if a.mapOf(h.where) == nil {
 		h.where = ""
@@ -160,12 +160,89 @@ func wsBase(addr string) string {
 	return addr
 }
 
+// newSession takes up the secret this lobby knows the player by. Each lobby
+// gets its own: with another's it could pass for the player there.
+func (h *home) newSession() {
+	k := "session"
+	if h.a.opt.ChooseLobby {
+		k += "@" + h.a.opt.Lobby
+	}
+	if h.session = h.a.dev.Load(k); len(h.session) < 16 {
+		h.session = proto.NewSession()
+		if !strings.HasSuffix(k, "@") { // that is before there is a lobby
+			h.a.dev.Save(k, h.session)
+		}
+	}
+}
+
+// lobbyAddr makes an http address of what a player typed. Computers on the
+// home network run a lobby without https and, unless told otherwise, on port
+// 8080.
+func lobbyAddr(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", false
+	}
+	bare := !strings.Contains(s, "://")
+	if bare {
+		s = "https://" + s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Hostname() == "" || u.Scheme != "http" && u.Scheme != "https" || strings.ContainsAny(u.Host, " ") {
+		return "", false
+	}
+	host := u.Hostname()
+	if near := net.ParseIP(host) != nil || !strings.Contains(host, ".") || strings.HasSuffix(host, ".local"); bare && (near || u.Port() != "" && u.Port() != "443") {
+		u.Scheme = "http"
+		if near && u.Port() == "" {
+			u.Host = net.JoinHostPort(host, "8080")
+		}
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host), true
+}
+
+// moveTo goes to the lobby at an address the player gave.
+func (h *home) moveTo(s string) {
+	addr, ok := lobbyAddr(s)
+	if !ok {
+		h.err, h.errFor = "That is no address", 60*6
+		return
+	}
+	h.a.dev.Save("lobby", addr)
+	if addr == h.a.opt.Lobby {
+		h.wait = 0
+		return
+	}
+	if h.conn != nil {
+		h.conn.Close("")
+	}
+	if h.dialing != nil { // whatever comes of that is nobody's any more
+		go func(ch chan dialed) {
+			if d := <-ch; d.err == nil {
+				d.c.Close("")
+			}
+		}(h.dialing)
+	}
+	h.conn, h.dialing, h.wait, h.err, h.custom = nil, nil, 0, "", false
+	h.last = proto.LobbyStatus{}
+	h.a.ticket, h.a.away = proto.LobbyTicket{}, ""
+	h.a.opt.Lobby = addr
+	h.newSession()
+}
+
+// nested says whether a page is open that one can go back from without
+// leaving a queue or a room.
+func (h *home) nested() bool {
+	return h.custom && h.conn != nil && h.last.Room == nil && h.last.State == "idle"
+}
+
 // net keeps the connection to the lobby up, also during a match.
 func (h *home) net() {
 	if h.wait > 0 {
 		h.wait--
 	}
 	switch {
+	case h.a.opt.ChooseLobby && h.a.opt.Lobby == "":
 	case h.conn == nil && h.dialing == nil && h.wait == 0:
 		h.dialing = make(chan dialed, 1)
 		ch, addr := h.dialing, wsBase(h.a.opt.Lobby)+"/lobby"
@@ -279,6 +356,13 @@ func (h *home) update() {
 			h.err = ""
 		}
 	}
+	if a.opt.ChooseLobby && a.opt.Lobby == "" && !h.asked {
+		h.asked = true
+		h.act("lobby")
+	}
+	if a.in.back && h.nested() {
+		h.custom = false
+	}
 	h.build()
 	w := h.width()
 	page := h.doc.ByID("page")
@@ -332,7 +416,7 @@ func (h *home) update() {
 			}
 			h.hero = x.Attr("data-hero")
 			h.skill = -1
-			save("hero", h.hero)
+			a.dev.Save("hero", h.hero)
 			a.snd.play("click", 0.7)
 			h.ask(proto.LobbyRequest{Type: "hero", Hero: h.hero})
 		} else if x := e.Closest("data-act"); x != nil {
@@ -347,23 +431,25 @@ func (h *home) act(what string) {
 	switch what {
 	case "account":
 		h.a.in.cancel()
-		if !account(h.session, h.last.Account) {
-			h.err, h.errFor = "Accounts work in the browser only", 60*6
+		if !h.a.dev.Account(h.a.opt.Lobby, h.session, h.last.Account) {
+			h.err, h.errFor = "No accounts in this build", 60*6
 		}
 	case "name":
 		if h.last.Account != "" { // that's their name, then
 			h.act("account")
 			return
 		}
-		if n, ok := prompt("Your name", h.name); ok && strings.TrimSpace(n) != "" {
-			h.name = strings.TrimSpace(n)
-			save("name", h.name)
-			h.hello()
-		}
+		h.a.dev.Ask(AskName, "Your name", h.name, func(n string) {
+			if n = strings.TrimSpace(n); n != "" {
+				h.name = n
+				h.a.dev.Save("name", h.name)
+				h.hello()
+			}
+		})
 		h.a.in.cancel()
 	case "anyone":
 		h.anyone = !h.anyone
-		save("anyone", map[bool]string{true: "1", false: "0"}[h.anyone])
+		h.a.dev.Save("anyone", map[bool]string{true: "1", false: "0"}[h.anyone])
 		if h.last.State == "queue" {
 			h.ask(proto.LobbyRequest{Type: "queue", Anyone: h.anyone})
 		}
@@ -377,7 +463,7 @@ func (h *home) act(what string) {
 			break
 		}
 		h.where = h.a.nextMap(h.where)
-		save("map", h.where)
+		h.a.dev.Save("map", h.where)
 	case "ready":
 		h.ask(proto.LobbyRequest{Type: "ready", Ready: !h.ready()})
 	case "leave", "start":
@@ -389,9 +475,14 @@ func (h *home) act(what string) {
 	case "custom":
 		h.custom = !h.custom
 	case "join":
-		if c, ok := prompt("Room code", ""); ok && strings.TrimSpace(c) != "" {
-			h.ask(proto.LobbyRequest{Type: "join", Code: c})
-		}
+		h.a.dev.Ask(AskCode, "Room code", "", func(c string) {
+			if strings.TrimSpace(c) != "" {
+				h.ask(proto.LobbyRequest{Type: "join", Code: c})
+			}
+		})
+		h.a.in.cancel()
+	case "lobby":
+		h.a.dev.Ask(AskAddress, "Server address", h.a.opt.Lobby, h.moveTo)
 		h.a.in.cancel()
 	case "team":
 		for _, m := range h.last.Room.Members {
@@ -415,7 +506,7 @@ func (h *home) build() {
 	h.doc.ByID("sign").Attrs["data-hint"] = hint
 	h.doc.ByID("err").Text = h.err
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w, a.opt.Lobby})
 	if string(key) == h.shown {
 		return
 	}
@@ -433,6 +524,11 @@ func (h *home) build() {
 		r := ui.New("div", "pair")
 		for _, b := range bs {
 			x := a.button(b.icon, b.act, b.class, b.hint, (wide-6*(len(bs)-1))/len(bs))
+			if b.act == "lobby" && b.class == "" { // the one in use
+				x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
+					a.icons.signs(dst, []sign{{icon: "swap"}, {text: strings.TrimPrefix(a.opt.Lobby, "http://")}}, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, 0)
+				}
+			}
 			if b.act == "map" { // the map itself
 				x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
 					a.drawMap(dst, b.icon, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 40)
@@ -463,7 +559,16 @@ func (h *home) build() {
 	play := button{"play", "queue", "main", "Play 3v3"}
 	switch {
 	case h.conn == nil:
-		line(40, "Connecting", sign{icon: "plug"}, sign{text: "..."})
+		if !a.opt.ChooseLobby {
+			line(40, "Connecting", sign{icon: "plug"}, sign{text: "..."})
+			break
+		}
+		if a.opt.Lobby == "" {
+			text("text", "Where is the server?")
+		} else {
+			text("text", a.opt.Lobby)
+		}
+		row(button{"computer", "lobby", "main", "Server address"})
 	case s.Pick != nil && s.Pick.Begun:
 		line(46, "Starting the match")
 	case s.Pick != nil:
@@ -500,6 +605,9 @@ func (h *home) build() {
 	case h.custom:
 		row(button{"plus", "create", "main", "Create a room"}, button{"key", "join", "main", "Join with a code"})
 		row(button{"back", "custom", "", "Back"}, button{"computer", "howto", "", "Host on your own computer"})
+		if a.opt.ChooseLobby {
+			row(button{"swap", "lobby", "", "Use another server"})
+		}
 		if h.howto {
 			text("text", "Start the match program there with -host, and join with the code it shows.")
 		}

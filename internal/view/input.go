@@ -27,6 +27,7 @@ type input struct {
 	pointers []*pointer
 	touch    bool // the last press was a finger: show touch controls
 	mx, my   int
+	back     bool // Escape, or a phone's back button, was just pressed
 }
 
 func (in *input) update() {

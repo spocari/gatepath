@@ -4,15 +4,17 @@ package view
 
 import "syscall/js"
 
-// What the client asks of the browser it runs in. web/index.html has the
-// other half.
+// browser is the page the client runs in. web/index.html has the other half.
+type browser struct{}
+
+func thisDevice() Device { return browser{} }
 
 func storage() js.Value {
 	defer func() { _ = recover() }() // private windows may refuse even to look
 	return js.Global().Get("localStorage")
 }
 
-func load(k string) (v string) {
+func (browser) Load(k string) (v string) {
 	defer func() { _ = recover() }()
 	if x := storage().Call("getItem", "gatepath-"+k); x.Type() == js.TypeString {
 		v = x.String()
@@ -20,24 +22,20 @@ func load(k string) (v string) {
 	return v
 }
 
-func save(k, v string) {
+func (browser) Save(k, v string) {
 	defer func() { _ = recover() }()
 	storage().Call("setItem", "gatepath-"+k, v)
 }
 
-// prompt asks for a line of text with the browser's own box, which brings a
-// phone's keyboard up as it should.
-func prompt(what, was string) (string, bool) {
-	v := js.Global().Call("prompt", what, was)
-	if v.Type() != js.TypeString {
-		return "", false
+// Ask uses the browser's own box, which brings a phone's keyboard up as it
+// should.
+func (browser) Ask(_ AskKind, what, was string, then func(string)) {
+	if v := js.Global().Call("prompt", what, was); v.Type() == js.TypeString {
+		then(v.String())
 	}
-	return v.String(), true
 }
 
-// insets is the room at the top and bottom of the screen that a notch or a
-// home bar takes.
-func insets() (top, bottom int) {
+func (browser) Insets() (top, bottom int) {
 	f := js.Global().Get("gatepathInsets")
 	if f.Type() != js.TypeFunction {
 		return 0, 0
@@ -46,9 +44,8 @@ func insets() (top, bottom int) {
 	return v.Index(0).Int(), v.Index(1).Int()
 }
 
-// account opens the page's sign-in form, or for somebody signed in the one
-// to sign out.
-func account(session, name string) bool {
+// Account leaves the lobby to the page, which came from it.
+func (browser) Account(_, session, name string) bool {
 	f := js.Global().Get("gatepathAccount")
 	if f.Type() != js.TypeFunction {
 		return false

@@ -11,7 +11,7 @@ the core. "Gatepath" is a working title.
 
 - A **lobby** server with matchmaking and custom rooms, a **match** server
   started for each match, and a **client** that runs in the browser as
-  WebAssembly.
+  WebAssembly, or as an Android app.
 - The match server decides everything and sends each team only what it can
   see. Clients predict their own hero. Traffic goes over WebTransport (QUIC)
   where it can and WebSocket where it can't.
@@ -48,6 +48,7 @@ with bots. For a phone on the same network, open `http://<this computer's addres
 | `… balance` | 40 matches between bots |
 | `… assets` | make the art and sound again after changing `cmd/mkassets` |
 | `… desktop` | the game in a window, against a lobby on this machine |
+| `… android`, `… android-install` | the Android app; [see below](#on-android) |
 
 The tasks use [gobl](https://github.com/kettek/gobl). Without it:
 
@@ -76,6 +77,45 @@ Players' ratings and accounts are kept in `ratings.json` and `accounts.json` in
 the folder the lobby runs in; `-ratings` and `-accounts` name other files. Back
 both up. Use https once people have accounts. `-bots-after 5s` skips the
 three-minute wait for people while testing.
+
+### On Android
+
+The browser is enough to play on a phone. The app is the same client built
+natively with [ebitenmobile](https://ebitengine.org/en/documents/mobile.html).
+It uses WebTransport on plain http lobbies too, which browsers don't.
+
+Needs [Android Studio](https://developer.android.com/studio). In its settings
+under **Languages & Frameworks > Android SDK**, have:
+
+- **SDK Platforms**: Android 16 (API 36)
+- **SDK Tools**: NDK (Side by side), 28 or newer, and Android SDK Platform-Tools
+
+Then, with a phone on USB and
+[USB debugging](https://developer.android.com/studio/debug/dev-options) on:
+
+```sh
+go mod tidy                          # once: the app brings a few more modules
+go run ./tools/android -install      # builds, installs, starts
+```
+
+Without `-install` it only makes
+`mobile/android/app/build/outputs/apk/debug/app-debug.apk`, to be copied to a
+phone. `-target android/arm64` is faster and fits nearly every phone.
+
+On its first start the app asks for the server's address. For a lobby on your
+computer that is the computer's address on the home network, such as
+`192.168.1.5`: http and port 8080 are filled in. The computer's firewall has to
+let the lobby and match programs in. To change it later, open **Custom game**.
+To build an app for one lobby, which then doesn't ask:
+
+```sh
+go run ./tools/android -lobby https://play.example.com
+```
+
+For a store, first choose your own `applicationId` in
+`mobile/android/app/build.gradle`, then run it with `-bundle` and sign the
+`.aab`. To work on the app in Android Studio, run it with `-library`, then open
+`mobile/android`. Android 8 or newer.
 
 ### Host a custom game yourself
 

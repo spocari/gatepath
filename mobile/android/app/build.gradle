@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The game itself is a library that tools/android makes from the Go code.
+def game = file('libs/play.aar')
+
+// -Plobby=https://play.example.com builds an app for that lobby. Without it
+// the app asks its player for an address.
+def lobby = (findProperty('lobby') ?: '').toString().trim()
+if (!(lobby ==~ /(https?:\/\/[A-Za-z0-9.\-:\[\]]+)?/)) {
+    throw new GradleException("lobby should look like https://play.example.com, not \"${lobby}\"")
+}
+
+android {
+    namespace = 'dev.gatepath'
+    compileSdk = 36
+
+    defaultConfig {
+        // What a store and a phone know the app by. Make it one of your own
+        // before the first release: it can't change after that.
+        applicationId = 'dev.gatepath'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1'
+        buildConfigField 'String', 'LOBBY', "\"${lobby}\""
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.debug'
+        }
+        release {
+            minifyEnabled = false // the Go code calls Java by name
+        }
+    }
+}
+
+dependencies {
+    implementation files(game)
+}
+
+tasks.named('preBuild') {
+    doFirst {
+        if (!game.exists()) {
+            throw new GradleException('The game is not built yet. From the project\'s folder: go run ./tools/android')
+        }
+    }
+}
