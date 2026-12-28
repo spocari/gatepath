@@ -1,0 +1,140 @@
+package script
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"gatepath/internal/data"
+	"gatepath/internal/mapfile"
+	"gatepath/internal/sim"
+	"gatepath/maps"
+)
+
+func world(t *testing.T) (*sim.World, string) {
+	t.Helper()
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, src, err := mapfile.Load(maps.FS, maps.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := sim.New(set, m, []sim.Seat{{Team: 0}, {Team: 1}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w, src
+}
+
+func run(t *testing.T, w *sim.World, e *Engine, seconds float64) (all []sim.Event) {
+	t.Helper()
+	var last []sim.Event
+	for end := w.Time + seconds; w.Time < end; {
+		last = append(last[:0], w.Events...)
+		w.BeginStep()
+		if err := e.Tick(last); err != nil {
+			t.Fatal(err)
+		}
+		w.Step()
+		all = append(all, w.Events...)
+	}
+	return all
+}
+
+func creeps(w *sim.World) (n int) {
+	for _, u := range w.Units {
+		if u.Kind == sim.Creep && u.Alive {
+			n++
+		}
+	}
+	return n
+}
+
+func TestDefaultMapSendsWaves(t *testing.T) {
+	w, src := world(t)
+	e, err := New(w, "map.js", src, func(s string) { t.Error(s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, w, e, 7)
+	if n := creeps(w); n != 0 {
+		t.Errorf("%d creeps before the first wave", n)
+	}
+	run(t, w, e, 2)
+	if n := creeps(w); n != 5*2*2 {
+		t.Errorf("%d creeps after the first wave", n)
+	}
+}
+
+func TestScriptAPI(t *testing.T) {
+	w, _ := world(t)
+	var logs []string
+	e, err := New(w, "test.js", `
+		match.after(0.5, () => {
+			const [t] = match.units({kind: "tower", team: 1});
+			match.damage(t.id, 1e6);
+			const [h] = match.units({kind: "hero", team: 0});
+			match.effect(h.id, {haste: 1, dur: 60});
+			match.spawn("ram", 0, 1, 2);
+		});
+		match.on("death", (e) => match.log("died", match.unit(e.unit) === null));
+		const id = match.every(0.1, () => match.log("never"));
+		match.cancel(id);
+		match.after(1, () => { throw new Error("oops"); });
+		match.after(1.2, () => match.openGate(0));
+		match.on("gate", (e) => match.win(1));
+	`, func(s string) { logs = append(logs, s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(t, w, e, 2)
+	all := strings.Join(logs, "\n")
+	if !strings.Contains(all, "died true") || !strings.Contains(all, "oops") || strings.Contains(all, "never") {
+		t.Errorf("log:\n%s", all)
+	}
+	if creeps(w) != 2 {
+		t.Errorf("%d creeps", creeps(w))
+	}
+	if w.Heroes[0].Speed() < 1.9*w.Heroes[0].Stats.Speed {
+		t.Error("no haste")
+	}
+	if w.Winner != 1 {
+		t.Errorf("winner %d", w.Winner)
+	}
+}
+
+func TestEndlessScriptIsStopped(t *testing.T) {
+	w, _ := world(t)
+	e, err := New(w, "test.js", `match.after(0.1, () => { for (;;); });`, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	var got error
+	for range 30 {
+		w.BeginStep()
+		if got = e.Tick(nil); got != nil {
+			break
+		}
+		w.Step()
+	}
+	if !errors.Is(got, ErrDead) || !e.Dead() {
+		t.Errorf("error %v, dead %v", got, e.Dead())
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("took %v to stop it", d)
+	}
+}
+
+func TestScriptsHaveNoWayOut(t *testing.T) {
+	w, _ := world(t)
+	_, err := New(w, "test.js", `
+		for (const n of ["require", "process", "fetch", "__host", "XMLHttpRequest"])
+			if (n in globalThis) throw new Error(n);`, func(string) {})
+	if err != nil {
+		t.Error(err)
+	}
+}

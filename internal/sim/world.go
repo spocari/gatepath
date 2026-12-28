@@ -1,0 +1,388 @@
+// Package sim is the game itself: a match as one World stepped at a fixed
+// rate. It knows nothing of networks, screens or scripts; the match server
+// feeds it orders and reads what happened.
+//
+// The same seed, map, data and orders give the same match on one kind of
+// machine, which the tests rely on. (Lockstep across kinds of machine would
+// also need floating point that never fuses multiplies; see docs/DESIGN.md.)
+package sim
+
+import (
+	"fmt"
+	"math/rand/v2"
+
+	"gatepath/internal/data"
+	"gatepath/internal/mapfile"
+	"gatepath/internal/nav"
+)
+
+// Vec is a place on the map.
+type Vec = nav.Vec
+
+// Kind is what a unit is.
+type Kind uint8
+
+const (
+	Hero Kind = iota
+	Creep
+	Tower
+	Defender
+	Core
+)
+
+// Structure reports whether the kind stands still.
+func (k Kind) Structure() bool { return k >= Tower }
+
+var kinds = map[string]Kind{"creep": Creep, "tower": Tower, "defender": Defender, "core": Core}
+
+// Unit is anything with health.
+type Unit struct {
+	ID    uint16
+	Kind  Kind
+	Type  int // index in Set.Units, or Set.Heroes for a hero
+	Team  int
+	Lane  int
+	Gate  int // of a tower: its gatepath
+	Size  float64
+	Move  nav.Mover
+	Face  float64
+	Alive bool
+
+	HP    float64
+	Stats data.Stats // at this level, before effects
+	Buffs []Buff
+	eff   effects // Buffs added up, kept current each step
+
+	Swing    float64 // seconds left before a basic attack goes off
+	Reload   float64 // seconds before the next may start
+	Target   uint16  // whom it is attacking
+	Walking  bool    // for show
+	revealed [2]float64
+	Seen     [2]bool // which teams see it
+	hurtBy   []hurt  // enemy heroes who hurt it lately
+	heat     float64 // tower: how hard it has warmed to one hero
+	heatOn   uint16
+	aggro    uint16 // tower: an enemy hero who hurt a hero under it
+	aggroT   float64
+	way      int // creep: next point of its lane
+	think    float64
+
+	Hero *HeroState // for heroes
+}
+
+type hurt struct {
+	by uint16
+	at float64
+}
+
+// Pos is where the unit is.
+func (u *Unit) Pos() Vec { return u.Move.Pos }
+
+// Projectile is a basic attack's shot or an ability's bolt in the air.
+type Projectile struct {
+	ID     uint16
+	Team   int
+	Src    uint16
+	Look   uint8 // for the client: 0 basic, 1 tower, 2.. ability slot + 2
+	Pos    Vec
+	Dir    Vec
+	Speed  float64
+	Target uint16 // homing on this unit, for basic attacks
+	Damage float64
+	Left   float64 // bolts: tiles still to fly
+	ab     *data.Ability
+	hit    []uint16
+	scale  float64
+}
+
+// Field is an ability that stays on the ground a while.
+type Field struct {
+	ID     uint16
+	Team   int
+	Src    uint16
+	Slot   uint8
+	Pos    Vec
+	ab     data.Ability
+	scale  float64
+	next   float64
+	left   int
+	follow bool
+}
+
+// Radius is how far the field reaches.
+func (f *Field) Radius() float64 { return f.ab.Radius }
+
+// EventKind says what an Event is.
+type EventKind uint8
+
+const (
+	EvHit      EventKind = iota // Src hurt Unit by Value; Arg 1 for spell damage
+	EvHeal                      // Unit healed by Value
+	EvCast                      // Unit cast slot Arg at Pos
+	EvSwing                     // Unit struck or shot at another
+	EvDeath                     // Unit died; Src did it
+	EvLevel                     // Unit reached level Value
+	EvQuest                     // Unit finished quest Text
+	EvGate                      // gatepath Arg opened
+	EvExposed                   // team Arg's core can be hurt
+	EvAnnounce                  // Text for everyone
+	EvEnd                       // team Arg won
+	EvBlast                     // slot Arg went off at Pos with radius Value; Src cast it
+	EvRespawn                   // Unit is back
+)
+
+// Event is something that happened in a step, for clients to show and
+// scripts to hear.
+type Event struct {
+	Kind  EventKind
+	Unit  uint16
+	Src   uint16
+	Arg   uint8
+	Value float64
+	Pos   Vec
+	Text  string
+}
+
+// Global reports whether every player hears of the event wherever it was.
+func (e *Event) Global() bool {
+	switch e.Kind {
+	case EvGate, EvExposed, EvAnnounce, EvEnd:
+		return true
+	}
+	return false
+}
+
+// World is a match under way.
+type World struct {
+	Data *data.Set
+	Map  *mapfile.Map
+	Grid *nav.Grid
+
+	Tick   int
+	Time   float64
+	Dt     float64
+	Units  []*Unit // in order of ID
+	Shots  []*Projectile
+	Fields []*Field
+	Events []Event // of the last step
+	Heroes []*Unit // by seat; never removed
+
+	Exposed [2]bool // cores that can be hurt
+	Winner  int     // -1 while it goes on
+	Fallen  [2]int  // structures each team has lost
+
+	rng    *rand.Rand
+	nextID uint16
+	byID   map[uint16]*Unit
+	fallen []int // towers lost, by gatepath
+}
+
+// Seat is a player's place in a match.
+type Seat struct {
+	Team int
+	Hero int // index in Set.Heroes
+}
+
+// New sets a match up.
+func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, error) {
+	g, err := m.Grid()
+	if err != nil {
+		return nil, err
+	}
+	w := &World{Data: set, Map: m, Grid: g, Dt: 1 / float64(set.Rules.TickRate), Winner: -1,
+		rng: rand.New(rand.NewPCG(seed, 0x9e3779b97f4a7c15)), byID: map[uint16]*Unit{},
+		fallen: make([]int, len(m.Gatepaths))}
+	for i, s := range seats {
+		if s.Hero < 0 || s.Hero >= len(set.Heroes) || s.Team < 0 || s.Team > 1 {
+			return nil, fmt.Errorf("seat %d: hero %d, team %d", i, s.Hero, s.Team)
+		}
+		h := &set.Heroes[s.Hero]
+		u := w.add(&Unit{Kind: Hero, Type: s.Hero, Team: s.Team, Lane: -1, Size: h.Size,
+			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1}})
+		u.Stats = u.Hero.Kit.At(1)
+		u.HP = u.Stats.Health
+		u.Move.Place(w.SpawnPoint(s.Team, i))
+		w.Heroes = append(w.Heroes, u)
+	}
+	build := func(id string, team, lane, gate int, at mapfile.XY) {
+		t := set.Unit(id)
+		d := &set.Units[t]
+		u := w.add(&Unit{Kind: kinds[d.Kind], Type: t, Team: team, Lane: lane, Gate: gate, Size: d.Size,
+			Stats: d.Stats, HP: d.Health})
+		u.Move.Place(at.Vec())
+		u.Seen = [2]bool{true, true}
+	}
+	for i, gp := range m.Gatepaths {
+		for _, t := range gp.Towers {
+			build("tower", gp.Team, gp.Lane, i, t)
+		}
+	}
+	for _, d := range m.Defenders {
+		build("defender", d.Team, d.Lane, -1, d.At)
+	}
+	build("core", 0, -1, -1, m.Core)
+	build("core", 1, -1, -1, m.Core1)
+	for _, u := range w.Units {
+		w.sum(u)
+	}
+	w.look()
+	return w, nil
+}
+
+func (w *World) add(u *Unit) *Unit {
+	for {
+		w.nextID++
+		if w.nextID != 0 && w.byID[w.nextID] == nil {
+			break
+		}
+	}
+	u.ID = w.nextID
+	u.Alive = true
+	w.byID[u.ID] = u
+	w.Units = append(w.Units, u)
+	return u
+}
+
+// Unit finds a unit by id, or nil if it is gone.
+func (w *World) Unit(id uint16) *Unit { return w.byID[id] }
+
+// SpawnPoint is where a seat's hero appears.
+func (w *World) SpawnPoint(team, seat int) Vec {
+	p := w.Map.Spawn.Vec()
+	if team == 1 {
+		p = w.Map.Spawn1.Vec()
+	}
+	p.X += float64(seat%w.Data.Rules.TeamSize)*1.4 - 1.4
+	return w.Grid.Nearest(team, p)
+}
+
+func (w *World) emit(e Event) { w.Events = append(w.Events, e) }
+
+// Rand is the match's own source of chance, so that a seed settles it.
+func (w *World) Rand() *rand.Rand { return w.rng }
+
+// Announce shows a line to every player.
+func (w *World) Announce(text string) { w.emit(Event{Kind: EvAnnounce, Text: text}) }
+
+// BeginStep starts a step: orders and scripts come after it, Step finishes
+// it.
+func (w *World) BeginStep() {
+	w.Events = w.Events[:0]
+	w.Tick++
+	w.Time += w.Dt
+}
+
+// Step moves the match on by one tick.
+func (w *World) Step() {
+	if w.Winner >= 0 {
+		return
+	}
+	for _, u := range w.Units {
+		if u.Alive {
+			w.tickUnit(u)
+		}
+	}
+	for i := range w.Heroes {
+		w.stepHero(w.Heroes[w.turn(i, len(w.Heroes))])
+	}
+	for i := range w.Units {
+		u := w.Units[w.turn(i, len(w.Units))]
+		if !u.Alive {
+			continue
+		}
+		switch {
+		case u.Kind == Creep:
+			w.stepCreep(u)
+		case u.Kind == Tower || u.Kind == Defender:
+			w.stepTower(u)
+		}
+	}
+	w.spread()
+	w.stepShots()
+	w.stepFields()
+	if w.Tick%3 == 0 {
+		w.look()
+	}
+	w.sweep()
+}
+
+// turn takes units front to back on one tick and back to front on the next,
+// so that going first favours neither team.
+func (w *World) turn(i, n int) int {
+	if w.Tick%2 == 0 {
+		return i
+	}
+	return n - 1 - i
+}
+
+// sweep forgets dead creeps and structures.
+func (w *World) sweep() {
+	keep := w.Units[:0]
+	for _, u := range w.Units {
+		if u.Alive || u.Kind == Hero {
+			keep = append(keep, u)
+		} else {
+			delete(w.byID, u.ID)
+		}
+	}
+	clear(w.Units[len(keep):])
+	w.Units = keep
+}
+
+// tickUnit runs a unit's clocks: effects, regeneration, reloading.
+func (w *World) tickUnit(u *Unit) {
+	dt := w.Dt
+	for i := 0; i < len(u.Buffs); i++ { // Burn can end the unit, and its Buffs with it
+		b := &u.Buffs[i]
+		b.Left -= dt
+		from, regen := w.byID[b.Src], b.Regen
+		if regen > 0 {
+			w.heal(from, u, regen*dt, true)
+		}
+		if b.Burn > 0 {
+			w.damage(from, u, b.Burn*dt, burn)
+		}
+	}
+	if !u.Alive {
+		return
+	}
+	keep := u.Buffs[:0]
+	for _, b := range u.Buffs {
+		if b.Left > 0 && (b.Shield > 0 || !b.OnlyShield()) {
+			keep = append(keep, b)
+		}
+	}
+	u.Buffs = keep
+	w.sum(u)
+	u.Reload = max(0, u.Reload-dt)
+	u.HP = min(u.Stats.Health, u.HP+u.Stats.Regen*dt)
+	for t := range u.revealed {
+		u.revealed[t] = max(0, u.revealed[t]-dt)
+	}
+}
+
+// look works out what each team sees.
+func (w *World) look() {
+	for _, u := range w.Units {
+		if u.Kind.Structure() {
+			continue
+		}
+		u.Seen = [2]bool{}
+		u.Seen[u.Team] = true
+		foe := 1 - u.Team
+		if !u.Alive {
+			continue
+		}
+		u.Seen[foe] = u.revealed[foe] > 0 || w.TeamSees(foe, u.Pos())
+	}
+}
+
+// TeamSees reports whether a team sees a place.
+func (w *World) TeamSees(team int, p Vec) bool {
+	for _, v := range w.Units {
+		if v.Team == team && v.Alive && v.Pos().Dist(p) <= v.Stats.Sight && w.Grid.Sees(v.Pos(), p) {
+			return true
+		}
+	}
+	return false
+}

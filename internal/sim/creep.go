@@ -1,0 +1,165 @@
+package sim
+
+import "math"
+
+func sincos(a float64) (float64, float64) { return math.Sincos(a) }
+
+// SpawnCreep puts a creep of a unit type into a lane at its start and
+// returns its id, or 0 if there is no such creep or lane.
+func (w *World) SpawnCreep(id string, team, lane, i int) uint16 {
+	t := w.Data.Unit(id)
+	if t < 0 || w.Data.Units[t].Kind != "creep" || team < 0 || team > 1 || lane < 0 || lane >= len(w.Map.Lanes) {
+		return 0
+	}
+	// Ids are 16 bits and clients are few; a script gone wild stops here.
+	if len(w.Units) >= MaxUnits {
+		return 0
+	}
+	d := &w.Data.Units[t]
+	u := w.add(&Unit{Kind: Creep, Type: t, Team: team, Lane: lane, Size: d.Size, Stats: d.Stats, way: 1})
+	k := 1 + w.Data.Rules.CreepGrow*w.Time/60
+	u.Stats.Health *= k
+	u.Stats.Damage *= k
+	u.HP = u.Stats.Health
+	a, b := w.lanePoint(team, lane, 0), w.lanePoint(team, lane, 1)
+	back := a.Sub(b).Norm()
+	side := Vec{X: -back.Y, Y: back.X}
+	at := a.Add(back.Mul(float64(i/3) * 0.7)).Add(side.Mul(float64(i%3)*0.7 - 0.7))
+	u.Move.Place(w.Grid.Nearest(team, at))
+	w.sum(u)
+	return u.ID
+}
+
+// MaxUnits is the most units a match holds at once.
+const MaxUnits = 200
+
+// SpawnWave sends the usual wave down every lane for both teams. n counts
+// waves from 1.
+func (w *World) SpawnWave(n int) {
+	r := &w.Data.Rules
+	l := r.Wave
+	if r.BigEvery > 0 && n%r.BigEvery == 0 {
+		l = r.BigWave
+	}
+	for team := range 2 {
+		for lane := range w.Map.Lanes {
+			for i, id := range l {
+				w.SpawnCreep(id, team, lane, i)
+			}
+		}
+	}
+}
+
+func (w *World) lanePoint(team, lane, i int) Vec {
+	p := w.Map.Lanes[lane].Path
+	if team == 1 {
+		i = len(p) - 1 - i
+	}
+	return p[i].Vec()
+}
+
+func (w *World) stepCreep(u *Unit) {
+	u.Walking = false
+	if u.eff.stun {
+		return
+	}
+	if u.Swing > 0 {
+		w.stepSwing(u)
+		return
+	}
+	u.think -= w.Dt
+	if v := w.byID[u.eff.taunt]; u.eff.taunt != 0 && v != nil {
+		u.Target = v.ID
+	} else if u.think <= 0 {
+		u.think = 0.3 + float64(u.ID%5)*0.02
+		u.Target = w.creepTarget(u)
+	}
+	if v := w.byID[u.Target]; v != nil && w.CanTarget(u, v) {
+		if !w.attack(u, v) {
+			w.walk(u, v.Pos(), 0.6)
+		}
+		return
+	}
+	u.Target = 0
+	n := len(w.Map.Lanes[u.Lane].Path)
+	for u.way < n-1 && u.Pos().Dist(w.lanePoint(u.Team, u.Lane, u.way)) < 1.6 {
+		u.way++
+	}
+	w.walk(u, w.lanePoint(u.Team, u.Lane, u.way), 0.3)
+}
+
+// creepTarget picks whom a creep fights: creeps first, then buildings it
+// can reach, then heroes.
+func (w *World) creepTarget(u *Unit) uint16 {
+	best, bd := uint16(0), math.Inf(1)
+	for _, v := range w.Units {
+		if !w.CanTarget(u, v) {
+			continue
+		}
+		d := gap(u, v)
+		if d > max(4.5, u.Stats.Range+0.5) {
+			continue
+		}
+		if !v.Kind.Structure() && math.Abs(w.Grid.At(v.Pos())-w.Grid.At(u.Pos())) >= 1 && d > w.reach(u, v) {
+			continue // up or down a cliff: don't wander off after it
+		}
+		switch v.Kind {
+		case Tower, Defender, Core:
+			d += 20
+		case Hero:
+			d += 40
+		}
+		if v.ID == u.Target {
+			d -= 1
+		}
+		if d < bd {
+			best, bd = v.ID, d
+		}
+	}
+	return best
+}
+
+// callTowers has the towers over a hurt hero turn on the enemy hero who
+// did it.
+func (w *World) callTowers(src, hurt *Unit) {
+	for _, t := range w.Units {
+		if t.Team == hurt.Team && (t.Kind == Tower || t.Kind == Defender) && t.Alive &&
+			gap(t, src) <= t.Stats.Range && gap(t, hurt) <= t.Stats.Range+2 {
+			t.aggro, t.aggroT = src.ID, 2
+		}
+	}
+}
+
+func (w *World) stepTower(u *Unit) {
+	if u.Swing > 0 {
+		w.stepSwing(u)
+		return
+	}
+	u.aggroT = max(0, u.aggroT-w.Dt)
+	ok := func(v *Unit) bool { return v != nil && w.CanTarget(u, v) && gap(u, v) <= u.Stats.Range }
+	if v := w.byID[u.aggro]; u.aggroT > 0 && ok(v) {
+		w.attack(u, v)
+		return
+	}
+	if v := w.byID[u.Target]; ok(v) {
+		w.attack(u, v)
+		return
+	}
+	var best *Unit
+	bd := math.Inf(1)
+	for _, v := range w.Units {
+		if !ok(v) {
+			continue
+		}
+		d := gap(u, v)
+		if v.Kind == Hero {
+			d += 100
+		}
+		if d < bd {
+			best, bd = v, d
+		}
+	}
+	if best != nil {
+		w.attack(u, best)
+	}
+}

@@ -1,0 +1,78 @@
+{
+	"id": "cinder",
+	"name": "Cinder",
+	"role": "damage",
+	"text": "Quick hands and a hot temper. Never where you left them.",
+	"model": "cinder",
+	"size": 0.42,
+	"stats": {"health": 580, "regen": 2, "armor": 14, "ward": 14, "damage": 56, "range": 5.5, "every": 1, "windup": 0.22, "shot": 15, "speed": 3.8, "sight": 9},
+	"growth": {"health": 46, "regen": 0.2, "armor": 1.8, "ward": 1.2, "damage": 4.5, "every": 0.03},
+	"abilities": [
+		{"id": "flare", "name": "Flare", "kind": "direct", "shape": "bolt",
+			"text": "Throw a flare that burns the first enemy it hits.",
+			"range": 8.5, "cooldown": 6, "windup": 0.2, "speed": 16, "radius": 0.4,
+			"foe": [{"damage": 115}]},
+		{"id": "tinder", "name": "Tinder", "kind": "support", "shape": "around",
+			"text": "Your basic attacks are faster and add spell damage for 4 seconds.",
+			"range": 0, "cooldown": 12, "windup": 0, "radius": 0,
+			"caster": [{"attackSpeed": 0.35, "onHit": 28, "dur": 4}]},
+		{"id": "updraft", "name": "Updraft", "kind": "mobility", "shape": "dash",
+			"text": "Leap over walls, scorching enemies where you land.",
+			"range": 5, "cooldown": 14, "windup": 0, "speed": 13, "leap": true, "land": 1.8,
+			"foe": [{"damage": 60}]}
+	],
+	"tiers": [
+		[
+			{"id": "c1a", "name": "Slow Match", "text": "Flare leaves its target burning: 60 more damage over 3 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"burn": 20, "dur": 3}}]},
+			{"id": "c1b", "name": "Practice", "text": "Quest: land 40 basic attacks. Until then they do 4 more damage.",
+				"mods": [{"slot": -1, "path": "damage", "add": 4}],
+				"quest": {"count": "basics", "goal": 40, "text": "16 more damage and 0.7 more range.",
+					"mods": [{"slot": -1, "path": "damage", "add": 16}, {"slot": -1, "path": "range", "add": 0.7}]}},
+			{"id": "c1c", "name": "Hot Air", "text": "Updraft has 3 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -3}]}
+		],
+		[
+			{"id": "c2a", "name": "Magnesium", "text": "Flare flies faster and 2 tiles further.",
+				"mods": [{"slot": 0, "path": "range", "add": 2}, {"slot": 0, "path": "speed", "add": 5}]},
+			{"id": "c2b", "name": "Feed the Fire", "text": "Tinder also heals you for 20% of basic damage.",
+				"mods": [{"slot": 1, "path": "caster.0.vamp", "add": 0.2}]},
+			{"id": "c2c", "name": "Backdraft", "text": "Landing an Updraft slows enemies by 35% for 2 seconds.",
+				"mods": [{"slot": 2, "path": "foe", "effect": {"slow": 0.35, "dur": 2}}]}
+		],
+		[
+			{"id": "c3a", "name": "Tracer", "text": "Flare goes through everyone in its way.",
+				"mods": [{"slot": 0, "path": "pierce", "set": true}]},
+			{"id": "c3b", "name": "Wildfire", "text": "Quest: 5 takedowns. Until then Tinder adds 8 more spell damage.",
+				"mods": [{"slot": 1, "path": "caster.0.onHit", "add": 8}],
+				"quest": {"count": "takedowns", "goal": 5, "text": "Another 24.",
+					"mods": [{"slot": 1, "path": "caster.0.onHit", "add": 24}]}},
+			{"id": "c3c", "name": "Fireproof", "text": "Landing an Updraft gives you a shield of 150.",
+				"mods": [{"slot": 2, "path": "caster", "effect": {"shield": 150, "dur": 3}}]}
+		],
+		[
+			{"id": "c4a", "name": "White Heat", "text": "Flare does 70 more damage.",
+				"mods": [{"slot": 0, "path": "foe.0.damage", "add": 70}]},
+			{"id": "c4b", "name": "Kindling", "text": "Tinder lasts 2 seconds longer.",
+				"mods": [{"slot": 1, "path": "caster.0.dur", "add": 2}]},
+			{"id": "c4c", "name": "Quick Burn", "text": "Basic attacks do 12% more often.",
+				"mods": [{"slot": -1, "path": "every", "mul": 0.89}]}
+		]
+	],
+	"ultimates": [
+		{"id": "cinderfall", "name": "Cinderfall", "kind": "ultimate", "shape": "area",
+			"text": "Bring embers down on a place, again and again.",
+			"range": 9, "cooldown": 65, "windup": 0.3, "radius": 2.6, "delay": 0.7, "pulses": 5, "interval": 0.5,
+			"foe": [{"damage": 75}],
+			"final": {"id": "cfa", "name": "Long Night", "text": "Cinderfall comes down 3 more times and slows.",
+				"mods": [{"slot": 3, "path": "pulses", "add": 3}, {"slot": 3, "path": "foe", "effect": {"slow": 0.25, "dur": 0.8}}]}},
+		{"id": "overheat", "name": "Overheat", "kind": "ultimate", "shape": "around",
+			"text": "For 7 seconds you attack much faster, run faster, and heal from what you deal.",
+			"range": 0, "cooldown": 60, "windup": 0, "radius": 0,
+			"caster": [{"attackSpeed": 0.6, "haste": 0.2, "vamp": 0.2, "dur": 7}],
+			"final": {"id": "cfb", "name": "Meltdown", "text": "Overheat adds 45 spell damage to each basic attack.",
+				"mods": [{"slot": 3, "path": "caster.0.onHit", "add": 45}]}}
+	],
+	"feature": {"id": "cfc", "name": "Ember Eyes", "text": "See 3 tiles further, and all your spells have a quarter less cooldown.",
+		"mods": [{"slot": -1, "path": "sight", "add": 3}, {"slot": 0, "path": "cooldown", "mul": 0.75}, {"slot": 1, "path": "cooldown", "mul": 0.75}, {"slot": 2, "path": "cooldown", "mul": 0.75}]}
+}

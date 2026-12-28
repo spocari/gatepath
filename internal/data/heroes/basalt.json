@@ -1,0 +1,81 @@
+{
+	"id": "basalt",
+	"name": "Basalt",
+	"role": "tank",
+	"text": "A walking hill. Shrugs damage off, or takes it back from whoever dealt it.",
+	"model": "basalt",
+	"size": 0.5,
+	"stats": {"health": 880, "regen": 3, "armor": 35, "ward": 25, "damage": 46, "range": 1.2, "every": 1.15, "windup": 0.3, "speed": 3.7, "sight": 8.5},
+	"growth": {"health": 78, "regen": 0.35, "armor": 3, "ward": 2, "damage": 3, "every": 0.02},
+	"abilities": [
+		{"id": "faultline", "name": "Fault Line", "kind": "direct", "shape": "bolt",
+			"text": "Crack the ground ahead: damages and slows every enemy along it.",
+			"range": 5.5, "cooldown": 7, "windup": 0.25, "speed": 14, "radius": 0.6, "pierce": true,
+			"foe": [{"damage": 80}, {"slow": 0.3, "dur": 1.5}]},
+		{"id": "stoneskin", "name": "Stoneskin", "kind": "support", "shape": "around",
+			"text": "Harden: take less damage, and shield allies close by.",
+			"range": 0, "cooldown": 14, "windup": 0, "radius": 3.2,
+			"friend": [{"shield": 90, "dur": 4}],
+			"caster": [{"mitigate": 0.3, "dur": 4}]},
+		{"id": "landslide", "name": "Landslide", "kind": "mobility", "shape": "dash",
+			"text": "Charge ahead. The first enemy hit is stunned.",
+			"range": 5, "cooldown": 13, "windup": 0.1, "speed": 13, "radius": 0.6,
+			"foe": [{"damage": 50}, {"stun": true, "dur": 1}]}
+	],
+	"tiers": [
+		[
+			{"id": "b1a", "name": "Aftershock", "text": "Fault Line slows by half, for a second longer.",
+				"mods": [{"slot": 0, "path": "foe.1.slow", "add": 0.2}, {"slot": 0, "path": "foe.1.dur", "add": 1}]},
+			{"id": "b1b", "name": "Sediment", "text": "Quest: block 1500 damage. Until then Stoneskin blocks a little more.",
+				"mods": [{"slot": 1, "path": "caster.0.mitigate", "add": 0.05}],
+				"quest": {"count": "blocked", "goal": 1500, "text": "Armor +25, ward +25.",
+					"mods": [{"slot": -1, "path": "armor", "add": 25}, {"slot": -1, "path": "ward", "add": 25}]}},
+			{"id": "b1c", "name": "Long Fall", "text": "Landslide goes 2 tiles further.",
+				"mods": [{"slot": 2, "path": "range", "add": 2}]}
+		],
+		[
+			{"id": "b2a", "name": "Bloodstone", "text": "Fault Line and other spells heal you for 25% of their damage.",
+				"mods": [{"slot": -1, "path": "spellVamp", "add": 0.25}]},
+			{"id": "b2b", "name": "Shared Weight", "text": "Allies shielded by Stoneskin also take 15% less damage.",
+				"mods": [{"slot": 1, "path": "friend", "effect": {"mitigate": 0.15, "dur": 4}}]},
+			{"id": "b2c", "name": "Rubble", "text": "Landslide has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "b3a", "name": "Wide Crack", "text": "Fault Line is wider and does 40 more damage.",
+				"mods": [{"slot": 0, "path": "radius", "add": 0.4}, {"slot": 0, "path": "foe.0.damage", "add": 40}]},
+			{"id": "b3b", "name": "Grindstone", "text": "Quest: land 60 basic attacks. Until then they heal you for 8% of their damage.",
+				"mods": [{"slot": -1, "path": "vamp", "add": 0.08}],
+				"quest": {"count": "basics", "goal": 60, "text": "Another 17%.",
+					"mods": [{"slot": -1, "path": "vamp", "add": 0.17}]}},
+			{"id": "b3c", "name": "Pile Up", "text": "Landslide goes through everyone and stuns them all.",
+				"mods": [{"slot": 2, "path": "pierce", "set": true}]}
+		],
+		[
+			{"id": "b4a", "name": "Fissure", "text": "Fault Line has 3 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -3}]},
+			{"id": "b4b", "name": "Bedrock", "text": "Stoneskin lasts 2 seconds longer and blocks 10% more.",
+				"mods": [{"slot": 1, "path": "caster.0.dur", "add": 2}, {"slot": 1, "path": "caster.0.mitigate", "add": 0.1}]},
+			{"id": "b4c", "name": "Hill Folk", "text": "300 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 300}]}
+		]
+	],
+	"ultimates": [
+		{"id": "monolith", "name": "Monolith", "kind": "ultimate", "shape": "around",
+			"text": "Become a monolith: enemies close by must attack you, and you take half damage.",
+			"range": 0, "cooldown": 70, "windup": 0.2, "radius": 3.5,
+			"foe": [{"taunt": true, "dur": 2}],
+			"caster": [{"mitigate": 0.5, "dur": 4}],
+			"final": {"id": "bfa", "name": "Standing Stone", "text": "Monolith also shields you for 500.",
+				"mods": [{"slot": 3, "path": "caster", "effect": {"shield": 500, "dur": 5}}]}},
+		{"id": "quarry", "name": "Blood Quarry", "kind": "ultimate", "shape": "around",
+			"text": "For 6 seconds you and allies close by heal for a share of all damage dealt.",
+			"range": 0, "cooldown": 65, "windup": 0.2, "radius": 4.5,
+			"friend": [{"vamp": 0.35, "spellVamp": 0.25, "dur": 6}],
+			"caster": [{"attackSpeed": 0.4, "dur": 6}],
+			"final": {"id": "bfb", "name": "Deep Vein", "text": "Blood Quarry reaches further and adds 20% damage.",
+				"mods": [{"slot": 3, "path": "radius", "add": 2}, {"slot": 3, "path": "friend.0.power", "add": 0.2}]}}
+	],
+	"feature": {"id": "bfc", "name": "Living Rock", "text": "Your attacks add spell damage and you regain health much faster.",
+		"mods": [{"slot": -1, "path": "regen", "add": 14}, {"slot": -1, "path": "spellVamp", "add": 0.15}, {"slot": 1, "path": "caster", "effect": {"onHit": 40, "dur": 6}}]}
+}

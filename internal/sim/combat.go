@@ -1,0 +1,506 @@
+package sim
+
+import (
+	"math"
+
+	"gatepath/internal/data"
+	"gatepath/internal/nav"
+)
+
+// Buff is an effect lasting on a unit.
+type Buff struct {
+	data.Effect
+	Left float64
+	Src  uint16
+	Tag  uint8 // which ability it came from, so casting again renews it
+}
+
+// OnlyShield reports whether the buff does nothing once its shield is gone.
+func (b *Buff) OnlyShield() bool {
+	e := b.Effect
+	e.Shield, e.Dur = 0, 0
+	return e == data.Effect{}
+}
+
+// effects are a unit's buffs added up.
+type effects struct {
+	stun, root         bool
+	taunt              uint16
+	speed              float64 // of walking, 1 is unhindered
+	taken              float64 // of damage, 1 is all of it
+	healed             float64
+	vamp, spellVamp    float64
+	attackSpeed, power float64
+	onHit, shield      float64
+}
+
+// sum adds a unit's buffs up. Slows don't add: the strongest counts.
+// Mitigations multiply, so they never reach all of it.
+func (w *World) sum(u *Unit) {
+	e := effects{speed: 1, taken: 1, healed: 1, attackSpeed: 1, power: 1,
+		vamp: u.Stats.Vamp, spellVamp: u.Stats.SpellVamp}
+	slow, haste, cut, vuln := 0.0, 0.0, 0.0, 0.0
+	for i := range u.Buffs {
+		b := &u.Buffs[i]
+		e.stun = e.stun || b.Stun
+		e.root = e.root || b.Root
+		if b.Taunt {
+			e.taunt = b.Src
+		}
+		slow, haste, cut = max(slow, b.Slow), max(haste, b.Haste), max(cut, b.HealCut)
+		vuln += b.Vulnerable
+		e.taken *= 1 - b.Mitigate
+		e.vamp += b.Vamp
+		e.spellVamp += b.SpellVamp
+		e.attackSpeed += b.AttackSpeed
+		e.power += b.Power
+		e.onHit += b.OnHit
+		e.shield += b.Shield
+	}
+	e.speed = (1 - slow) * (1 + haste)
+	e.healed = 1 - min(cut, 1)
+	e.taken *= 1 + vuln
+	u.eff = e
+}
+
+// Speed is how fast the unit walks now, in tiles a second.
+func (u *Unit) Speed() float64 { return u.Stats.Speed * u.eff.speed }
+
+// Shield is how much damage its shields still take.
+func (u *Unit) Shield() float64 { return u.eff.shield }
+
+// Flags for clients: what a unit is under.
+const (
+	FlagStun uint8 = 1 << iota
+	FlagRoot
+	FlagSlow
+	FlagHaste
+	FlagGuard // takes less damage
+	FlagWeak  // takes more, or is healed less
+	FlagRage  // attacks faster, harder or heals from it
+	FlagLinked
+)
+
+// Flags sums up what the unit is under, for showing.
+func (u *Unit) Flags() uint8 {
+	var f uint8
+	set := func(on bool, bit uint8) {
+		if on {
+			f |= bit
+		}
+	}
+	for i := range u.Buffs {
+		b := &u.Buffs[i]
+		set(b.Stun || b.Taunt, FlagStun)
+		set(b.Root, FlagRoot)
+		set(b.Slow > 0, FlagSlow)
+		set(b.Haste > 0, FlagHaste)
+		set(b.Mitigate > 0, FlagGuard)
+		set(b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0, FlagWeak)
+		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0, FlagRage)
+		set(b.Share > 0, FlagLinked)
+	}
+	return f
+}
+
+type source uint8
+
+const (
+	basic  source = iota // a basic attack
+	spell                // an ability
+	proc                 // spell damage a basic attack carries
+	burn                 // spell damage over time: no number on screen, no reveal
+	shared               // taken for a linked ally: as it is, and not shared on
+)
+
+// Vulnerable reports whether the unit can be hurt at all: cores can't until
+// a core defender of theirs has fallen.
+func (w *World) Vulnerable(u *Unit) bool { return u.Kind != Core || w.Exposed[u.Team] }
+
+// damage hurts u for src, who may be nil or dead, and returns the health and
+// shield it took.
+func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
+	if !u.Alive || amount <= 0 || !w.Vulnerable(u) {
+		return 0
+	}
+	if src != nil && how != shared {
+		amount *= src.eff.power
+	}
+	full := amount
+	switch how {
+	case basic:
+		amount *= 100 / (100 + u.Stats.Armor)
+	case spell, proc, burn:
+		amount *= 100 / (100 + u.Stats.Ward)
+		if u.Kind.Structure() {
+			amount *= w.Data.Rules.SpellToStructures
+		}
+	}
+	if how != shared {
+		amount *= u.eff.taken
+		for i := range u.Buffs {
+			if b := &u.Buffs[i]; b.Share > 0 && b.Src != u.ID {
+				if friend := w.byID[b.Src]; friend != nil && friend.Alive {
+					part := amount * b.Share
+					amount -= part
+					w.damage(src, friend, part, shared)
+				}
+			}
+		}
+	}
+	if u.Hero != nil && full > amount && how != shared {
+		w.count(u, "blocked", full-amount)
+	}
+	left := amount
+	for i := range u.Buffs {
+		b := &u.Buffs[i]
+		if b.Shield > 0 && left > 0 {
+			t := min(b.Shield, left)
+			b.Shield -= t
+			left -= t
+			u.eff.shield -= t
+		}
+	}
+	u.HP -= left
+
+	if how != burn {
+		spellish := uint8(0)
+		if how != basic {
+			spellish = 1
+		}
+		id := uint16(0)
+		if src != nil {
+			id = src.ID
+		}
+		w.emit(Event{Kind: EvHit, Unit: u.ID, Src: id, Arg: spellish, Value: amount, Pos: u.Pos()})
+	}
+	if src != nil && src.Team != u.Team {
+		src.revealed[u.Team] = max(src.revealed[u.Team], w.Data.Rules.RevealTime)
+		if src.Hero != nil {
+			u.blame(src.ID, w.Time)
+			w.count(src, "damage", amount)
+			if how != basic {
+				w.count(src, "spellDamage", amount)
+			}
+			src.Hero.Score.Damage += amount
+			if u.Hero != nil {
+				w.callTowers(src, u)
+			}
+		}
+		switch how {
+		case basic:
+			w.heal(src, src, amount*src.eff.vamp, true)
+		case spell, proc, burn:
+			w.heal(src, src, amount*src.eff.spellVamp, true)
+		}
+	}
+	if u.HP <= 0 {
+		w.kill(src, u)
+	}
+	return amount
+}
+
+func (u *Unit) blame(by uint16, at float64) {
+	for i := range u.hurtBy {
+		if u.hurtBy[i].by == by {
+			u.hurtBy[i].at = at
+			return
+		}
+	}
+	u.hurtBy = append(u.hurtBy, hurt{by, at})
+}
+
+// heal gives u health back for src and returns how much it was short of.
+func (w *World) heal(src, u *Unit, amount float64, quiet bool) float64 {
+	if !u.Alive || amount <= 0 || u.Kind.Structure() {
+		return 0
+	}
+	got := min(amount*u.eff.healed, u.Stats.Health-u.HP)
+	if got <= 0 {
+		return 0
+	}
+	u.HP += got
+	if !quiet {
+		w.emit(Event{Kind: EvHeal, Unit: u.ID, Value: got, Pos: u.Pos()})
+	}
+	if src != nil && src.Hero != nil {
+		w.count(src, "healing", got)
+		src.Hero.Score.Healing += got
+	}
+	return got
+}
+
+// apply puts effects on u for src. scale is the level's worth.
+func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, from Vec) {
+	for i := range es {
+		e := es[i]
+		if !u.Alive {
+			return
+		}
+		if e.Damage > 0 {
+			w.damage(src, u, e.Damage*scale, spell)
+		}
+		if e.Heal > 0 {
+			w.heal(src, u, e.Heal*scale, false)
+		}
+		if u.Kind.Structure() {
+			continue // nothing sticks to a building
+		}
+		if e.Push != 0 && u.Alive {
+			d := u.Pos().Sub(from).Norm().Mul(e.Push)
+			u.Move.Place(w.Grid.Slide(u.Team, u.Pos(), d))
+		}
+		if e.Dur <= 0 || !u.Alive {
+			continue
+		}
+		e.Shield *= scale
+		e.OnHit *= scale
+		e.Regen *= scale
+		e.Burn *= scale
+		e.Damage, e.Heal, e.Push = 0, 0, 0
+		b := Buff{Effect: e, Left: e.Dur, Src: src.ID, Tag: tag<<3 | uint8(i&7)}
+		found := false
+		for j := range u.Buffs {
+			if u.Buffs[j].Src == b.Src && u.Buffs[j].Tag == b.Tag {
+				u.Buffs[j], found = b, true
+			}
+		}
+		if !found {
+			u.Buffs = append(u.Buffs, b)
+		}
+		if e.Stun || e.Taunt {
+			u.Swing = 0
+			if u.Hero != nil {
+				u.Hero.cast = nil
+			}
+		}
+		w.sum(u)
+	}
+}
+
+// strike lands a basic attack of src on u.
+func (w *World) strike(src, u *Unit, damage float64) {
+	w.damage(src, u, damage, basic)
+	if src == nil {
+		return
+	}
+	if src.eff.onHit > 0 {
+		w.damage(src, u, src.eff.onHit, proc)
+	}
+	if src.Hero != nil {
+		w.count(src, "basics", 1)
+	}
+}
+
+// gap is the distance between a unit's middle and another's edge.
+func gap(u, v *Unit) float64 { return u.Pos().Dist(v.Pos()) - v.Size }
+
+// reach is how close u must be to v's edge to attack it.
+func (w *World) reach(u, v *Unit) float64 {
+	r := u.Stats.Range
+	if v.Kind.Structure() {
+		r += w.Data.Rules.AttackBuildingsGap
+	}
+	return r
+}
+
+// attack has u attack v if it is in reach, and reports whether it was.
+func (w *World) attack(u, v *Unit) bool {
+	if gap(u, v) > w.reach(u, v) {
+		return false
+	}
+	u.Face = v.Pos().Sub(u.Pos()).Angle()
+	u.Walking = false
+	if u.Swing > 0 && u.Target == v.ID {
+		return true // the arm is up already; stepSwing finishes it
+	}
+	u.Target = v.ID
+	if u.Reload <= 0 && u.Stats.Every > 0 {
+		pace := 1 / u.eff.attackSpeed
+		u.Swing = max(u.Stats.Windup*pace, w.Dt)
+		u.Reload = u.Stats.Every * pace
+	}
+	return true
+}
+
+// stepSwing brings a raised arm down. Whatever moves the unit must drop
+// Swing to 0 first, which wastes the attack but not the reload.
+func (w *World) stepSwing(u *Unit) {
+	if u.Swing <= 0 {
+		return
+	}
+	u.Swing -= w.Dt
+	if u.Swing > 1e-9 {
+		return
+	}
+	u.Swing = 0
+	v := w.byID[u.Target]
+	if v == nil || !v.Alive || v.Team == u.Team || gap(u, v) > w.reach(u, v)+1.5 {
+		return
+	}
+	w.emit(Event{Kind: EvSwing, Unit: u.ID, Src: v.ID, Pos: u.Pos()})
+	d := u.Stats.Damage
+	if u.Kind == Tower || u.Kind == Defender {
+		r := &w.Data.Rules
+		if v.Kind == Hero {
+			if u.heatOn != v.ID {
+				u.heat, u.heatOn = 0, v.ID
+			}
+			d *= 1 + u.heat
+			u.heat = min(u.heat+r.TowerHeat, r.TowerHeatMax)
+		} else {
+			u.heat, u.heatOn = 0, 0
+		}
+	}
+	if u.Stats.Shot <= 0 {
+		w.strike(u, v, d)
+		return
+	}
+	look := uint8(0)
+	if u.Kind.Structure() {
+		look = 1
+	}
+	w.shoot(&Projectile{Team: u.Team, Src: u.ID, Look: look, Pos: u.Pos(), Target: v.ID,
+		Dir: v.Pos().Sub(u.Pos()).Norm(), Speed: u.Stats.Shot, Damage: d})
+}
+
+func (w *World) shoot(p *Projectile) {
+	w.nextShot()
+	p.ID = w.nextID
+	w.Shots = append(w.Shots, p)
+}
+
+func (w *World) nextShot() {
+	for {
+		w.nextID++
+		if w.nextID != 0 && w.byID[w.nextID] == nil {
+			return
+		}
+	}
+}
+
+func (w *World) stepShots() {
+	keep := w.Shots[:0]
+	for _, p := range w.Shots {
+		if w.stepShot(p) {
+			keep = append(keep, p)
+		}
+	}
+	clear(w.Shots[len(keep):])
+	w.Shots = keep
+}
+
+func (w *World) stepShot(p *Projectile) bool {
+	step := p.Speed * w.Dt
+	if p.ab == nil {
+		v := w.byID[p.Target]
+		if v == nil || !v.Alive {
+			return false
+		}
+		d := v.Pos().Sub(p.Pos)
+		if d.Len() <= step+v.Size {
+			w.strike(w.byID[p.Src], v, p.Damage)
+			return false
+		}
+		p.Dir = d.Norm()
+		p.Pos = p.Pos.Add(p.Dir.Mul(step))
+		return true
+	}
+	a := p.Pos
+	step = min(step, p.Left)
+	p.Pos = a.Add(p.Dir.Mul(step))
+	p.Left -= step
+	src := w.byID[p.Src]
+	for _, u := range w.along(a, p.Pos, p.ab.Radius) {
+		if u.ID == p.Src || has(p.hit, u.ID) {
+			continue
+		}
+		es := p.ab.Foe
+		if u.Team == p.Team {
+			es = p.ab.Friend
+			if u.Kind.Structure() || u.Kind == Creep {
+				continue // heals and shields are for heroes
+			}
+		}
+		if len(es) == 0 || !w.Vulnerable(u) {
+			continue
+		}
+		p.hit = append(p.hit, u.ID)
+		w.apply(src, u, es, p.scale, p.Look, a)
+		if !p.ab.Pierce {
+			return false
+		}
+	}
+	if w.Grid.At(p.Pos) == nav.Wall {
+		return false
+	}
+	return p.Left > 1e-6
+}
+
+// along lists the units whose edge comes within r of the line a to b, the
+// nearest to a first.
+func (w *World) along(a, b Vec, r float64) []*Unit {
+	d := b.Sub(a)
+	l2 := d.Dot(d)
+	var out []*Unit
+	var at []float64
+	for _, u := range w.Units {
+		if !u.Alive {
+			continue
+		}
+		t := 0.0
+		if l2 > 0 {
+			t = min(1, max(0, u.Pos().Sub(a).Dot(d)/l2))
+		}
+		if a.Add(d.Mul(t)).Dist(u.Pos()) > r+u.Size {
+			continue
+		}
+		i := len(out)
+		out, at = append(out, u), append(at, t)
+		for i > 0 && at[i-1] > t {
+			out[i], at[i] = out[i-1], at[i-1]
+			i--
+		}
+		out[i], at[i] = u, t
+	}
+	return out
+}
+
+func has(l []uint16, id uint16) bool {
+	for _, x := range l {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
+// spread keeps creeps from standing in one another. Heroes walk through
+// everyone, which keeps the client's prediction of its own hero right.
+func (w *World) spread() {
+	for i, u := range w.Units {
+		if u.Kind != Creep || !u.Alive {
+			continue
+		}
+		for _, v := range w.Units[i+1:] {
+			if v.Kind != Creep || !v.Alive {
+				continue
+			}
+			d := v.Pos().Sub(u.Pos())
+			need := u.Size + v.Size
+			if math.Abs(d.X) > need || math.Abs(d.Y) > need {
+				continue
+			}
+			l := d.Len()
+			if l >= need {
+				continue
+			}
+			if l < 1e-3 {
+				d, l = Vec{X: 0.01, Y: float64(int(v.ID)%3-1) * 0.01}, 0.01
+			}
+			push := d.Mul((need - l) / l * 0.15)
+			u.Move.Pos = w.Grid.Slide(u.Team, u.Pos(), push.Mul(-1))
+			v.Move.Pos = w.Grid.Slide(v.Team, v.Pos(), push)
+		}
+	}
+}

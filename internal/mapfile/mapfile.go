@@ -1,0 +1,207 @@
+// Package mapfile reads maps: a map.json with tiles, lanes and structures,
+// and the script that runs on it.
+package mapfile
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"path"
+	"strings"
+
+	"gatepath/internal/nav"
+)
+
+// XY is a place on the map, written [x, y] in tiles.
+type XY [2]float64
+
+// Vec is the place as a nav.Vec.
+func (p XY) Vec() nav.Vec { return nav.Vec{X: p[0], Y: p[1]} }
+
+// Lane is a way creeps walk, from team 0's core to team 1's.
+type Lane struct {
+	Name string `json:"name"`
+	Path []XY   `json:"path"`
+}
+
+// Gatepath is a gate across a lane with the towers that hold it.
+type Gatepath struct {
+	Team   int    `json:"team,omitempty"`
+	Lane   int    `json:"lane"`
+	Gate   [4]int `json:"gate"` // x0, y0, x1, y1 in tiles, both ends included
+	Towers []XY   `json:"towers"`
+}
+
+// Defender is a lane's core defender.
+type Defender struct {
+	Team int `json:"team,omitempty"`
+	Lane int `json:"lane"`
+	At   XY  `json:"at"`
+}
+
+// View says how the client looks at the map.
+type View struct {
+	Turns int  `json:"turns"` // quarter turns clockwise: 0 draws lanes up the screen, 1 across it
+	Flip  bool `json:"flip"`  // turn it half around for team 1, so everyone's core is at the bottom
+}
+
+// Map is a whole map, both halves written out.
+type Map struct {
+	ID      string `json:"id,omitempty"`
+	Name    string `json:"name"`
+	Text    string `json:"text,omitempty"`
+	Script  string `json:"script,omitempty"` // file next to map.json
+	Comment string `json:"comment,omitempty"`
+	// Rotate says the file has only team 0's half: rows from the middle of
+	// the map down, and team 0's things. Expand makes the rest.
+	Rotate    bool       `json:"rotate,omitempty"`
+	Tiles     []string   `json:"tiles"`
+	View      View       `json:"view"`
+	Spawn     XY         `json:"spawn"`
+	Spawn1    XY         `json:"spawn1"`
+	Lanes     []Lane     `json:"lanes"`
+	Gatepaths []Gatepath `json:"gatepaths"`
+	Defenders []Defender `json:"defenders"`
+	Core      XY         `json:"core"`
+	Core1     XY         `json:"core1"`
+}
+
+// Load reads the map in folder id of fsys and its script's text.
+func Load(fsys fs.FS, id string) (*Map, string, error) {
+	if id == "" || strings.ContainsAny(id, `/\.`) {
+		return nil, "", fmt.Errorf("map name %q", id)
+	}
+	b, err := fs.ReadFile(fsys, path.Join(id, "map.json"))
+	if err != nil {
+		return nil, "", err
+	}
+	m, err := Parse(b)
+	if err != nil {
+		return nil, "", fmt.Errorf("map %s: %w", id, err)
+	}
+	m.ID = id
+	script := ""
+	if m.Script != "" {
+		if m.Script != path.Base(m.Script) {
+			return nil, "", fmt.Errorf("map %s: script %q must be a file next to map.json", id, m.Script)
+		}
+		s, err := fs.ReadFile(fsys, path.Join(id, m.Script))
+		if err != nil {
+			return nil, "", err
+		}
+		script = string(s)
+	}
+	return m, script, nil
+}
+
+// Parse reads a map.json, expands it and checks it.
+func Parse(b []byte) (*Map, error) {
+	m := &Map{}
+	d := json.NewDecoder(strings.NewReader(string(b)))
+	d.DisallowUnknownFields()
+	if err := d.Decode(m); err != nil {
+		return nil, err
+	}
+	m.expand()
+	return m, m.check()
+}
+
+func (m *Map) expand() {
+	if !m.Rotate {
+		return
+	}
+	m.Rotate, m.Comment = false, ""
+	n := len(m.Tiles)
+	if n == 0 {
+		return
+	}
+	w, h := len(m.Tiles[0]), 2*n
+	rows := make([]string, 0, h)
+	for i := n - 1; i >= 0; i-- {
+		r := []byte(m.Tiles[i])
+		for a, b := 0, len(r)-1; a < b; a, b = a+1, b-1 {
+			r[a], r[b] = r[b], r[a]
+		}
+		rows = append(rows, string(r))
+	}
+	m.Tiles = append(rows, m.Tiles...)
+	turn := func(p XY) XY { return XY{float64(w) - p[0], float64(h) - p[1]} }
+	lane := func(l int) int { return len(m.Lanes) - 1 - l }
+	for _, g := range m.Gatepaths {
+		o := Gatepath{Team: 1, Lane: lane(g.Lane)}
+		o.Gate = [4]int{w - 1 - g.Gate[2], h - 1 - g.Gate[3], w - 1 - g.Gate[0], h - 1 - g.Gate[1]}
+		for _, t := range g.Towers {
+			o.Towers = append(o.Towers, turn(t))
+		}
+		m.Gatepaths = append(m.Gatepaths, o)
+	}
+	for _, d := range m.Defenders {
+		m.Defenders = append(m.Defenders, Defender{Team: 1, Lane: lane(d.Lane), At: turn(d.At)})
+	}
+	m.Spawn1, m.Core1 = turn(m.Spawn), turn(m.Core)
+}
+
+func (m *Map) check() error {
+	g, err := m.Grid()
+	if err != nil {
+		return err
+	}
+	if len(m.Lanes) == 0 || len(m.Gatepaths) > 32 {
+		return fmt.Errorf("%d lanes and %d gatepaths; need a lane, and at most 32 gatepaths", len(m.Lanes), len(m.Gatepaths))
+	}
+	for t, p := range []XY{m.Spawn, m.Spawn1} {
+		if !g.Fits(t, p.Vec()) {
+			return fmt.Errorf("team %d's spawn %v is not on open ground", t, p)
+		}
+	}
+	for i := range g.Gates {
+		g.Gates[i].Open = true
+	}
+	for i, l := range m.Lanes {
+		if len(l.Path) < 2 {
+			return fmt.Errorf("lane %d has no path", i)
+		}
+		for j, p := range l.Path {
+			if !g.Fits(0, p.Vec()) {
+				return fmt.Errorf("lane %d point %d %v is not on open ground", i, j, p)
+			}
+			if j > 0 {
+				// With every gate open there must be a way along the lane.
+				way := g.Path(0, l.Path[j-1].Vec(), p.Vec())
+				if len(way) == 0 || way[len(way)-1].Dist(p.Vec()) > 0.01 {
+					return fmt.Errorf("lane %d: no way from %v to %v", i, l.Path[j-1], p)
+				}
+			}
+		}
+	}
+	for _, gp := range m.Gatepaths {
+		if gp.Lane < 0 || gp.Lane >= len(m.Lanes) || gp.Team < 0 || gp.Team > 1 || len(gp.Towers) == 0 {
+			return fmt.Errorf("gatepath %+v", gp)
+		}
+	}
+	for t := range 2 {
+		n := 0
+		for _, d := range m.Defenders {
+			if d.Team == t {
+				n++
+			}
+		}
+		if n == 0 {
+			return fmt.Errorf("team %d has no core defender", t)
+		}
+	}
+	return nil
+}
+
+// Grid makes the map's tiles, with its gates shut, in the order of
+// Gatepaths.
+func (m *Map) Grid() (*nav.Grid, error) {
+	g, err := nav.ParseTiles(m.Tiles)
+	if err != nil {
+		return nil, err
+	}
+	for _, gp := range m.Gatepaths {
+		g.AddGate(gp.Team, gp.Gate[0], gp.Gate[1], gp.Gate[2], gp.Gate[3])
+	}
+	return g, nil
+}

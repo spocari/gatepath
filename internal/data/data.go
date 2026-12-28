@@ -1,0 +1,433 @@
+// Package data loads the numbers and lists the game is made of: rules, unit
+// stats, heroes and maps. Nothing here is code to balance in; change the
+// JSON files next to it (and the maps folder) instead.
+package data
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"reflect"
+	"strconv"
+	"strings"
+)
+
+//go:embed rules.json units.json heroes
+var files embed.FS
+
+// Rules are the numbers of the match itself. Times are in seconds,
+// distances in tiles.
+type Rules struct {
+	TickRate     int `json:"tickRate"`     // simulation steps a second
+	SnapshotRate int `json:"snapshotRate"` // snapshots a second to each client
+	TeamSize     int `json:"teamSize"`
+
+	ImproveLevels []int   `json:"improveLevels"` // levels that improve one ability
+	UltimateLevel int     `json:"ultimateLevel"` // pick one of two ultimates
+	FinalLevel    int     `json:"finalLevel"`    // pick an ultimate upgrade or a feature
+	XPBase        float64 `json:"xpBase"`        // for level 2
+	XPStep        float64 `json:"xpStep"`        // more for each level after
+	XPPassive     float64 `json:"xpPassive"`     // a second, to every hero
+	XPRadius      float64 `json:"xpRadius"`      // how near a death gives experience
+	AbilityGrowth float64 `json:"abilityGrowth"` // more damage, healing and shield per level
+
+	RespawnBase     float64 `json:"respawnBase"`
+	RespawnPerLevel float64 `json:"respawnPerLevel"`
+	RespawnMax      float64 `json:"respawnMax"`
+	FountainRadius  float64 `json:"fountainRadius"`
+	FountainHeal    float64 `json:"fountainHeal"` // share of health a second
+
+	TowersToOpenGate   int     `json:"towersToOpenGate"`  // fallen towers that open a gatepath
+	DefendersToOpen    int     `json:"defendersToOpen"`   // fallen core defenders that expose the core
+	SpellToStructures  float64 `json:"spellToStructures"` // share of spell damage structures take
+	TowerHeat          float64 `json:"towerHeat"`         // more damage for each hit in a row on one hero
+	TowerHeatMax       float64 `json:"towerHeatMax"`
+	RevealTime         float64 `json:"revealTime"`         // hurting someone shows you to them this long
+	AttackBuildingsGap float64 `json:"attackBuildingsGap"` // how big a structure is to walk up to
+
+	WaveFirst float64  `json:"waveFirst"`
+	WaveEvery float64  `json:"waveEvery"`
+	Wave      []string `json:"wave"`    // creeps in each lane
+	BigWave   []string `json:"bigWave"` // instead, every BigEvery waves
+	BigEvery  int      `json:"bigEvery"`
+	CreepGrow float64  `json:"creepGrow"` // share stronger each minute
+}
+
+// Stats are what a unit has before any effect on it.
+type Stats struct {
+	Health    float64 `json:"health"`
+	Regen     float64 `json:"regen"`  // health a second
+	Armor     float64 `json:"armor"`  // against basic damage: x takes 100/(100+x)
+	Ward      float64 `json:"ward"`   // against spell damage
+	Damage    float64 `json:"damage"` // of a basic attack
+	Range     float64 `json:"range"`
+	Every     float64 `json:"every"`  // seconds between basic attacks
+	Windup    float64 `json:"windup"` // of them before the hit or shot
+	Shot      float64 `json:"shot"`   // projectile speed; 0 hits at once
+	Speed     float64 `json:"speed"`
+	Sight     float64 `json:"sight"`
+	Vamp      float64 `json:"vamp"`      // share of basic damage dealt that heals
+	SpellVamp float64 `json:"spellVamp"` // the same for spells
+}
+
+// Unit is a creep or a structure.
+type Unit struct {
+	ID    string  `json:"id"`
+	Kind  string  `json:"kind"` // creep, tower, defender or core
+	Model string  `json:"model"`
+	Size  float64 `json:"size"` // radius to be hit
+	XP    float64 `json:"xp"`   // to each enemy hero near its death
+	Stats
+}
+
+// Effect is something that happens to a unit: at once (Damage, Heal,
+// Push) or for Dur seconds (all the rest). Shares are 0..1.
+type Effect struct {
+	Damage float64 `json:"damage,omitempty"` // spell damage
+	Heal   float64 `json:"heal,omitempty"`
+	Push   float64 `json:"push,omitempty"` // tiles away from the source; negative pulls
+
+	Dur         float64 `json:"dur,omitempty"`
+	Shield      float64 `json:"shield,omitempty"`
+	Stun        bool    `json:"stun,omitempty"`
+	Root        bool    `json:"root,omitempty"`
+	Taunt       bool    `json:"taunt,omitempty"` // must attack the source
+	Slow        float64 `json:"slow,omitempty"`
+	Haste       float64 `json:"haste,omitempty"`
+	Mitigate    float64 `json:"mitigate,omitempty"`   // takes this much less damage
+	Vulnerable  float64 `json:"vulnerable,omitempty"` // takes this much more
+	HealCut     float64 `json:"healCut,omitempty"`    // is healed this much less
+	Vamp        float64 `json:"vamp,omitempty"`
+	SpellVamp   float64 `json:"spellVamp,omitempty"`
+	AttackSpeed float64 `json:"attackSpeed,omitempty"`
+	Power       float64 `json:"power,omitempty"` // deals this much more damage
+	OnHit       float64 `json:"onHit,omitempty"` // spell damage added to basic attacks
+	Regen       float64 `json:"regen,omitempty"` // healing a second
+	Burn        float64 `json:"burn,omitempty"`  // spell damage a second
+	Share       float64 `json:"share,omitempty"` // damage the source takes for it
+}
+
+// Ability is one thing a hero casts.
+type Ability struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Text     string  `json:"text"`
+	Kind     string  `json:"kind"`  // direct, support, mobility or ultimate
+	Shape    string  `json:"shape"` // bolt, area, around, unit or dash
+	Range    float64 `json:"range"` // how far it is aimed, flies or dashes
+	Cooldown float64 `json:"cooldown"`
+	Windup   float64 `json:"windup"` // standing still before it goes off
+
+	Speed    float64 `json:"speed,omitempty"`    // bolt, dash
+	Radius   float64 `json:"radius,omitempty"`   // area, around; a bolt's or dash's half width
+	Pierce   bool    `json:"pierce,omitempty"`   // a bolt or dash goes on through units
+	Leap     bool    `json:"leap,omitempty"`     // a dash crosses walls and cliffs
+	Delay    float64 `json:"delay,omitempty"`    // area: before the first pulse
+	Pulses   int     `json:"pulses,omitempty"`   // area, around: how many times (0 is once)
+	Interval float64 `json:"interval,omitempty"` // between pulses
+	Land     float64 `json:"land,omitempty"`     // dash: radius Foe and Friend reach where it ends
+
+	Foe    []Effect `json:"foe,omitempty"`    // to enemies it reaches
+	Friend []Effect `json:"friend,omitempty"` // to allies it reaches, the caster too for area and around
+	Caster []Effect `json:"caster,omitempty"` // to the caster, when it goes off
+}
+
+// Mod changes one number of an ability, adds an effect to it, or changes
+// one of the hero's stats.
+type Mod struct {
+	Slot   int     `json:"slot"` // ability 0..2, 3 the ultimate, -1 the hero's stats
+	Path   string  `json:"path"` // such as cooldown, foe.0.damage, health; or foe, friend, caster to add Effect
+	Add    float64 `json:"add,omitempty"`
+	Mul    float64 `json:"mul,omitempty"` // 1.2 is a fifth more; 0 leaves it
+	Set    *bool   `json:"set,omitempty"` // for yes or no fields
+	Effect *Effect `json:"effect,omitempty"`
+}
+
+// Quest is something to do before an upgrade gives the rest of what it has.
+type Quest struct {
+	Count string  `json:"count"` // damage, spellDamage, healing, blocked, kills, takedowns, creeps, basics, casts
+	Goal  float64 `json:"goal"`
+	Text  string  `json:"text"` // what finishing it gives
+	Mods  []Mod   `json:"mods"`
+}
+
+// Upgrade is one choice at a level.
+type Upgrade struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Text  string `json:"text"`
+	Mods  []Mod  `json:"mods"`
+	Quest *Quest `json:"quest,omitempty"`
+}
+
+// Ultimate is one of a hero's two ultimates, with its last upgrade.
+type Ultimate struct {
+	Ability
+	Final Upgrade `json:"final"`
+}
+
+// Hero is a character.
+type Hero struct {
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	Role      string      `json:"role"` // tank, support or damage
+	Text      string      `json:"text"`
+	Model     string      `json:"model"`
+	Size      float64     `json:"size"`
+	Stats     Stats       `json:"stats"`
+	Growth    Stats       `json:"growth"` // added each level
+	Abilities [3]Ability  `json:"abilities"`
+	Tiers     [][]Upgrade `json:"tiers"` // one row for each of Rules.ImproveLevels
+	Ultimates [2]Ultimate `json:"ultimates"`
+	Feature   Upgrade     `json:"feature"` // the other choice at Rules.FinalLevel
+}
+
+// Set is everything a match needs.
+type Set struct {
+	Rules  Rules
+	Units  []Unit
+	Heroes []Hero
+}
+
+// Load reads and checks the built-in data.
+func Load() (*Set, error) { return LoadFS(files) }
+
+// LoadFS reads and checks data laid out as the built-in data is.
+func LoadFS(fsys fs.FS) (*Set, error) {
+	s := &Set{}
+	if err := read(fsys, "rules.json", &s.Rules); err != nil {
+		return nil, err
+	}
+	if err := read(fsys, "units.json", &s.Units); err != nil {
+		return nil, err
+	}
+	names, err := fs.Glob(fsys, "heroes/*.json") // sorted, so indexes agree everywhere
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range names {
+		var h Hero
+		if err := read(fsys, n, &h); err != nil {
+			return nil, err
+		}
+		s.Heroes = append(s.Heroes, h)
+	}
+	return s, s.check()
+}
+
+func read(fsys fs.FS, name string, v any) error {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	d := json.NewDecoder(f)
+	d.DisallowUnknownFields() // a typo in a balance change must not pass silently
+	if err := d.Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
+}
+
+// Unit returns the index of a unit by id, or -1.
+func (s *Set) Unit(id string) int {
+	for i := range s.Units {
+		if s.Units[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// Hero returns the index of a hero by id, or -1.
+func (s *Set) Hero(id string) int {
+	for i := range s.Heroes {
+		if s.Heroes[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *Set) check() error {
+	r := &s.Rules
+	if r.TickRate <= 0 || r.SnapshotRate <= 0 || r.TickRate%r.SnapshotRate != 0 {
+		return fmt.Errorf("rules: tickRate must be a multiple of snapshotRate")
+	}
+	for _, id := range append(append([]string{}, r.Wave...), r.BigWave...) {
+		if i := s.Unit(id); i < 0 || s.Units[i].Kind != "creep" {
+			return fmt.Errorf("rules: wave has %q, which is not a creep", id)
+		}
+	}
+	for _, id := range []string{"tower", "defender", "core"} {
+		if s.Unit(id) < 0 {
+			return fmt.Errorf("units: no %q", id)
+		}
+	}
+	if len(s.Heroes) == 0 || len(s.Units) > 255 {
+		return fmt.Errorf("need at least one hero and at most 255 units")
+	}
+	for i := range s.Heroes {
+		if err := s.Heroes[i].check(r); err != nil {
+			return fmt.Errorf("hero %s: %w", s.Heroes[i].ID, err)
+		}
+	}
+	return nil
+}
+
+var counts = map[string]bool{"damage": true, "spellDamage": true, "healing": true, "blocked": true,
+	"kills": true, "takedowns": true, "creeps": true, "basics": true, "casts": true}
+
+func (h *Hero) check(r *Rules) error {
+	if h.Role != "tank" && h.Role != "support" && h.Role != "damage" {
+		return fmt.Errorf("role %q", h.Role)
+	}
+	want := [3]string{"direct", "support", "mobility"}
+	for i, a := range h.Abilities {
+		if a.Kind != want[i] {
+			return fmt.Errorf("ability %d is %q, not %q", i+1, a.Kind, want[i])
+		}
+	}
+	if len(h.Tiers) != len(r.ImproveLevels) {
+		return fmt.Errorf("%d tiers for %d levels", len(h.Tiers), len(r.ImproveLevels))
+	}
+	// Try every upgrade on a copy, so a wrong path is found here and not in
+	// the middle of a match.
+	try := func(u Upgrade, ult int) error {
+		mods := u.Mods
+		if u.Quest != nil {
+			if !counts[u.Quest.Count] || u.Quest.Goal <= 0 {
+				return fmt.Errorf("upgrade %s: quest counts %q to %g", u.ID, u.Quest.Count, u.Quest.Goal)
+			}
+			mods = append(append([]Mod{}, mods...), u.Quest.Mods...)
+		}
+		k := NewKit(h)
+		k.Abilities[3] = h.Ultimates[ult].Ability.Clone()
+		for _, m := range mods {
+			if err := k.Apply(m); err != nil {
+				return fmt.Errorf("upgrade %s: %w", u.ID, err)
+			}
+		}
+		return nil
+	}
+	for _, t := range h.Tiers {
+		if len(t) < 2 || len(t) > 3 {
+			return fmt.Errorf("a tier has %d choices, not 2 or 3", len(t))
+		}
+		for _, u := range t {
+			if err := try(u, 0); err != nil {
+				return err
+			}
+		}
+	}
+	for i := range h.Ultimates {
+		if err := try(h.Ultimates[i].Final, i); err != nil {
+			return err
+		}
+	}
+	return try(h.Feature, 0)
+}
+
+// Clone copies an ability so that upgrades to it stay with one hero.
+func (a Ability) Clone() Ability {
+	a.Foe = append([]Effect(nil), a.Foe...)
+	a.Friend = append([]Effect(nil), a.Friend...)
+	a.Caster = append([]Effect(nil), a.Caster...)
+	return a
+}
+
+// Kit is one player's own copy of a hero, as upgraded so far.
+type Kit struct {
+	Base      Stats
+	Growth    Stats
+	Abilities [4]Ability // the fourth is the ultimate, once picked
+}
+
+// NewKit copies a hero's stats and abilities.
+func NewKit(h *Hero) *Kit {
+	k := &Kit{Base: h.Stats, Growth: h.Growth}
+	for i, a := range h.Abilities {
+		k.Abilities[i] = a.Clone()
+	}
+	return k
+}
+
+// Apply makes one change to the kit.
+func (k *Kit) Apply(m Mod) error {
+	var root reflect.Value
+	switch {
+	case m.Slot == -1:
+		root = reflect.ValueOf(&k.Base).Elem()
+	case m.Slot >= 0 && m.Slot < len(k.Abilities):
+		root = reflect.ValueOf(&k.Abilities[m.Slot]).Elem()
+	default:
+		return fmt.Errorf("slot %d", m.Slot)
+	}
+	v := root
+	for part := range strings.SplitSeq(m.Path, ".") {
+		switch v.Kind() {
+		case reflect.Struct:
+			f, ok := byTag(v, part)
+			if !ok {
+				return fmt.Errorf("no %q in %q", part, m.Path)
+			}
+			v = f
+		case reflect.Slice:
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= v.Len() {
+				return fmt.Errorf("no %q in %q", part, m.Path)
+			}
+			v = v.Index(i)
+		default:
+			return fmt.Errorf("%q goes too deep", m.Path)
+		}
+	}
+	switch v.Kind() {
+	case reflect.Float64:
+		x := v.Float() + m.Add
+		if m.Mul != 0 {
+			x *= m.Mul
+		}
+		v.SetFloat(x)
+	case reflect.Int:
+		v.SetInt(v.Int() + int64(m.Add))
+	case reflect.Bool:
+		if m.Set == nil {
+			return fmt.Errorf("%q needs set", m.Path)
+		}
+		v.SetBool(*m.Set)
+	case reflect.Slice:
+		if m.Effect == nil {
+			return fmt.Errorf("%q needs an effect", m.Path)
+		}
+		v.Set(reflect.Append(v, reflect.ValueOf(*m.Effect)))
+	default:
+		return fmt.Errorf("%q can't be changed", m.Path)
+	}
+	return nil
+}
+
+func byTag(v reflect.Value, name string) (reflect.Value, bool) {
+	t := v.Type()
+	for i := range t.NumField() {
+		tag, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if tag == name {
+			return v.Field(i), true
+		}
+	}
+	return reflect.Value{}, false
+}
+
+// At is the kit's stats at a level.
+func (k *Kit) At(level int) Stats {
+	s, g, n := k.Base, k.Growth, float64(level-1)
+	s.Health += g.Health * n
+	s.Regen += g.Regen * n
+	s.Armor += g.Armor * n
+	s.Ward += g.Ward * n
+	s.Damage += g.Damage * n
+	s.Every /= 1 + g.Every*n // growth of Every is attack speed
+	s.Speed += g.Speed * n
+	return s
+}

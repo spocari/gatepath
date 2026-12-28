@@ -1,0 +1,35 @@
+{
+	"tickRate": 30,
+	"snapshotRate": 15,
+	"teamSize": 3,
+
+	"improveLevels": [2, 4, 8, 10],
+	"ultimateLevel": 6,
+	"finalLevel": 12,
+	"xpBase": 110,
+	"xpStep": 45,
+	"xpPassive": 2,
+	"xpRadius": 10,
+	"abilityGrowth": 0.05,
+
+	"respawnBase": 6,
+	"respawnPerLevel": 1.5,
+	"respawnMax": 40,
+	"fountainRadius": 4,
+	"fountainHeal": 0.12,
+
+	"towersToOpenGate": 2,
+	"defendersToOpen": 1,
+	"spellToStructures": 0.4,
+	"towerHeat": 0.25,
+	"towerHeatMax": 1.5,
+	"revealTime": 1.5,
+	"attackBuildingsGap": 0.6,
+
+	"waveFirst": 8,
+	"waveEvery": 25,
+	"wave": ["blade", "blade", "blade", "sling", "sling"],
+	"bigWave": ["ram", "blade", "blade", "blade", "sling", "sling"],
+	"bigEvery": 3,
+	"creepGrow": 0.1
+}
