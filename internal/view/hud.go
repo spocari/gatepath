@@ -27,6 +27,7 @@ type hud struct {
 	tab   int    // which of them
 	board bool   // the scoreboard is showing
 	other bool   // its other side, everyone's talents
+	shown string // what the scoreboard was last filled with
 	peek  [2]int // the one there being read about: seat and column; -1 for none
 	picks int    // choices taken when the list was last built
 	list  string
@@ -281,9 +282,21 @@ func (h *hud) take(i int) {
 	h.m.a.snd.play("click", 0.8)
 }
 
+// buildBoard fills the scoreboard, anew only when something on it changed.
 func (h *hud) buildBoard() {
 	m := h.m
 	c := m.c
+	if x := h.doc.Hover(); h.other && !m.a.in.touch {
+		h.peek = [2]int{-1, -1}
+		if x != nil && x.Attr("data-talent") != "" {
+			fmt.Sscan(x.Attr("data-talent"), &h.peek[0], &h.peek[1])
+		}
+	}
+	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.over, h.board, h.other, h.peek, c.Scores)
+	if k == h.shown {
+		return
+	}
+	h.shown = k
 	e := h.doc.ByID("board")
 	e.Clear()
 	wide, w := m.a.w >= 460, 294
@@ -323,12 +336,6 @@ func (h *hud) buildBoard() {
 	}
 	e.Append(sides)
 	if h.other {
-		if x := h.doc.Hover(); !m.a.in.touch {
-			h.peek = [2]int{-1, -1}
-			if x != nil && x.Attr("data-talent") != "" {
-				fmt.Sscan(x.Attr("data-talent"), &h.peek[0], &h.peek[1])
-			}
-		}
 		h.buildTalents(e, rows)
 	} else {
 		h.buildScores(e, wide)

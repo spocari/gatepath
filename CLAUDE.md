@@ -22,3 +22,5 @@ true in the commit that changes them.
 - The screen speaks in icons, not words: give a new button an icon and a
   `data-hint`, a new effect a badge (`b-…` in `internal/view/icons.txt`).
   `TestIcons` finds what is missing.
+- Smooth circles and lines are dear to draw. A picture made of several that
+  doesn't change goes through `icons.once`.

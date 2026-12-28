@@ -179,9 +179,11 @@ func (ic *icons) disc(dst *ebiten.Image, hero *data.Hero, ult int, u *data.Upgra
 	if slot >= 0 {
 		back = slotCols[slot] // as on the ability's button
 	}
-	vector.FillCircle(dst, float32(x), float32(y), float32(rad), shade(back, 0.55), true)
-	vector.StrokeCircle(dst, float32(x), float32(y), float32(rad), float32(min(zoom, 2)), shade(back, 1.2), true)
-	ic.changed(dst, base, cs[:min(most, len(cs))], x, y, zoom)
+	ic.once(dst, fmt.Sprint("disc ", hero.ID, " ", u.ID, " ", base, rad, zoom, most), int(rad)+4, x, y, func(dst *ebiten.Image, x, y float64) {
+		vector.FillCircle(dst, float32(x), float32(y), float32(rad), shade(back, 0.55), true)
+		vector.StrokeCircle(dst, float32(x), float32(y), float32(rad), float32(min(zoom, 2)), shade(back, 1.2), true)
+		ic.changed(dst, base, cs[:min(most, len(cs))], x, y, zoom)
+	})
 	return cs
 }
 
@@ -306,7 +308,9 @@ func (h *hud) buildTalents(e *ui.Element, wide int) {
 				x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
 					cx, cy := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2
 					if u == nil {
-						vector.StrokeCircle(dst, float32(cx), float32(cy), 5, 1, color.NRGBA{90, 98, 112, 160}, true)
+						m.a.icons.once(dst, "untaken", 7, cx, cy, func(dst *ebiten.Image, x, y float64) {
+							vector.StrokeCircle(dst, float32(x), float32(y), 5, 1, color.NRGBA{90, 98, 112, 160}, true)
+						})
 						return
 					}
 					m.a.icons.disc(dst, hero, -1, u, cx, cy, 13, 1, 1)

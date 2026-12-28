@@ -114,6 +114,22 @@ func (ic *icons) image(name string, col *color.RGBA) *ebiten.Image {
 	return m
 }
 
+// once draws a picture made of many shapes, putting it together only the
+// first time: smooth circles and lines are dear to draw, and the talents of
+// six players are hundreds of them. key names the picture, which reaches no
+// further than half from its middle, x, y.
+func (ic *icons) once(dst *ebiten.Image, key string, half int, x, y float64, paint func(dst *ebiten.Image, x, y float64)) {
+	m := ic.made[key]
+	if m == nil {
+		m = ebiten.NewImage(2*half, 2*half)
+		paint(m, float64(half), float64(half))
+		ic.made[key] = m
+	}
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(math.Round(x)-float64(half), math.Round(y)-float64(half))
+	dst.DrawImage(m, &op)
+}
+
 // look is how to draw an icon: in which colour, if not its own, and how
 // solid.
 type look struct {
@@ -363,9 +379,11 @@ func (ic *icons) changed(dst *ebiten.Image, base string, cs []change, x, y, zoom
 
 // badge draws a badge on a dark plate.
 func (ic *icons) badge(dst *ebiten.Image, kind string, x, y, zoom float64) {
-	h := 6.5 * zoom
-	vector.FillCircle(dst, float32(x), float32(y), float32(h*1.12), color.NRGBA{16, 20, 28, 240}, true)
-	ic.draw(dst, "b-"+kind, x, y, zoom, look{})
+	h := 6.5 * zoom * 1.12
+	ic.once(dst, fmt.Sprint("badge ", kind, zoom), int(h)+2, x, y, func(dst *ebiten.Image, x, y float64) {
+		vector.FillCircle(dst, float32(x), float32(y), float32(h), color.NRGBA{16, 20, 28, 240}, true)
+		ic.draw(dst, "b-"+kind, x, y, zoom, look{})
+	})
 }
 
 // clockArc is a part of a circle with an arrowhead where it ends.
