@@ -33,6 +33,7 @@ type home struct {
 	err     string
 	errFor  int
 	custom  bool // the custom game page is showing
+	anyone  bool // meet players of any rank in the queue
 	shown   string
 	bots    bool
 }
@@ -46,6 +47,7 @@ const homeMarkup = `
 <div id="page">
 	<div id="title"></div>
 	<div id="name" class="line" data-act="name"></div>
+	<div id="rank"></div>
 	<div id="heroes"></div>
 	<div id="about"></div>
 	<div id="acts"></div>
@@ -58,7 +60,9 @@ const homeCSS = `
 #title { height: 56px; pointer-events: none; }
 .line { background: #1a212c; border: 1px solid #39424f; padding: 15px 10px; color: #dfe6ef; text-align: center; }
 .line:hover { border: 1px solid #ffd666; }
+#rank { text-align: center; color: #ffd666; pointer-events: none; }
 #heroes { display: flex; gap: 6px; }
+.pair { display: flex; gap: 6px; }
 .hero { background: #1a212c; border: 2px solid #2b3442; height: 118px; padding: 98px 0px 0px 0px; text-align: center; color: #b7c1cf; }
 .hero:hover { border: 2px solid #6d7f99; }
 .hero.on { border: 2px solid #ffd666; background: #2a3140; color: #fff6d8; }
@@ -82,7 +86,8 @@ func newHome(a *App) (*home, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &home{a: a, doc: doc, session: load("session"), name: a.opt.Name, hero: a.opt.Hero, bots: a.opt.Bots}
+	h := &home{a: a, doc: doc, session: load("session"), name: a.opt.Name, hero: a.opt.Hero, bots: a.opt.Bots,
+		anyone: load("anyone") == "1"}
 	if len(h.session) < 16 {
 		h.session = proto.NewSession()
 		save("session", h.session)
@@ -239,10 +244,10 @@ func (h *home) update() {
 	w := min(a.w-20, 360)
 	page := h.doc.ByID("page")
 	page.SetStyle("width", px(w))
-	page.SetStyle("top", px(a.top+max(4, (a.h-a.top-a.bottom-510)/3)))
+	page.SetStyle("top", px(a.top+max(4, (a.h-a.top-a.bottom-540)/3)))
 	// A low window, or a phone on its side: what can be done without goes.
-	low := a.h-a.top-a.bottom < 640
-	lowest := a.h-a.top-a.bottom < 480
+	low := a.h-a.top-a.bottom < 670
+	lowest := !h.pairs(a)
 	show(h.doc.ByID("title"), !lowest)
 	show(h.doc.ByID("about"), !low)
 	show(h.doc.ByID("foot"), !lowest)
@@ -288,7 +293,15 @@ func (h *home) act(what string) {
 			h.hello()
 		}
 		h.a.in.cancel()
-	case "queue", "bots", "create":
+	case "anyone":
+		h.anyone = !h.anyone
+		save("anyone", map[bool]string{true: "1", false: "0"}[h.anyone])
+		if h.last.State == "queue" {
+			h.ask(proto.LobbyRequest{Type: "queue", Hero: h.hero, Anyone: h.anyone})
+		}
+	case "queue":
+		h.ask(proto.LobbyRequest{Type: "queue", Hero: h.hero, Anyone: h.anyone})
+	case "bots", "create":
 		h.ask(proto.LobbyRequest{Type: what, Hero: h.hero})
 	case "leave", "start":
 		h.ask(proto.LobbyRequest{Type: what})
@@ -315,6 +328,14 @@ func (h *home) build() {
 	a, s := h.a, &h.last
 	h.doc.ByID("name").Text = h.name
 	h.doc.ByID("err").Text = h.err
+	rank := ""
+	if s.Rank != "" {
+		rank = fmt.Sprintf("%s %d", s.Rank, s.Rating)
+		if s.Change != 0 {
+			rank += fmt.Sprintf(" (%+d)", s.Change)
+		}
+	}
+	h.doc.ByID("rank").Text = rank
 	h.doc.ByID("foot").Text = fmt.Sprintf("%d online", s.Online)
 
 	about := h.doc.ByID("about")
@@ -335,7 +356,7 @@ func (h *home) build() {
 		about.Append(r, t, b)
 	}
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, h.custom, h.conn != nil, a.snd.muted})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.anyone, h.conn != nil, a.snd.muted, h.pairs(a)})
 	if string(key) == h.shown {
 		return
 	}
@@ -356,9 +377,28 @@ func (h *home) build() {
 			e.Append(x)
 		}
 	}
+	// Two small ones side by side, where the page isn't in columns already.
+	pair := func(l, r button) {
+		if !h.pairs(a) {
+			buttons(l, r)
+			return
+		}
+		was := e
+		e = ui.New("div", "pair")
+		buttons(l, r)
+		for _, x := range e.Children {
+			x.SetStyle("width", px((min(a.w-20, 360)-6)/2))
+		}
+		was.Append(e)
+		e = was
+	}
 	sound := button{"Sound: on", "sound", "quiet"}
 	if a.snd.muted {
 		sound.text = "Sound: off"
+	}
+	whom := button{"Any rank: off", "anyone", "quiet"}
+	if h.anyone {
+		whom.text = "Any rank: on"
 	}
 	switch {
 	case h.conn == nil:
@@ -366,17 +406,32 @@ func (h *home) build() {
 	case s.State == "match":
 		text("text", "Joining the match...")
 	case s.State == "queue":
-		text("text", fmt.Sprintf("Looking for players: %d of %d, %d s", s.Queued, 2*a.set.Rules.TeamSize, s.Waited))
-		buttons(button{"Stop looking", "leave", "quiet"})
+		who := "Looking for players of any rank"
+		if s.Reach > 0 {
+			who = fmt.Sprintf("Looking for players rated %d to %d", max(0, s.Rating-s.Reach), s.Rating+s.Reach)
+		}
+		text("text", who)
+		wait := fmt.Sprintf("%d in the queue. ", s.Queued)
+		if s.BotsIn > 0 {
+			wait += fmt.Sprintf("Bots fill in after %d:%02d", s.BotsIn/60, s.BotsIn%60)
+		} else {
+			wait += "Starting with bots"
+		}
+		text("text", wait)
+		buttons(whom, button{"Stop looking", "leave", "quiet"})
 	case s.Room != nil:
 		h.buildRoom(e, text, buttons)
 	case h.custom:
 		buttons(button{"Create a room", "create", ""}, button{"Join with a code", "join", ""}, button{"Back", "custom", "quiet"})
 		text("text", "To run games on your own computer, start the match program there with -host and join with the code it shows.")
 	default:
-		buttons(button{"Play 3v3", "queue", ""}, button{"Practice with bots", "bots", "quiet"}, button{"Custom game", "custom", "quiet"}, sound)
+		buttons(button{"Play 3v3", "queue", ""}, button{"Practice with bots", "bots", "quiet"}, button{"Custom game", "custom", "quiet"})
+		pair(whom, sound)
 	}
 }
+
+// pairs reports whether the page is high enough to have one column.
+func (h *home) pairs(a *App) bool { return a.h-a.top-a.bottom >= 480 }
 
 func (h *home) buildRoom(e *ui.Element, text func(class, t string), buttons func(...button)) {
 	r := h.last.Room

@@ -1,0 +1,22 @@
+{
+	"start": 1000,
+	"floor": 100,
+	"spread": 400,
+	"step": 24,
+	"stepNew": 48,
+	"newGames": 10,
+
+	"range": 100,
+	"widen": 3,
+	"rolesFor": 20,
+	"botsAfter": 180,
+
+	"ranks": [
+		{"name": "Clay", "from": 0},
+		{"name": "Copper", "from": 800},
+		{"name": "Iron", "from": 950},
+		{"name": "Silver", "from": 1100},
+		{"name": "Gold", "from": 1250},
+		{"name": "Diamond", "from": 1400}
+	]
+}

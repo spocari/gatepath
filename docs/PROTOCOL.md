@@ -14,7 +14,7 @@ Client to lobby, `type` and what goes with it:
 | type | fields | |
 |---|---|---|
 | `hello` | `session`, `name`, `version` | first. `session` is a random string the client keeps, so a reload finds its match |
-| `queue` | `hero` | wait for a match |
+| `queue` | `hero`, `anyone` | wait for a match; sent again while waiting it changes `anyone`, to meet players of any rating |
 | `bots` | `hero` | a match now, bots in every other seat |
 | `create` | `hero` | a room on the lobby's servers |
 | `join` | `code`, `hero` | a room |
@@ -26,6 +26,11 @@ The lobby answers with its whole view of the client each time that changes:
 ```json
 {"state": "room", "online": 12, "room": {"code": "PFEEM", "members": [{"name": "K", "team": 0, "hero": "wick", "leader": true, "you": true}]}}
 ```
+
+`rating`, `rank`, `games` and `change` (what the last match that counted did)
+are always there. In the queue so are `queued`, `waited`, `reach` (how far from
+their rating the player is matched just now; absent for anywhere) and `botsIn`,
+the seconds until bots fill in.
 
 `state` is `idle`, `queue`, `room` or `match`. In a match there is a
 `ticket`: the match, a secret `token` for the player's seat, and an `offer`,

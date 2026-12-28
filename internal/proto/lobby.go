@@ -10,7 +10,7 @@ import (
 // LobbyRequest is what a client sends the lobby, JSON.
 //
 //	hello   Session, Name     first; Session finds a match again after a reload
-//	queue   Hero              matchmaking
+//	queue   Hero, Anyone      matchmaking; again while in it changes Anyone
 //	bots    Hero              a match at once, bots in the other seats
 //	create                    open a room on the lobby's own servers
 //	join    Code
@@ -25,6 +25,7 @@ type LobbyRequest struct {
 	Hero    string `json:"hero,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Team    int    `json:"team,omitempty"`
+	Anyone  bool   `json:"anyone,omitempty"` // meet players of any rating
 	Version int    `json:"version,omitempty"`
 }
 
@@ -59,6 +60,12 @@ type LobbyStatus struct {
 	Online int          `json:"online"`           // people connected
 	Queued int          `json:"queued,omitempty"` // people waiting
 	Waited int          `json:"waited,omitempty"` // seconds in the queue
+	Reach  int          `json:"reach,omitempty"`  // how far from Rating the queue looks now; 0 anywhere
+	BotsIn int          `json:"botsIn,omitempty"` // seconds until bots take the empty seats
+	Rating int          `json:"rating,omitempty"`
+	Rank   string       `json:"rank,omitempty"`   // the name for Rating
+	Games  int          `json:"games,omitempty"`  // that counted
+	Change int          `json:"change,omitempty"` // what the last of them did to Rating
 	Room   *LobbyRoom   `json:"room,omitempty"`
 	Ticket *LobbyTicket `json:"ticket,omitempty"`
 	Error  string       `json:"error,omitempty"`

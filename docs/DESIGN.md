@@ -131,6 +131,7 @@ Hurting someone shows you to them for 1.5 s.
 | `internal/match` | seats, joining, who may see what, bots stepping in |
 | `internal/host` | runs matches in the lobby, in a process, or on a player's machine |
 | `internal/lobby` | queue, rooms, relaying |
+| `internal/rating` | ratings, ranks, how far the queue looks |
 | `internal/netclient` | prediction and interpolation |
 | `internal/view` | drawing, sound, touch, menus |
 
@@ -147,11 +148,40 @@ Hurting someone shows you to them for 1.5 s.
 - **ui** lays out the menus and the HUD.
 - **ekuma** runs map scripts.
 
-### Matchmaking
+### Ratings and matchmaking
 
-Defaults: the queue makes the first match it can with one of each role on
-both teams. After 20 s it takes any six. After 40 s bots fill what's
-missing. There is no rating yet, so nothing balances skill.
+As K asked: players have a rating, the queue looks for people of about the
+same one, how far it looks grows with waiting, bots fill in after 3 minutes,
+and players can opt out with **Any rank**. The rest are defaults, all in
+`internal/rating/ladder.json`:
+
+| Rule | Value | Name |
+|---|---|---|
+| Everyone starts at | 1000 | `start` |
+| How it moves | Elo for teams: a team is as strong as its players' average | `spread` |
+| One match moves it by at most | 24, or 48 in a player's first 10 | `step`, `stepNew`, `newGames` |
+| How far the queue looks | 100 either way, and 3 more each second: 280 after a minute, 637 at 3 minutes | `range`, `widen` |
+| One of each role on both teams | insisted on until the longest waiting has waited 20 s | `rolesFor` |
+| Bots fill the empty seats after | 3 minutes | `botsAfter` |
+| Ranks | Clay, Copper 800, Iron 950, Silver 1100, Gold 1250, Diamond 1400 | `ranks` |
+
+- Two players meet once each is within the **other's** reach. So opting out
+  widens a player's own search, but never forces them on someone who hasn't
+  opted out and hasn't waited long enough.
+- The six are split into the fairest teams: equal numbers, then equal roles,
+  then equal ratings.
+- Only matches from the queue count. Practice, custom and self-hosted games
+  don't, and neither does a match with people on one side only.
+- Each bot seat makes a match count for a sixth less.
+- Leaving gains nothing from a win and costs a loss in full. A match everyone
+  abandons doesn't count.
+
+**Who a player is.** There are no accounts yet. A rating belongs to the random
+id the browser keeps, so clearing site data or changing device starts over,
+and anyone who wants a fresh rating can have one. Accounts would fix that.
+
+Ratings are kept in one file, `lobby -ratings ratings.json`, rewritten after
+each match that counts. It holds hashes of those ids, never the ids or names.
 
 ## Network model
 
@@ -254,11 +284,11 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
 ## Limits today
 
 - One map, three heroes, one song.
-- No accounts, ratings, chat, pings on the map, spectators or replays.
+- No accounts, chat, pings on the map, spectators or replays.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes;
   a few stall for 40.
 - The lobby keeps everything in memory: restarting it forgets rooms and the
-  queue, and it can't be spread over several machines.
+  queue (ratings are kept), and it can't be spread over several machines.
 
 ## Open choices
 
@@ -271,7 +301,8 @@ Each works as described above until you say otherwise.
 5. **Match length.** About 10 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
-7. **A licence for this repository.** None is set, so nobody else may use it.
+7. **Accounts**, so a rating follows the player and not the browser.
+8. **A licence for this repository.** None is set, so nobody else may use it.
    ebistack has no licence file in its repository either; it is used here on
    K's word that it is K's own.
 

@@ -20,6 +20,7 @@ import (
 	"gatepath/internal/data"
 	"gatepath/internal/host"
 	"gatepath/internal/lobby"
+	"gatepath/internal/rating"
 	"gatepath/maps"
 )
 
@@ -34,8 +35,9 @@ func main() {
 	prog := flag.String("match", "", "match server program (default: match, next to this one)")
 	udp := flag.String("udp", ":0", "address match servers take WebTransport on; empty turns it off")
 	inside := flag.Bool("inprocess", false, "run matches inside the lobby, for development")
-	bots := flag.Duration("bots-after", 40*time.Second, "how long the queue waits for people before bots fill in")
-	roles := flag.Duration("roles-for", 20*time.Second, "how long the queue holds out for one of each role on both teams")
+	bots := flag.Duration("bots-after", 0, "how long the queue waits for people before bots fill in (default: ladder.json's, 3m)")
+	roles := flag.Duration("roles-for", 0, "how long the queue holds out for one of each role on both teams (default: ladder.json's, 20s)")
+	ratings := flag.String("ratings", "ratings.json", "file to keep players' ratings in; empty forgets them")
 	most := flag.Int("max-matches", 50, "matches to run at once")
 	noRemote := flag.Bool("no-remote-hosts", false, "don't let players host custom games on their own machines")
 	flag.Parse()
@@ -43,6 +45,14 @@ func main() {
 	set, err := data.Load()
 	if err != nil {
 		log.Fatal(err)
+	}
+	ladder, err := rating.Load()
+	if err != nil {
+		log.Fatal(err)
+	}
+	book, err := rating.Open(ladder, *ratings)
+	if err != nil {
+		log.Fatal(err) // starting without it would write an empty one over it
 	}
 	say := func(s string) { log.Print(s) }
 	var h host.Host
@@ -63,6 +73,7 @@ func main() {
 		h = &host.Proc{Path: p, Args: args, Log: say}
 	}
 	l := lobby.New(lobby.Config{Set: set, Host: h, PublicName: *public, RolesFor: *roles, BotsAfter: *bots,
+		Ladder: ladder, Book: book,
 		MaxMatches: *most, NoRemote: *noRemote, Log: say})
 	mux := http.NewServeMux()
 	l.Routes(mux)

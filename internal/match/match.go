@@ -218,6 +218,7 @@ func (m *Match) Run(ctx context.Context) Result {
 	empty := time.Now()
 	started := false
 	var over time.Time
+	var res Result
 	for {
 		select {
 		case <-ctx.Done():
@@ -242,10 +243,11 @@ func (m *Match) Run(ctx context.Context) Result {
 		if m.w.Winner >= 0 {
 			if over.IsZero() {
 				over = time.Now()
+				res = m.result() // now, while those who saw it out are here
 				m.sendScores()
 			}
 			if time.Since(over).Seconds() > m.cfg.Linger {
-				return m.result()
+				return res
 			}
 			m.w.Tick++ // keep snapshots coming, so clients see the connection is fine
 			m.w.Events = m.w.Events[:0]

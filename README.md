@@ -15,6 +15,7 @@ the core. "Gatepath" is a working title.
 - The match server decides everything and sends each team only what it can
   see. Clients predict their own hero. Traffic goes over WebTransport (QUIC)
   where it can and WebSocket where it can't.
+- Players are rated, and matched with others near their rating.
 - Players can host custom games on their own machine, relayed by the lobby.
 - One map, with a script; one hero for each role; bots.
 
@@ -68,6 +69,10 @@ plain http everyone plays over WebSocket. Match servers take a free UDP port
 each: leave the ports open to them, or give `-udp ""` to send everyone
 through the lobby. Behind a proxy that does TLS, leave `-cert` out.
 
+Players' ratings are kept in `ratings.json` in the folder the lobby runs in;
+`-ratings` names another file. Back it up. `-bots-after 5s` skips the
+three-minute wait for people while testing.
+
 ### Host a custom game yourself
 
 ```sh
@@ -90,6 +95,7 @@ setup needed.
 ## Change the game
 
 - Rules, creeps and towers: `internal/data/rules.json`, `units.json`.
+- Ratings, ranks and matchmaking: `internal/rating/ladder.json`.
 - Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`.
 - Maps: `maps/`.
 
