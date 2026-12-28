@@ -26,7 +26,6 @@ func TestIcons(t *testing.T) {
 		h := &set.Heroes[i]
 		need(h.ID, h.ID)
 		need(h.ID, roles[h.Role])
-		k := data.NewKit(h)
 		for _, a := range h.Abilities {
 			need(h.ID, a.ID)
 		}
@@ -36,10 +35,9 @@ func TestIcons(t *testing.T) {
 		}
 		for _, u := range h.Ultimates {
 			need(h.ID, u.ID)
-			k.Abilities[3] = u.Ability
 		}
 		for i := range us {
-			base, _, cs := ic.about(k, &us[i])
+			base, _, cs := ic.about(h, -1, &us[i])
 			need(us[i].ID, base)
 			if len(cs) == 0 {
 				t.Errorf("%s: nothing says what it changes", us[i].ID)

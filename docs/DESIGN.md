@@ -333,7 +333,8 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
   **Cancel** to take it back.
 - Tapping the ground walks there and tapping an enemy attacks it.
 - Mouse: right-click walks and attacks, Q W E R cast at the cursor, A
-  attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores.
+  attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores and T, with
+  them, everyone's talents.
 - Every screen shows the same area of ground, so a large monitor sees no
   further than a phone. Portrait sees further along the lanes, landscape
   further across them.
@@ -349,6 +350,13 @@ sign-in form.
 - **A level** brings a level-up button. It opens cards with an icon each and
   the change in numbers under it. The words come for the card under the mouse,
   or the one a finger has tapped once; a second tap, or the tick, takes it.
+- **The level by the health bar** opens the same cards at any time, with a
+  button for each level that has a choice: those behind show what was taken and
+  passed over, those ahead what is to come. Until the ultimate is picked, the
+  last level shows both ultimates' upgrades.
+- **The scoreboard has a second side** with everyone's talents, level by level,
+  the other team's too, as K asked. The words come for the one under the mouse
+  or tapped.
 - **An upgrade's icon is the ability's own, worked on**, on the ability's
   colour. More range underlines it with a measure, a wider area rings it, less
   cooldown runs a clock hand round it, passing through everyone puts an arrow

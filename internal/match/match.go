@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -563,9 +564,19 @@ func (m *Match) scores() *proto.Scores {
 		h := u.Hero
 		s.Seats = append(s.Seats, proto.Score{Level: h.Level, Kills: h.Score.Kills, Deaths: h.Score.Deaths, Assists: h.Score.Assists,
 			Creeps: h.Score.Creeps, Damage: int(h.Score.Damage), Healing: int(h.Score.Healing), Respawn: int(math.Ceil(h.Respawn)),
-			Gone: m.seats[i].Token != "" && m.seats[i].conn == nil})
+			Gone: m.seats[i].Token != "" && m.seats[i].conn == nil, Talents: m.talents(u)})
 	}
 	return s
+}
+
+// talents says which options a hero has taken, one for each level it chose at.
+func (m *Match) talents(u *sim.Unit) []int {
+	var out []int
+	ts := m.set.Talents(&m.set.Heroes[u.Type], u.Hero.Ult)
+	for i, id := range u.Hero.Taken {
+		out = append(out, slices.IndexFunc(ts[i].Options, func(x data.Upgrade) bool { return x.ID == id }))
+	}
+	return out
 }
 
 func (m *Match) sendScores() {

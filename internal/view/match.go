@@ -334,7 +334,7 @@ func (m *matchScene) event(e *proto.Event) {
 	case sim.EvQuest:
 		if e.Unit == me {
 			if q := m.c.Upgrade(e.Text); q != nil {
-				base, _, cs := m.a.icons.about(m.c.Abil, q)
+				base, _, cs := m.a.icons.about(m.c.Hero, m.c.Kit.Ult, q)
 				ss := []sign{{icon: "quest"}, {icon: "check"}, {icon: base}}
 				for _, c := range cs {
 					ss = append(ss, sign{icon: "b-" + c.kind}, sign{text: c.by})

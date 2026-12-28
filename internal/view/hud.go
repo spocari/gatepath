@@ -23,9 +23,12 @@ import (
 type hud struct {
 	m     *matchScene
 	doc   *ui.Document
-	open  bool // the choices are showing
-	board bool // the scoreboard is showing
-	picks int  // choices taken when the list was last built
+	open  bool   // the talents are showing
+	tab   int    // which of them
+	board bool   // the scoreboard is showing
+	other bool   // its other side, everyone's talents
+	peek  [2]int // the one there being read about: seat and column; -1 for none
+	picks int    // choices taken when the list was last built
 	list  string
 	sel   int // the choice being read about, -1 for none
 	mini  *ebiten.Image
@@ -51,6 +54,7 @@ const hudMarkup = `
 <div id="b3" class="ab" data-slot="3"></div>
 <div id="tip"></div>
 <div id="me"></div>
+<div id="level" data-act="talents" data-hint="Talents"></div>
 <div id="drop"></div>
 <div id="board"></div>
 <div id="hint"></div>`
@@ -65,14 +69,6 @@ const hudCSS = `
 #net { position: absolute; right: 52px; top: 10px; width: 18px; height: 14px; }
 .small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; background: #10141ccc; border: 1px solid #39424f; }
 #levelup { position: absolute; }
-#picks { position: absolute; left: 50%; translate: -50% 0px; background: #10141cee; border: 1px solid #ffd666; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.cards { display: flex; gap: 6px; }
-.pick { background: #1a212c; border: 1px solid #46536a; height: 112px; }
-.pick:hover { background: #232c3a; border: 1px solid #ffd666; }
-.pick.on { background: #2a3140; border: 1px solid #ffd666; }
-.name { color: #f6efd9; pointer-events: none; }
-.text { color: #b7c1cf; pointer-events: none; }
-.desc { padding: 2px 4px; pointer-events: none; }
 .ab, #attack { position: absolute; }
 #tip { position: absolute; background: #10141cee; border: 1px solid #46536a; padding: 6px; width: 230px; pointer-events: none; }
 #me { position: absolute; pointer-events: none; }
@@ -84,20 +80,21 @@ const hudCSS = `
 .n { width: 104px; }
 .v { width: 34px; text-align: right; }
 .wide { width: 62px; text-align: right; }
-.i { width: 20px; height: 14px; }` + actCSS
+.i { width: 20px; height: 14px; }` + actCSS + talentCSS
 
 func newHUD(m *matchScene) *hud {
 	doc, err := ui.NewDocument(hudMarkup, hudCSS)
 	if err != nil {
 		panic(err) // our own markup
 	}
-	h := &hud{m: m, doc: doc, picks: -1, sel: -1}
+	h := &hud{m: m, doc: doc, picks: -1, sel: -1, peek: [2]int{-1, -1}}
 	for i := range 4 {
 		doc.ByID(fmt.Sprintf("b%d", i)).Paint = func(dst *ebiten.Image, r image.Rectangle) { h.paintAbility(dst, r, i) }
 	}
 	doc.ByID("attack").Paint = h.paintAttack
 	doc.ByID("mini").Paint = h.paintMini
 	doc.ByID("me").Paint = h.paintMe
+	doc.ByID("level").Paint = h.paintLevel
 	doc.ByID("levelup").Paint = h.paintLevelUp
 	doc.ByID("net").Paint = h.paintNet
 	doc.ByID("menu").Paint = m.a.painted("menu", 1, nil)
@@ -137,7 +134,9 @@ func place(e *ui.Element, x, y, size int) {
 func (h *hud) update() {
 	m, a := h.m, h.m.a
 	w, ht := a.w, a.h-a.bottom
-	h.sent++
+	if h.sent++; h.sent == 0 {
+		h.sent = 46 // put off for long enough
+	}
 	touch := a.in.touch
 	if touch {
 		place(h.doc.ByID("attack"), w-52, ht-54, 76)
@@ -158,6 +157,11 @@ func (h *hud) update() {
 	if touch {
 		mw = min(150, w-230)
 		x, y = 10, ht-22
+	}
+	if touch {
+		place(h.doc.ByID("level"), 28, ht-50, 46)
+	} else {
+		place(h.doc.ByID("level"), x-22, y+8, 40)
 	}
 	me.SetStyle("left", px(x))
 	me.SetStyle("top", px(y))
@@ -201,131 +205,41 @@ func (h *hud) update() {
 	}
 	h.doc.ByID("clock").Text = fmt.Sprintf("%d:%02d", secs/60, secs%60)
 
-	choices := c.Choices()
 	if len(c.Kit.Taken) != h.picks {
 		h.picks = len(c.Kit.Taken)
 		h.sent = 1000
 	}
-	if len(choices) == 0 || m.over >= 0 {
+	h.board = h.board && m.over < 0
+	showBoard := h.board || m.over >= 0 && m.overFor > 45 || !touch && ebiten.IsKeyPressed(ebiten.KeyTab)
+	if m.over >= 0 {
 		h.open = false
 	}
-	waiting := len(choices) > 0 && h.sent > 45 && m.over < 0
-	show(h.doc.ByID("levelup"), waiting && !h.open && !h.board && m.aim == nil)
-	h.buildPicks(choices)
-	showFlex(h.doc.ByID("picks"), h.open && waiting)
-	if waiting && !touch {
+	due := h.due()
+	nag := due >= 0 && h.sent >= 0 // not just put off
+	show(h.doc.ByID("levelup"), nag && !h.open && !showBoard && m.aim == nil)
+	if h.open {
+		h.buildPicks()
+	}
+	showFlex(h.doc.ByID("picks"), h.open && !showBoard)
+	if due >= 0 && !touch && (!h.open || h.tab == due) {
 		for i, k := range []ebiten.Key{ebiten.Key1, ebiten.Key2, ebiten.Key3} {
-			if i < len(choices) && key(k) {
+			if i < len(h.talents()[due].Options) && key(k) {
 				h.take(i)
+				break
 			}
 		}
 	}
 	show(h.doc.ByID("drop"), m.aim != nil && m.aim.p != nil && m.aim.p.far >= 14)
-	h.board = h.board && m.over < 0
-	showBoard := h.board || m.over >= 0 && m.overFor > 45 || !touch && ebiten.IsKeyPressed(ebiten.KeyTab)
 	showFlex(h.doc.ByID("board"), showBoard)
 	if showBoard {
+		if key(ebiten.KeyT) {
+			h.other = !h.other
+		}
 		h.buildBoard()
 	}
 	h.tooltip()
 	a.hint(h.doc)
 	h.doc.Update(a.w, a.h, a.in.mx, a.in.my)
-}
-
-// buildPicks shows the choices as cards: the icon of what each changes, with
-// the change worked into it. Words come only for the one that is under the
-// mouse, or that a finger has tapped once; a second tap takes it.
-func (h *hud) buildPicks(cs []data.Upgrade) {
-	a := h.m.a
-	if e := h.doc.Hover(); e != nil && !a.in.touch {
-		if k := e.Closest("data-pick"); k != nil {
-			h.sel = int(k.Attr("data-pick")[0] - '0')
-		}
-	}
-	if h.sel >= len(cs) {
-		h.sel = -1
-	}
-	k := fmt.Sprint(h.sel, a.in.touch, a.w)
-	for _, c := range cs {
-		k += "," + c.ID
-	}
-	if k == h.list {
-		return
-	}
-	h.list = k
-	e := h.doc.ByID("picks")
-	e.Clear()
-	const wide = 92
-	cards := ui.New("div", "cards")
-	for i := range cs {
-		b := ui.New("div", "pick")
-		b.SetClass("on", i == h.sel)
-		b.SetStyle("width", px(wide))
-		b.Attrs = map[string]string{"data-pick": fmt.Sprint(i)}
-		b.Paint = func(dst *ebiten.Image, r image.Rectangle) { h.paintPick(dst, r, i, &cs[i]) }
-		cards.Append(b)
-	}
-	e.Append(cards)
-	w := 3*wide + 12
-	e.SetStyle("width", px(w+18))
-	if len(cs) == 2 {
-		for _, b := range cards.Children {
-			b.SetStyle("width", px((w-6)/2))
-		}
-	}
-	if h.sel >= 0 {
-		c := cs[h.sel]
-		d := ui.New("div", "desc")
-		n, x := ui.New("div", "name"), ui.New("div", "text")
-		n.Text, x.Text = c.Name, c.Text
-		d.Append(n, x)
-		if c.Quest != nil {
-			q := ui.New("div", "text")
-			q.SetStyle("color", "#ffd666")
-			q.Text = "Reward: " + c.Quest.Text
-			d.Append(q)
-		}
-		e.Append(d)
-	}
-	row := ui.New("div", "pair")
-	later := a.button("cross", "later", "", "Later", (w-6)/2)
-	if h.sel >= 0 && a.in.touch {
-		row.Append(later, a.button("check", "take", "main", "Take it", (w-6)/2))
-	} else {
-		later.SetStyle("width", px(w))
-		row.Append(later)
-	}
-	e.Append(row)
-}
-
-// paintPick draws a choice's card.
-func (h *hud) paintPick(dst *ebiten.Image, r image.Rectangle, i int, u *data.Upgrade) {
-	ic := h.m.a.icons
-	base, slot, cs := ic.about(h.m.c.Abil, u)
-	x, y := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y)+40
-	back := color.RGBA{70, 76, 90, 255} // the hero's own
-	if slot >= 0 {
-		back = slotCols[slot] // as on the ability's button
-	}
-	vector.FillCircle(dst, float32(x), float32(y), 33, shade(back, 0.55), true)
-	vector.StrokeCircle(dst, float32(x), float32(y), 33, 2, shade(back, 1.2), true)
-	ic.changed(dst, base, cs, x, y, 2)
-	if !h.m.a.in.touch {
-		label(dst, fmt.Sprint(i+1), float64(r.Min.X)+8, float64(r.Min.Y)+3, 1, color.NRGBA{255, 246, 220, 200})
-	}
-	// How much, for the first change or two.
-	var ss []sign
-	for _, c := range cs {
-		if c.by != "" && len(ss) < 2 {
-			ss = append(ss, sign{text: c.by})
-		}
-	}
-	at := float64(r.Min.Y) + 85
-	ic.signs(dst, ss, x, at, 1, 0)
-	if q := u.Quest; q != nil {
-		ic.draw(dst, "quest", float64(r.Max.X)-11, float64(r.Min.Y)+11, 1, look{})
-		ic.signs(dst, []sign{{icon: counts[q.Count]}, {text: fmt.Sprint(q.Goal)}}, x, at+16, 1, 0)
-	}
 }
 
 func (h *hud) paintLevelUp(dst *ebiten.Image, r image.Rectangle) {
@@ -372,17 +286,24 @@ func (h *hud) buildBoard() {
 	c := m.c
 	e := h.doc.ByID("board")
 	e.Clear()
-	cell := func(class, text string) *ui.Element {
-		x := ui.New("div", class)
-		x.Text = text
-		return x
+	wide, w := m.a.w >= 460, 294
+	if wide {
+		w = 492
 	}
-	icon := func(class, name string, col *color.RGBA) *ui.Element {
-		x := ui.New("div", class)
-		x.Paint = m.a.painted(name, 1, col)
-		return x
+	rows := w // how wide the talents' rows are
+	if h.other {
+		w = min(m.a.w-32, 370)
+		if rows = w; m.a.w >= 640 {
+			w += aboutWide + 8
+		}
 	}
-	wide := m.a.w >= 460
+	// The words that come and go under the talents mustn't move the rows.
+	e.SetStyle("top", "50%")
+	e.SetStyle("translate", "-50% -50%")
+	if h.other && m.a.w < 640 {
+		e.SetStyle("top", px(m.a.top+max(4, (m.a.h-m.a.top-m.a.bottom-430)/2)))
+		e.SetStyle("translate", "-50% 0px")
+	}
 	if m.over >= 0 {
 		name := "broken"
 		if m.over == c.Team {
@@ -392,6 +313,52 @@ func (h *hud) buildBoard() {
 		t.SetStyle("height", px(40))
 		t.Paint = m.a.painted(name, 2, nil)
 		e.Append(t)
+	}
+	sides := ui.New("div", "pair")
+	for i, b := range []button{{"sword", "scores", "", "Scores"}, {"levelup", "others", "", "Everyone's talents"}} {
+		x := m.a.button(b.icon, b.act, "low", b.hint, (w-6)/2)
+		x.SetClass("main", h.other == (i == 1))
+		x.Paint = m.a.painted(b.icon, 1, nil)
+		sides.Append(x)
+	}
+	e.Append(sides)
+	if h.other {
+		if x := h.doc.Hover(); !m.a.in.touch {
+			h.peek = [2]int{-1, -1}
+			if x != nil && x.Attr("data-talent") != "" {
+				fmt.Sscan(x.Attr("data-talent"), &h.peek[0], &h.peek[1])
+			}
+		}
+		h.buildTalents(e, rows)
+	} else {
+		h.buildScores(e, wide)
+	}
+	if m.over >= 0 {
+		e.Append(m.a.button("check", "leave", "main", "Continue", w))
+	} else if h.board {
+		sound := "sound"
+		if m.a.snd.muted {
+			sound = "mute"
+		}
+		row := ui.New("div", "pair")
+		row.Append(m.a.button("back", "board", "main", "Back to the match", (w-12)/3), m.a.button(sound, "sound", "", "Sound", (w-12)/3),
+			m.a.button("door", "leave", "", "Leave the match", (w-12)/3))
+		e.Append(row)
+	}
+}
+
+// buildScores is the side of the scoreboard with the numbers.
+func (h *hud) buildScores(e *ui.Element, wide bool) {
+	m, c := h.m, h.m.c
+	cell := func(class, text string) *ui.Element {
+		x := ui.New("div", class)
+		x.Text = text
+		return x
+	}
+	icon := func(class, name string, col *color.RGBA) *ui.Element {
+		x := ui.New("div", class)
+		x.Paint = m.a.painted(name, 1, col)
+		return x
 	}
 	head := func(class, hint string, names ...string) *ui.Element {
 		x := ui.New("div", class)
@@ -422,10 +389,7 @@ func (h *hud) buildBoard() {
 			}
 			em := m.emblem(&c.Welcome.Seats[i])
 			n := cell("n", ui.Truncate(s.Name, 100))
-			n.SetStyle("color", "#ffb27d")
-			if team == c.Team {
-				n.SetStyle("color", "#8cc4ff")
-			}
+			n.SetStyle("color", teamCSS(team == c.Team))
 			bot := cell("i", "")
 			if s.Bot || x.Gone {
 				bot = icon("i", "robot", nil)
@@ -436,22 +400,6 @@ func (h *hud) buildBoard() {
 			}
 			e.Append(r)
 		}
-	}
-	w := 294
-	if wide {
-		w = 492
-	}
-	if m.over >= 0 {
-		e.Append(m.a.button("check", "leave", "main", "Continue", w))
-	} else if h.board {
-		sound := "sound"
-		if m.a.snd.muted {
-			sound = "mute"
-		}
-		row := ui.New("div", "pair")
-		row.Append(m.a.button("back", "board", "main", "Back to the match", (w-12)/3), m.a.button(sound, "sound", "", "Sound", (w-12)/3),
-			m.a.button("door", "leave", "", "Leave the match", (w-12)/3))
-		e.Append(row)
 	}
 }
 
@@ -510,9 +458,11 @@ func (h *hud) press(p *pointer) bool {
 		}
 		return true
 	}
-	if k := e.Closest("data-pick"); k != nil {
-		p.use = k
-		return true
+	for _, what := range []string{"data-pick", "data-tab", "data-talent"} {
+		if k := e.Closest(what); k != nil {
+			p.use = k
+			return true
+		}
 	}
 	if k := e.Closest("data-act"); k != nil {
 		switch k.Attr("data-act") {
@@ -562,25 +512,44 @@ func (h *hud) held() {
 			continue // that was to read what it says
 		}
 		if k := e.Attr("data-pick"); k != "" {
-			if i := int(k[0] - '0'); m.a.in.touch && h.sel != i {
+			switch i := int(k[0] - '0'); {
+			case h.tab == h.due() && (!m.a.in.touch || h.sel == i):
+				h.take(i)
+			case m.a.in.touch:
 				h.sel = i
 				m.a.snd.play("click", 0.6)
-			} else {
-				h.take(i)
 			}
 			continue
 		}
 		m.a.snd.play("click", 0.6)
+		if k := e.Attr("data-tab"); k != "" {
+			h.turnTo(int(k[0] - '0'))
+			continue
+		}
+		if k := e.Attr("data-talent"); k != "" {
+			fmt.Sscan(k, &h.peek[0], &h.peek[1])
+			continue
+		}
 		switch e.Attr("data-act") {
 		case "open":
-			h.open = true
+			h.openTalents()
+		case "talents":
+			if h.open {
+				h.open = false
+			} else {
+				h.openTalents()
+			}
+		case "scores", "others":
+			h.other = e.Attr("data-act") == "others"
 		case "take":
 			if h.sel >= 0 {
 				h.take(h.sel)
 			}
 		case "later":
 			h.open, h.sel = false, -1
-			h.sent = -300 // don't nag for a while
+			if h.due() >= 0 {
+				h.sent = -300 // don't nag for a while
+			}
 		case "board", "menu":
 			h.board = !h.board
 		case "sound":
@@ -591,7 +560,11 @@ func (h *hud) held() {
 		}
 	}
 	if key(ebiten.KeyEscape) {
-		h.board = !h.board
+		if h.open {
+			h.open = false
+		} else {
+			h.board = !h.board
+		}
 	}
 }
 
@@ -619,7 +592,16 @@ func (h *hud) draw(dst *ebiten.Image) {
 		ic.signs(dst, s.signs, float64(m.a.w)-36, float64(m.a.top+70+i*20), 1, out(s.left))
 	}
 	if l := m.c.Last(); l != nil && !l.Self.Alive && m.over < 0 {
-		ic.signs(dst, []sign{{icon: "hourglass"}, {text: fmt.Sprint(int(math.Ceil(l.Self.Respawn)))}}, mid, float64(m.a.h)*0.4, 3, 0)
+		at, zoom := float64(m.a.h)*0.4, 3.0
+		if p := h.doc.ByID("picks"); h.open { // there is something to read meanwhile
+			at, zoom = float64(max(m.a.top+34, p.Rect.Min.Y-22)), 1
+			if p.Rect.Min.Y > 120 {
+				zoom = 2
+			}
+		}
+		if h.doc.ByID("board").Inline["display"] == "none" {
+			ic.signs(dst, []sign{{icon: "hourglass"}, {text: fmt.Sprint(int(math.Ceil(l.Self.Respawn)))}}, mid, at, zoom, 0)
+		}
 	}
 	if m.over >= 0 && m.overFor < 75 {
 		name := "broken"
@@ -759,15 +741,18 @@ func (h *hud) paintMe(dst *ebiten.Image, r image.Rectangle) {
 		label(dst, fmt.Sprintf("%.0f / %.0f", u.HP, u.Max), float64(x+w/2), float64(y), 1, color.NRGBA{255, 255, 255, 255})
 	}
 	vector.FillRect(dst, x, y+13, w*float32(l.Self.XP), 3, goldCol, false)
-	label(dst, fmt.Sprint(l.Self.Level), float64(x+w)+8, float64(y)+2, 1, color.NRGBA{255, 230, 160, 255})
 	// Quests under way, over the bar.
+	at := float64(x) + 62
+	if m.a.in.touch {
+		at += 40 // clear of the level
+	}
 	for i, q := range m.c.Kit.Quests {
 		if q.Done {
 			continue
 		}
 		if q2 := m.c.Upgrade(q.ID); q2 != nil && q2.Quest != nil {
 			m.a.icons.signs(dst, []sign{{icon: "quest"}, {icon: counts[q2.Quest.Count]}, {text: fmt.Sprintf("%.0f/%.0f", q.Have, q.Goal)}},
-				float64(x)+62, float64(y)-12-18*float64(i), 1, 0.1)
+				at, float64(y)-12-18*float64(i), 1, 0.1)
 		}
 	}
 }

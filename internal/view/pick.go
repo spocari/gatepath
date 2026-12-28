@@ -126,6 +126,15 @@ func (h *home) ready() bool {
 	return false
 }
 
+// cut leaves off what of a name doesn't fit.
+func cut(s string, wide int) string {
+	r := []rune(s)
+	for len(r) > 0 && ui.TextWidth(string(r)) > wide {
+		r = r[:len(r)-1]
+	}
+	return string(r)
+}
+
 // buildSeats shows who is in the match: the player's own team on the left
 // with what they pick, the others on the right without.
 func (h *home) buildSeats(w int) {
@@ -157,11 +166,7 @@ func (h *home) buildSeats(w int) {
 			x.Attrs = map[string]string{"data-hint": hint}
 			wide := (w - 8 - 6*4) / 6
 			x.SetStyle("width", px(wide))
-			name := s.Name
-			for ui.TextWidth(name) > wide-6 {
-				r := []rune(name)
-				name = string(r[:len(r)-1])
-			}
+			name := cut(s.Name, wide-6)
 			col, text := usCol, color.NRGBA{140, 196, 255, 255}
 			if !own {
 				col, text = themCol, color.NRGBA{255, 178, 125, 255}

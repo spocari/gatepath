@@ -268,25 +268,7 @@ func (c *Client) Upgrade(id string) *data.Upgrade {
 	return nil
 }
 
-// Choices are what the oldest waiting pick offers.
-func (c *Client) Choices() []data.Upgrade {
-	if len(c.Kit.Picks) == 0 {
-		return nil
-	}
-	h := c.Hero
-	switch p := c.Kit.Picks[0]; {
-	case p.Kind == 0 && p.Tier >= 0 && p.Tier < len(h.Tiers):
-		return h.Tiers[p.Tier]
-	case p.Kind == 1:
-		return []data.Upgrade{{ID: h.Ultimates[0].ID, Name: h.Ultimates[0].Name, Text: h.Ultimates[0].Text},
-			{ID: h.Ultimates[1].ID, Name: h.Ultimates[1].Name, Text: h.Ultimates[1].Text}}
-	case p.Kind == 2 && c.Kit.Ult >= 0 && c.Kit.Ult < 2:
-		return []data.Upgrade{h.Ultimates[c.Kit.Ult].Final, h.Feature}
-	}
-	return nil
-}
-
-// Pick takes one of Choices.
+// Pick takes an option of the oldest choice waiting; see data.Set.Talents.
 func (c *Client) Pick(i int) {
 	_ = c.conn.Send(proto.Encode(&proto.PickMsg{Option: uint8(i), Have: uint8(len(c.Kit.Taken))}))
 }

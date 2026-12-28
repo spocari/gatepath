@@ -272,8 +272,9 @@ func ofStat(field string) string {
 }
 
 // about says which icon an upgrade starts from, which slot it belongs to
-// (-1 the hero) and what it changes. A quest is shown by its reward.
-func (ic *icons) about(k *data.Kit, u *data.Upgrade) (base string, slot int, cs []change) {
+// (-1 the hero) and what it changes. A quest is shown by its reward. ult is
+// the ultimate the hero has picked, or -1.
+func (ic *icons) about(h *data.Hero, ult int, u *data.Upgrade) (base string, slot int, cs []change) {
 	mods := u.Mods
 	if u.Quest != nil {
 		mods = u.Quest.Mods
@@ -286,7 +287,15 @@ func (ic *icons) about(k *data.Kit, u *data.Upgrade) (base string, slot int, cs 
 	if slot < 0 {
 		return ofStat(mods[0].Path), slot, cs
 	}
-	return ic.ofAbility(&k.Abilities[slot]), slot, cs
+	if slot < len(h.Abilities) {
+		return ic.ofAbility(&h.Abilities[slot]), slot, cs
+	}
+	for i := range h.Ultimates {
+		if h.Ultimates[i].Final.ID == u.ID { // that one's, whichever is picked
+			ult = i
+		}
+	}
+	return ic.ofAbility(&h.Ultimates[max(ult, 0)].Ability), slot, cs
 }
 
 // tints are the colours an ability's icon takes on with an effect it didn't
@@ -338,7 +347,7 @@ func (ic *icons) changed(dst *ebiten.Image, base string, cs []change, x, y, zoom
 	ic.draw(dst, base, x, y, zoom, l)
 	for _, c := range cs {
 		if c.kind == "cooldown" { // the clock runs faster
-			arc(dst, x, y, r*1.35, -math.Pi*0.35, math.Pi*1.25, zoom, color.NRGBA{140, 200, 255, 230})
+			clockArc(dst, x, y, r*1.35, -math.Pi*0.35, math.Pi*1.25, zoom, color.NRGBA{140, 200, 255, 230})
 		}
 	}
 	for i, c := range cs[:min(len(cs), 2)] {
@@ -357,6 +366,17 @@ func (ic *icons) badge(dst *ebiten.Image, kind string, x, y, zoom float64) {
 	ic.draw(dst, "b-"+kind, x, y, zoom, look{})
 }
 
+// clockArc is a part of a circle with an arrowhead where it ends.
+func clockArc(dst *ebiten.Image, x, y, r, from, to, w float64, col color.Color) {
+	arc(dst, x, y, r, from, to, w, col)
+	px, py := x+r*math.Cos(to), y+r*math.Sin(to)
+	for _, d := range []float64{-0.5, 0.5} {
+		a := to - 0.32
+		k := r * (1 + d*0.6)
+		vector.StrokeLine(dst, float32(px), float32(py), float32(x+k*math.Cos(a)), float32(y+k*math.Sin(a)), float32(w), col, true)
+	}
+}
+
 func arc(dst *ebiten.Image, x, y, r, from, to, w float64, col color.Color) {
 	const n = 24
 	px, py := x+r*math.Cos(from), y+r*math.Sin(from)
@@ -365,12 +385,6 @@ func arc(dst *ebiten.Image, x, y, r, from, to, w float64, col color.Color) {
 		qx, qy := x+r*math.Cos(a), y+r*math.Sin(a)
 		vector.StrokeLine(dst, float32(px), float32(py), float32(qx), float32(qy), float32(w), col, true)
 		px, py = qx, qy
-	}
-	// An arrowhead where it ends.
-	for _, d := range []float64{-0.5, 0.5} {
-		a := to - 0.32
-		k := r * (1 + d*0.6)
-		vector.StrokeLine(dst, float32(px), float32(py), float32(x+k*math.Cos(a)), float32(y+k*math.Sin(a)), float32(w), col, true)
 	}
 }
 

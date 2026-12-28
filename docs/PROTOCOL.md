@@ -94,7 +94,7 @@ Every message starts with a byte for its type. Numbers are little-endian.
 | | 66 | Snapshot *D* | tick, part, parts, bytes |
 | | 67 | Events | tick, list |
 | | 68 | Kit | JSON: what the player has picked, can pick, and quests |
-| | 69 | Scores | JSON |
+| | 69 | Scores | JSON, once a second. Each seat's `t` lists the options it has taken, by its levels in order |
 | | 70 | Pong *D* | the ping, with the server's tick |
 | | 71 | Refuse | text; the connection ends |
 | | 72 | No | why a cast didn't happen |

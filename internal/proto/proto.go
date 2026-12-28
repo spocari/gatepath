@@ -111,6 +111,8 @@ type Score struct {
 	Healing int  `json:"heal"`
 	Respawn int  `json:"r,omitempty"`    // seconds, while dead
 	Gone    bool `json:"gone,omitempty"` // a bot plays for them
+	// Talents are the options taken so far, in the order of data.Set.Talents.
+	Talents []int `json:"t,omitempty"`
 }
 
 // Scores is the whole scoreboard, by seat.

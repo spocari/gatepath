@@ -38,3 +38,26 @@ func TestKitIsACopy(t *testing.T) {
 		}
 	}
 }
+
+func TestTalents(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &s.Heroes[0]
+	levels := []int{2, 4, 6, 8, 10, 12}
+	for ult, want := range map[int]int{-1: 3, 0: 2, 1: 2} {
+		ts := s.Talents(h, ult)
+		if len(ts) != len(levels) {
+			t.Fatalf("%d choices", len(ts))
+		}
+		for i, x := range ts {
+			if x.Level != levels[i] {
+				t.Errorf("choice %d is at level %d", i, x.Level)
+			}
+		}
+		if n := len(ts[5].Options); n != want || ult >= 0 && ts[5].Options[0].ID != h.Ultimates[ult].Final.ID {
+			t.Errorf("with ultimate %d, %d options at the end", ult, n)
+		}
+	}
+}

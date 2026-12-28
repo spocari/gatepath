@@ -93,7 +93,9 @@ setup needed.
 | Attack | the sword; or tap an enemy | right button on an enemy; A attacks along the way |
 | Spells | tap to cast, drag to aim, drag to Cancel | Q W E R at the cursor |
 | Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
+| Talents, taken and to come | tap your level | click your level |
 | Scores and menu | tap the menu | Tab, Esc |
+| Everyone's talents | the arrows on top of the scores | the same, or T |
 | What is this? | rest a finger on it | point at it |
 
 ## Change the game

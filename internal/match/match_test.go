@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -217,5 +218,29 @@ func TestMovedElsewhere(t *testing.T) {
 	}
 	if again.Err != nil || again.Moved || b.Moved {
 		t.Errorf("the newer one: %v, moved %v", again.Err, again.Moved)
+	}
+}
+
+// Everyone is told what everyone has chosen.
+func TestTalentsAreShown(t *testing.T) {
+	m, _ := start(t)
+	w := m.World()
+	for seat, u := range w.Heroes {
+		u.Hero.Picks = nil
+		for i := range m.set.Rules.ImproveLevels[:2] {
+			u.Hero.Picks = append(u.Hero.Picks, sim.Pick{Kind: sim.PickImprove, Tier: i})
+		}
+		u.Hero.Picks = append(u.Hero.Picks, sim.Pick{Kind: sim.PickUltimate}, sim.Pick{Kind: sim.PickImprove, Tier: 2},
+			sim.Pick{Kind: sim.PickImprove, Tier: 3}, sim.Pick{Kind: sim.PickFinal})
+		for _, i := range []int{seat % 3, 2, 1, 0, 1, 1} {
+			if !w.Choose(seat, i) {
+				t.Fatal("couldn't choose")
+			}
+		}
+	}
+	for seat, s := range m.scores().Seats {
+		if want := []int{seat % 3, 2, 1, 0, 1, 1}; !slices.Equal(s.Talents, want) {
+			t.Errorf("seat %d is shown with %v, not %v", seat, s.Talents, want)
+		}
 	}
 }
