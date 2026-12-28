@@ -1,0 +1,280 @@
+# Design
+
+Gatepath (a working title) is a 3v3 MOBA for the browser, phones first. This
+page says what the rules are, how the programs fit together, why the network
+works the way it does, and what is still open.
+
+**From the brief** marks a rule taken as K wrote it. **Default** marks a
+choice made while building: every one can change, nearly all of them in
+`internal/data/*.json` without touching code.
+
+## Rules
+
+### The map
+
+From the brief:
+
+- Two teams of three. Two lanes.
+- Each lane has, for each team, two forward gatepaths with two defensive
+  towers each, and one core defender.
+- Once a team has lost at least one core defender, its core can be hurt.
+- Lanes run up a portrait screen.
+- One map to begin with; maps can be scripted.
+
+Defaults:
+
+| Rule | Value | Where |
+|---|---|---|
+| A gatepath is a wall-to-wall gate its own team walks through and the enemy doesn't | | `internal/nav/grid.go` |
+| Both of a gatepath's towers must fall to open it | 2 | `towersToOpenGate` |
+| Core defenders that must fall to expose the core | 1, from the brief | `defendersToOpen` |
+| Losing the core loses the match | | `internal/sim/hero.go` |
+| Everyone sees their own core at the bottom of the screen | on | `view.flip` in `map.json` |
+| Spell damage structures take | 40% | `spellToStructures` |
+| Towers hit the same hero harder each time | +25%, up to +150% | `towerHeat`, `towerHeatMax` |
+| Creep waves | every 25 s: 3 blades, 2 slings; every third with a ram | `wave`, `bigWave` |
+| Creeps get stronger | 10% a minute | `creepGrow` |
+
+A team outside its gates can go through the broken ground between the lanes,
+but not past a shut gatepath: walls close the rest of that row. Heroes whose
+mobility spell leaps can cross walls; whether they should be able to leap a
+shut gate is an open choice (today they can).
+
+### Heroes
+
+From the brief:
+
+- Three roles. Tanks last through mitigation, health or vampirism. Supports
+  mitigate, make enemies vulnerable, deny healing, heal, shield, share life
+  or give vampirism. Damage does damage by many means, some of them a tank's
+  or support's.
+- Three primary abilities: one direct heal or damage, one support action or
+  other damage or heal, one mobility or support.
+- Every other level improves an ability.
+- Level 6 unlocks one of two ultimates.
+- Level 12 unlocks an ultimate upgrade or a substantial feature.
+- Levels go on after 12 and unlock nothing more.
+- Some improvements are quests.
+- Two sources of damage: basic (right-click or the attack button) and spells
+  (casting, or a spell effect on a basic attack).
+
+Defaults:
+
+| Rule | Value | Where |
+|---|---|---|
+| Improvements come at | 2, 4, 8, 10 | `improveLevels` |
+| Each offers | one of three, one for each ability or the hero | `tiers` in `heroes/*.json` |
+| Level 12 offers | the chosen ultimate's upgrade, or the hero's feature | `final`, `feature` |
+| After 12 | stats keep growing; no cap | `growth` |
+| Spells grow | 5% a level | `abilityGrowth` |
+| Level 2 takes | 110 experience, then 45 more for each level | `xpBase`, `xpStep` |
+| Enemy heroes within 10 tiles of a death get experience: all of it alone, 75% each for two, 67% each for three | | `xpRadius` |
+| A quest helps a little at once and a lot when done | | `quest` |
+| Quests can count | damage, spellDamage, healing, blocked, kills, takedowns, creeps, basics, casts | `internal/sim` |
+| Basic damage is cut by armor, spell damage by ward | 100 / (100 + x) | `armor`, `ward` |
+| Back after dying | 6 s, plus 1.5 s a level, 40 s at most | `respawn*` |
+| No items and no gold | | |
+| No mana: cooldowns only | | |
+| The same hero can be picked twice in a team | | lobby |
+
+One hero for each role ships:
+
+| Hero | Role | Direct | Support | Mobility | Ultimates |
+|---|---|---|---|---|---|
+| Basalt | tank | Fault Line | Stoneskin | Landslide | Monolith, Blood Quarry |
+| Cinder | damage | Flare | Tinder | Updraft | Cinderfall, Overheat |
+| Wick | support | Glimmer | Kindred | Draft | Hearth, Snuff Out |
+
+A hero is a JSON file, a voxel model and nothing else. Abilities are built
+from five shapes (bolt, area, around, unit, dash) and a list of effects
+(damage, heal, push, shield, stun, root, taunt, slow, haste, mitigate,
+vulnerable, healCut, vamp, spellVamp, attackSpeed, power, onHit, regen, burn,
+share). `internal/data/data.go` documents every field and `go test
+./internal/data` rejects a file that breaks the rules above.
+
+### Sight
+
+A team sees what its heroes, creeps and structures see. Walls block sight.
+Hurting someone shows you to them for 1.5 s.
+
+## Programs
+
+```
+ browser ──wss /lobby──▶ lobby ──starts──▶ match (one process a match)
+    │                      │                 ▲
+    ├──QUIC datagrams──────┼─────────────────┤  WebTransport, straight there
+    └──wss /m/{id}────────▶└──ws─────────────┘  or through the lobby
+```
+
+- **lobby** (`cmd/lobby`) serves the page, runs the queue and custom rooms,
+  starts match servers, and carries traffic for players who can't reach one
+  directly.
+- **match** (`cmd/match`) runs one match and exits. It takes its settings on
+  standard input, says where it listens, and prints the result.
+- **client** (`cmd/client`) is the game: js/wasm for browsers, or a window on
+  a desktop for development.
+
+| Package | What it does |
+|---|---|
+| `internal/nav` | tiles, gates, sight, pathfinding, walking. Server and client share it, which is what makes prediction exact |
+| `internal/data` | rules, units and heroes, read from JSON and checked |
+| `internal/mapfile`, `maps` | maps |
+| `internal/sim` | the match itself. No clock, network or global state: same seed and orders, same match |
+| `internal/script` | map scripts, on ekuma |
+| `internal/bot` | bots |
+| `internal/proto` | messages |
+| `internal/transport` | WebTransport, WebSocket, in memory |
+| `internal/match` | seats, joining, who may see what, bots stepping in |
+| `internal/host` | runs matches in the lobby, in a process, or on a player's machine |
+| `internal/lobby` | queue, rooms, relaying |
+| `internal/netclient` | prediction and interpolation |
+| `internal/view` | drawing, sound, touch, menus |
+
+### What each library is for
+
+- **gobl** runs the build, watch and run tasks. They are a Go module of their
+  own in `tools/build`, because gobl is GPL-3.0: it stays a tool and never
+  becomes part of the game's programs.
+- **ebistack** draws units and works as voxel stacks. The models are made by
+  `cmd/mkassets` and stored in ebistack's own sheet format, so they open in
+  a staxie editor.
+- **tracker** plays the song and every sound effect. All are Impulse Tracker
+  files, so they open in a tracker.
+- **ui** lays out the menus and the HUD.
+- **ekuma** runs map scripts.
+
+### Matchmaking
+
+Defaults: the queue makes the first match it can with one of each role on
+both teams. After 20 s it takes any six. After 40 s bots fill what's
+missing. There is no rating yet, so nothing balances skill.
+
+## Network model
+
+**Server-authoritative**, as agreed. The match server runs the only real
+simulation. Clients send orders ("walk that way", "attack this", "cast that
+there") and get back what their team can see.
+
+- The server steps 30 times a second and sends 15 snapshots a second.
+- The client carries its own hero's walking out at once and corrects it when
+  the server answers, using the same `nav` code as the server.
+- Everyone else is drawn 0.12 s in the past, between two snapshots.
+- Orders are repeated in the next few datagrams, so a lost one costs nothing.
+- A snapshot is whole, not a difference from an earlier one: about 0.5 KB, so
+  8 KB/s in a quiet match. Delta compression would roughly halve that and is
+  left for when it's needed.
+
+### Against lockstep
+
+| | Lockstep | Server-authoritative |
+|---|---|---|
+| Wallhacks | Every client has the whole match in memory. Nothing can stop a modified one from showing it | Units a team can't see are never sent |
+| Other cheats | Caught as a desync, if clients compare | Orders are checked: range, cooldown, sight |
+| A slow phone | Everyone waits for it, or it's dropped | Only its own player notices |
+| Mobile networks | Late inputs stall all six | Lost packets are covered by the next |
+| Coming back after a drop | Replay the match so far | One snapshot |
+| Bandwidth | Very low, whatever the unit count | Grows with units in sight |
+| Determinism | Must hold to the last bit across browsers and CPUs | Only wanted for tests and replays |
+| Your own hero | Moves after a round trip or more | Moves at once, by prediction |
+| Server cost | Almost none | A core runs many matches, but not free |
+
+Lockstep's one real gain is bandwidth and server cost. For six players and
+some thirty creeps neither is worth what it gives up, on phones least of all.
+
+What is left to a cheater: a script that aims or reacts for them, and reading
+what the screen already shows. Neither model prevents those.
+
+### Getting through
+
+Browsers can't open UDP sockets, so classic NAT punching isn't available to
+a web page. What is:
+
+1. **WebTransport**: QUIC with datagrams, browser to match server. Nothing
+   needs punching when the server has a public address. Used first.
+2. **WebSocket through the lobby**: TCP, works anywhere the page loads. Used
+   when UDP is blocked, the browser has no WebTransport, or the page isn't
+   on https or localhost. One lost packet delays those behind it.
+3. **WebRTC data channels**: the only way two home machines reach each other
+   from a browser, with ICE doing the punching. Not built. It would let a
+   self-hosted game skip the relay, at the cost of showing players each
+   other's addresses, a signalling step in the lobby, and a large library
+   (pion) in the match server.
+
+### Self-hosted custom games
+
+`match -host https://lobby.example` puts a room on the lobby whose match runs
+on that player's machine.
+
+- The host only ever connects **out**, so routers need no setup. It opens one
+  connection for control and one for each player, which the lobby joins to
+  that player's own.
+- Players and host never learn each other's address.
+- Whoever runs a match can cheat in it. So only custom games can be hosted
+  this way, the queue never uses such a machine, and the lobby marks results
+  as custom.
+- `lobby -no-remote-hosts` turns the feature off.
+- The relayed bytes pass through the lobby and use its bandwidth: some
+  50 KB/s for a full match.
+
+### Dropped players
+
+A bot takes a hero over as soon as its connection drops, and gives it back
+when the player returns. A reload finds the match again. When everyone has
+been gone for a minute the match ends.
+
+## Map scripts
+
+A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
+
+- Clock and chance come from the match, so a seed replays a scripted match.
+- A script that runs too long is stopped, and the match goes on with the
+  usual waves.
+- Ekuma has no memory limit. Every match being a process of its own means a
+  greedy script can only take its own match down, **if** the process is
+  capped: before running maps from strangers, start `match` under a memory
+  limit (systemd's `MemoryMax` or a container). `lobby -match` can
+  point at a wrapper that does so.
+
+## Touch and screens
+
+- Left thumb: a stick appears where it lands. Right thumb: attack and spells.
+- Tap a spell to cast it at the best target; hold and drag to aim; drag to
+  **Cancel** to take it back.
+- Tapping the ground walks there and tapping an enemy attacks it.
+- Mouse: right-click walks and attacks, Q W E R cast at the cursor, A
+  attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores.
+- Every screen shows the same area of ground, so a large monitor sees no
+  further than a phone. Portrait sees further along the lanes, landscape
+  further across them.
+
+## Limits today
+
+- One map, three heroes, one song.
+- No accounts, ratings, chat, pings on the map, spectators or replays.
+- Bots play fair but plainly. Between bots a match lasts about 10 minutes;
+  a few stall for 40.
+- The lobby keeps everything in memory: restarting it forgets rooms and the
+  queue, and it can't be spread over several machines.
+
+## Open choices
+
+Each works as described above until you say otherwise.
+
+1. **Name.** Gatepath is a placeholder.
+2. **Items and gold.** Left out, so power comes from levels and quests.
+3. **Leaping shut gates.** Allowed for leaping heroes.
+4. **Same hero twice in a team.** Allowed.
+5. **Match length.** About 10 minutes, tuned for phones.
+6. **Direct connections for self-hosted games** (WebRTC), against relaying
+   everything.
+7. **A licence for this repository.** None is set, so nobody else may use it.
+   ebistack has no licence file in its repository either; it is used here on
+   K's word that it is K's own.
+
+## Licences of what it builds on
+
+ekuma is 0BSD; tracker and ui are MIT; Ebitengine is Apache-2.0; quic-go and
+webtransport-go are MIT. ui's fonts have terms of their own, listed in its
+`fonts/README.md`: include them with a release. gobl is GPL-3.0 and is used
+only as a build tool. All art, sound and music here is made by this
+repository's own code.

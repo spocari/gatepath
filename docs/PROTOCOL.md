@@ -1,0 +1,106 @@
+# Protocol
+
+Version 1 (`proto.Version`). Raise it whenever an older client would misread
+a newer server; client, lobby and self-hosted machines are refused if theirs
+differs. `internal/proto` is the reference, and holds each layout once for
+both reading and writing.
+
+## Lobby
+
+A WebSocket at `/lobby`, one JSON object a message.
+
+Client to lobby, `type` and what goes with it:
+
+| type | fields | |
+|---|---|---|
+| `hello` | `session`, `name`, `version` | first. `session` is a random string the client keeps, so a reload finds its match |
+| `queue` | `hero` | wait for a match |
+| `bots` | `hero` | a match now, bots in every other seat |
+| `create` | `hero` | a room on the lobby's servers |
+| `join` | `code`, `hero` | a room |
+| `hero`, `team`, `start` | `hero`, `team` | in a room; only its leader starts |
+| `leave` | | the queue, room or match |
+
+The lobby answers with its whole view of the client each time that changes:
+
+```json
+{"state": "room", "online": 12, "room": {"code": "PFEEM", "members": [{"name": "K", "team": 0, "hero": "wick", "leader": true, "you": true}]}}
+```
+
+`state` is `idle`, `queue`, `room` or `match`. In a match there is a
+`ticket`: the match, a secret `token` for the player's seat, and an `offer`,
+the ways to reach the match server:
+
+```json
+{"webTransport": "https://host:port/wt", "hashes": ["…"], "webSocket": "/m/ID"}
+```
+
+`GET /status` tells how many people and matches there are.
+
+## Match
+
+One connection a player, either:
+
+- **WebTransport** at `/wt`. One stream the client opens, each message on it
+  after its length in 4 bytes, big-endian; and datagrams, one message each.
+  Unless the server has a real certificate it makes its own, whose SHA-256
+  is in `hashes`.
+- **WebSocket**, one binary message each. What would be a datagram is sent
+  as any other.
+
+Every message starts with a byte for its type. Numbers are little-endian.
+*D* marks datagrams, which may be lost, doubled or late.
+
+| | type | | body |
+|---|---|---|---|
+| client | 1 | Hello | JSON: `version`, `token`, `name` |
+| | 2 | Input *D* | up to 6 orders, newest last, each with its number |
+| | 3 | Cast | slot, aim, target |
+| | 4 | Pick | option, how many the client had taken |
+| | 5 | Ping *D* | client's clock |
+| server | 65 | Welcome | gzipped JSON: seats, map, and all rules, units and heroes |
+| | 66 | Snapshot *D* | tick, part, parts, bytes |
+| | 67 | Events | tick, list |
+| | 68 | Kit | JSON: what the player has picked, can pick, and quests |
+| | 69 | Scores | JSON |
+| | 70 | Pong *D* | the ping, with the server's tick |
+| | 71 | Refuse | text; the connection ends |
+| | 72 | No | why a cast didn't happen |
+
+Welcome carries the rules and the map, so changing numbers or maps needs no
+new client.
+
+### Orders
+
+One a tick, 30 a second: idle, walk a way, walk to a point, attack-move,
+attack a unit, stop. The server carries one out each tick and acknowledges
+its number in the next snapshot. The client then takes the server's position
+and carries out again what came after.
+
+### Snapshots
+
+15 a second: the player's own hero in full (exact position, speed, how long
+it can't move, cooldowns), then every unit, projectile and area effect the
+**team** can see. Positions are in 1/256 tile. An ordinary one fits a
+datagram; longer ones are cut in parts of 1100 bytes, and one with a part
+missing is skipped.
+
+What a team can't see isn't in there, nor in Events. `internal/match` has a
+test that holds every message against the true state.
+
+## Self-hosted machines
+
+`match -host` opens a WebSocket to `/host` on the lobby. JSON:
+
+| from | type | |
+|---|---|---|
+| host | `hello` | `version`, `name` |
+| lobby | `code` | the room's code |
+| lobby | `start` | `id` and the match's settings |
+| host | `ready` or `error` | |
+| lobby | `player` | `relay`, a ticket for one use |
+| lobby | `stop` | `id` |
+| host | `over` | `result` |
+
+For each `player` the host opens another WebSocket, `/host/relay?ticket=…`,
+and the lobby copies bytes between it and the player's own.
