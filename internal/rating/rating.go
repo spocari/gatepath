@@ -33,7 +33,6 @@ type Ladder struct {
 
 	Range     float64 `json:"range"`     // how far from their own rating a player is matched at first
 	Widen     float64 `json:"widen"`     // and how much further with each second of waiting
-	RolesFor  float64 `json:"rolesFor"`  // seconds the queue holds out for one of each role on both teams
 	BotsAfter float64 `json:"botsAfter"` // seconds until bots take the seats nobody was found for
 
 	Ranks []Rank `json:"ranks"` // lowest first

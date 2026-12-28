@@ -18,6 +18,7 @@ const actCSS = `
 .act:hover { background: #31405a; }
 .act.main { background: #2b4a7a; border: 1px solid #4aa3ff; }
 .act.main:hover { background: #38609c; }
+.act.done { background: #1f5a38; border: 1px solid #6ee290; }
 #hint { position: absolute; background: #0c0f14f4; border: 1px solid #6d7f99; padding: 5px 8px; color: #f6efd9; pointer-events: none; }
 `
 

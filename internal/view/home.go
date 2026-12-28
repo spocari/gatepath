@@ -6,20 +6,17 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"math"
 	"strings"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/spocari/ui"
 
-	"gatepath/internal/data"
 	"gatepath/internal/proto"
 	"gatepath/internal/transport"
 )
 
-// home is everything outside a match: name, hero, queue and rooms.
+// home is everything outside a match: name, queue, rooms, and picking a hero.
 type home struct {
 	a       *App
 	doc     *ui.Document
@@ -37,9 +34,12 @@ type home struct {
 	custom  bool // the custom game page is showing
 	anyone  bool // meet players of any rank in the queue
 	shown   string
-	bots    bool
+	bots    bool // start practice at once
 	skill   int  // of the hero's five, the one being read about; -1 for none
+	ticked  int  // the last second of picking that hasn't been heard yet
 	howto   bool // how to host is showing
+
+	pickEnds time.Time
 }
 
 type dialed struct {
@@ -55,6 +55,8 @@ const homeMarkup = `
 		<div id="sign" class="line" data-act="account"></div>
 	</div>
 	<div id="rank" data-hint="Rank"></div>
+	<div id="clock" data-hint="The match starts"></div>
+	<div id="seats"></div>
 	<div id="heroes"></div>
 	<div id="about"></div>
 	<div id="acts"></div>
@@ -70,15 +72,7 @@ const homeCSS = `
 .line:hover { border: 1px solid #ffd666; }
 #who { display: flex; gap: 6px; }
 #rank { height: 24px; }
-#heroes { display: flex; gap: 6px; }
 .pair { display: flex; gap: 6px; }
-.hero { background: #1a212c; border: 2px solid #2b3442; height: 104px; }
-.hero:hover { border: 2px solid #6d7f99; }
-.hero.on { border: 2px solid #ffd666; background: #2a3140; }
-#about { background: #141a23; padding: 6px 8px; }
-#kit { display: flex; gap: 0px; height: 46px; }
-.skill { height: 46px; }
-.name { color: #f6efd9; }
 #acts { display: flex; flex-direction: column; gap: 6px; }
 .text { color: #b7c1cf; text-align: center; padding: 6px 2px; }
 .code { color: #ffd666; text-align: center; height: 34px; }
@@ -88,7 +82,7 @@ const homeCSS = `
 .seat { display: flex; gap: 6px; height: 20px; }
 .pic { width: 20px; height: 18px; }
 #err { color: #ff8f86; text-align: center; }
-#foot { height: 20px; }` + actCSS
+#foot { height: 20px; }` + actCSS + pickCSS
 
 func newHome(a *App) (*home, error) {
 	doc, err := ui.NewDocument(homeMarkup, homeCSS)
@@ -115,20 +109,6 @@ func newHome(a *App) (*home, error) {
 	}
 	doc.ByID("title").Paint = func(dst *ebiten.Image, r image.Rectangle) {
 		label(dst, "GATEPATH", float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y)+8, 3, color.NRGBA{255, 230, 170, 255})
-	}
-	for _, x := range a.set.Heroes {
-		e := ui.New("div", "hero")
-		e.Attrs = map[string]string{"data-hero": x.ID, "data-hint": x.Name}
-		e.Paint = func(dst *ebiten.Image, r image.Rectangle) {
-			box := e.Rect
-			t := 0.6
-			if h.hero == x.ID {
-				t = math.Pi/2 + math.Sin(float64(a.ticks)/60)*0.9
-			}
-			a.icons.draw(dst, roles[x.Role], float64(box.Min.X)+14, float64(box.Min.Y)+14, 1, look{})
-			a.models.show(dst, x.Model+"_us", float64(box.Min.X+box.Max.X)/2, float64(box.Min.Y)+80, t, 2.4)
-		}
-		doc.ByID("heroes").Append(e)
 	}
 	doc.ByID("rank").Paint = func(dst *ebiten.Image, r image.Rectangle) {
 		s := &h.last
@@ -158,6 +138,7 @@ func newHome(a *App) (*home, error) {
 		}
 		a.icons.draw(dst, "person", float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, l)
 	}
+	h.newPick()
 	return h, nil
 }
 
@@ -212,7 +193,6 @@ func (h *home) net() {
 			}(h.conn, h.msgs, h.ended)
 			h.hello()
 			if h.bots {
-				h.bots = false
 				h.ask(proto.LobbyRequest{Type: "bots", Hero: h.hero})
 			}
 		default:
@@ -242,7 +222,11 @@ func (h *home) status(s proto.LobbyStatus) {
 	if s.State == "queue" && h.last.State != "queue" || s.State == "match" && h.last.State != "match" {
 		h.err = ""
 	}
+	began := s.State == "pick" && h.last.State != "pick"
 	h.last = s
+	if s.Pick != nil {
+		h.picked(s.Pick, began)
+	}
 	h.a.found(s.Ticket)
 }
 
@@ -282,16 +266,26 @@ func (h *home) update() {
 	page.SetStyle("width", px(w))
 	h.doc.ByID("name").SetStyle("width", px(w-6-52))
 	h.doc.ByID("sign").SetStyle("width", px(52))
-	page.SetStyle("top", px(a.top+max(4, (a.h-a.top-a.bottom-470)/3)))
-	// A low window, or a phone on its side: what can be done without goes.
-	low := a.h-a.top-a.bottom < 400
-	lowest := !h.pairs(a)
-	show(h.doc.ByID("title"), !lowest)
-	show(h.doc.ByID("about"), !low)
-	show(h.doc.ByID("foot"), !lowest)
-	for _, e := range h.doc.ByID("heroes").Children {
-		e.SetStyle("width", px((w-12)/3))
-		e.SetClass("on", e.Attr("data-hero") == h.hero)
+	picking, high := h.last.Pick != nil, 340
+	if picking || h.last.Room != nil {
+		high = 470
+	}
+	room := a.h - a.top - a.bottom
+	page.SetStyle("top", px(a.top+max(4, (room-high)/3)))
+	for _, id := range []string{"title", "rank", "foot"} {
+		show(h.doc.ByID(id), !picking)
+	}
+	showFlex(h.doc.ByID("who"), !picking)
+	show(h.doc.ByID("clock"), picking)
+	showFlex(h.doc.ByID("seats"), picking)
+	showFlex(h.doc.ByID("heroes"), picking)
+	show(h.doc.ByID("about"), picking)
+	if room < high { // a low window, or a phone on its side
+		show(h.doc.ByID("title"), false)
+		show(h.doc.ByID("foot"), false)
+	}
+	if picking {
+		h.updatePick(w)
 	}
 	a.hint(h.doc)
 	h.doc.Update(a.w, a.h, a.in.mx, a.in.my)
@@ -314,6 +308,9 @@ func (h *home) update() {
 			}
 			a.snd.play("click", 0.5)
 		} else if x := e.Closest("data-hero"); x != nil {
+			if h.last.Pick == nil || h.last.Pick.Begun {
+				continue
+			}
 			h.hero = x.Attr("data-hero")
 			h.skill = -1
 			save("hero", h.hero)
@@ -349,12 +346,14 @@ func (h *home) act(what string) {
 		h.anyone = !h.anyone
 		save("anyone", map[bool]string{true: "1", false: "0"}[h.anyone])
 		if h.last.State == "queue" {
-			h.ask(proto.LobbyRequest{Type: "queue", Hero: h.hero, Anyone: h.anyone})
+			h.ask(proto.LobbyRequest{Type: "queue", Anyone: h.anyone})
 		}
 	case "queue":
-		h.ask(proto.LobbyRequest{Type: "queue", Hero: h.hero, Anyone: h.anyone})
+		h.ask(proto.LobbyRequest{Type: "queue", Anyone: h.anyone})
 	case "bots", "create":
-		h.ask(proto.LobbyRequest{Type: what, Hero: h.hero})
+		h.ask(proto.LobbyRequest{Type: what})
+	case "ready":
+		h.ask(proto.LobbyRequest{Type: "ready", Ready: !h.ready()})
 	case "leave", "start":
 		h.ask(proto.LobbyRequest{Type: what})
 	case "howto":
@@ -365,7 +364,7 @@ func (h *home) act(what string) {
 		h.custom = !h.custom
 	case "join":
 		if c, ok := prompt("Room code", ""); ok && strings.TrimSpace(c) != "" {
-			h.ask(proto.LobbyRequest{Type: "join", Code: c, Hero: h.hero})
+			h.ask(proto.LobbyRequest{Type: "join", Code: c})
 		}
 		h.a.in.cancel()
 	case "team":
@@ -389,9 +388,8 @@ func (h *home) build() {
 	h.doc.ByID("name").Text = name
 	h.doc.ByID("sign").Attrs["data-hint"] = hint
 	h.doc.ByID("err").Text = h.err
-	h.buildAbout()
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.anyone, h.conn != nil, a.snd.muted, h.pairs(a), a.away, h.howto, a.w})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w})
 	if string(key) == h.shown {
 		return
 	}
@@ -434,6 +432,14 @@ func (h *home) build() {
 	switch {
 	case h.conn == nil:
 		line(40, "Connecting", sign{icon: "plug"}, sign{text: "..."})
+	case s.Pick != nil && s.Pick.Begun:
+		line(46, "Starting the match")
+	case s.Pick != nil:
+		ready := button{"check", "ready", "main", "Ready"}
+		if h.ready() {
+			ready.class, ready.hint = "done", "Ready: press to take back"
+		}
+		row(button{"door", "leave", "", "Leave"}, ready)
 	case s.State == "match" && a.away != "":
 		line(34, "Your match goes on on another device", sign{icon: "phone"}, sign{icon: "play"})
 		row(button{"swap", "here", "main", "Play it here"})
@@ -471,50 +477,6 @@ func (h *home) build() {
 	}
 }
 
-// buildAbout shows what the chosen hero can do: three abilities, then the
-// two ultimates to pick from. A tap on one tells more.
-func (h *home) buildAbout() {
-	a := h.a
-	about := h.doc.ByID("about")
-	k := fmt.Sprint(h.hero, h.skill, a.w)
-	if about.Attr("data-for") == k {
-		return
-	}
-	about.Clear()
-	about.Attrs = map[string]string{"data-for": k}
-	x := &a.set.Heroes[a.set.Hero(h.hero)]
-	five := []*data.Ability{&x.Abilities[0], &x.Abilities[1], &x.Abilities[2], &x.Ultimates[0].Ability, &x.Ultimates[1].Ability}
-	kit := ui.New("div", "kit")
-	kit.ID = "kit"
-	for i, y := range five {
-		e := ui.New("div", "skill")
-		e.Attrs = map[string]string{"data-skill": fmt.Sprint(i), "data-hint": y.Name}
-		e.SetStyle("width", px((min(a.w-20, 360)-16)/5))
-		e.Paint = func(dst *ebiten.Image, r image.Rectangle) {
-			cx, cy := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2
-			back := slotCols[min(i, 3)]
-			vector.FillCircle(dst, float32(cx), float32(cy), 21, shade(back, 0.6), true)
-			edge := shade(back, 1.1)
-			if i == h.skill {
-				edge = goldCol
-			}
-			vector.StrokeCircle(dst, float32(cx), float32(cy), 21, 2, edge, true)
-			a.icons.draw(dst, a.icons.ofAbility(y), cx, cy, 2, look{})
-		}
-		kit.Append(e)
-	}
-	about.Append(kit)
-	if h.skill >= 0 {
-		n, t := ui.New("div", "name"), ui.New("div", "text")
-		n.Text, t.Text = five[h.skill].Name, five[h.skill].Text
-		n.SetStyle("text-align", "center")
-		about.Append(n, t)
-	}
-}
-
-// pairs reports whether the page is high enough to have one column.
-func (h *home) pairs(a *App) bool { return a.h-a.top-a.bottom >= 480 }
-
 func (h *home) buildRoom(e *ui.Element, line func(int, string, ...sign), row func(...button)) {
 	a, r := h.a, h.last.Room
 	c := ui.New("div", "code")
@@ -545,9 +507,7 @@ func (h *home) buildRoom(e *ui.Element, line func(int, string, ...sign), row fun
 			}
 			n++
 			x := ui.New("div", "seat")
-			if i := a.set.Hero(m.Hero); i >= 0 {
-				x.Append(pic(a.icons.ofHero(&a.set.Heroes[i]), &col))
-			}
+			x.Append(pic("person", &col))
 			t := ui.New("div", fmt.Sprintf("t%d", team))
 			t.Text = m.Name
 			x.Append(t)

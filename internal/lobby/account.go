@@ -137,7 +137,8 @@ func (l *Lobby) serveAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	l.mu.Lock()
-	busy := l.byKey[l.keyOf(q.Session)] != nil
+	key := l.keyOf(q.Session)
+	busy := l.byKey[key] != nil || l.picking[key] != nil
 	l.mu.Unlock()
 	if busy {
 		refuse(http.StatusConflict, "Finish or leave your match first.")
@@ -201,6 +202,11 @@ func (l *Lobby) inherit(guest, id string) {
 				m.rated[i].key = id
 			}
 		}
+	}
+	if d := l.picking[guest]; d != nil {
+		d.member(guest).key = id
+		delete(l.picking, guest)
+		l.picking[id] = d
 	}
 	if err := l.cfg.Book.Save(); err != nil {
 		l.cfg.Log("ratings not saved: " + err.Error())

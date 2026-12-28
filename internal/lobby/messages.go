@@ -8,6 +8,8 @@ type (
 	Request = proto.LobbyRequest
 	Member  = proto.LobbyMember
 	Room    = proto.LobbyRoom
+	Pick    = proto.LobbyPick
+	Seat    = proto.LobbySeat
 	Ticket  = proto.LobbyTicket
 	Status  = proto.LobbyStatus
 )

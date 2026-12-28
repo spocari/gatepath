@@ -83,6 +83,15 @@ func (u *user) until(what string, ok func(Status) bool) Status {
 }
 
 func inMatch(s Status) bool { return s.State == "match" }
+func picking(s Status) bool { return s.State == "pick" }
+
+// ready waits to pick a hero, picks one and is ready with it.
+func (u *user) ready(hero string) {
+	u.t.Helper()
+	u.until("picking heroes", picking)
+	u.ask(Request{Type: "hero", Hero: hero})
+	u.ask(Request{Type: "ready", Ready: true})
+}
 
 // play joins the match a status leads to and walks a little.
 func (u *user) play() *netclient.Client {
@@ -131,7 +140,8 @@ func TestBotsAndComingBack(t *testing.T) {
 	t.Parallel()
 	_, base := serve(t, Config{})
 	u := connect(t, base, "abc"+sess)
-	u.ask(Request{Type: "bots", Hero: "wick"})
+	u.ask(Request{Type: "bots"})
+	u.ready("wick")
 	first := u.until("a match", inMatch).Ticket
 	c := u.play()
 	if c.Hero.ID != "wick" || len(c.Welcome.Seats) != 6 {
@@ -154,10 +164,13 @@ func TestQueueMakesTeams(t *testing.T) {
 	_, base := serve(t, Config{})
 	heroes := []string{"cinder", "cinder", "wick", "basalt", "wick", "basalt"}
 	var us []*user
-	for i, h := range heroes {
+	for i := range heroes {
 		u := connect(t, base, string(rune('a'+i))+"xx"+sess)
-		u.ask(Request{Type: "queue", Hero: h})
+		u.ask(Request{Type: "queue"})
 		us = append(us, u)
+	}
+	for i, u := range us {
+		u.ready(heroes[i])
 	}
 	id := ""
 	for _, u := range us {
@@ -170,15 +183,18 @@ func TestQueueMakesTeams(t *testing.T) {
 		}
 	}
 	c := us[0].play()
-	roles := map[int]map[string]bool{0: {}, 1: {}}
+	got := map[string]int{}
 	for _, s := range c.Welcome.Seats {
 		if s.Bot {
 			t.Error("a bot among six people")
 		}
-		roles[s.Team][c.Set.Heroes[s.Hero].Role] = true
+		got[c.Set.Heroes[s.Hero].ID]++
 	}
-	if len(roles[0]) != 3 || len(roles[1]) != 3 {
-		t.Errorf("roles %v", roles)
+	for _, h := range heroes {
+		if got[h] != 2 {
+			t.Errorf("heroes %v", got)
+			break
+		}
 	}
 }
 
@@ -186,13 +202,15 @@ func TestQueueFillsWithBots(t *testing.T) {
 	t.Parallel()
 	_, base := serve(t, Config{BotsAfter: 200 * time.Millisecond})
 	a, b := connect(t, base, "aaa"+sess), connect(t, base, "bbb"+sess)
-	a.ask(Request{Type: "queue", Hero: "cinder"})
-	b.ask(Request{Type: "queue", Hero: "cinder"})
+	a.ask(Request{Type: "queue"})
+	b.ask(Request{Type: "queue"})
+	a.ready("cinder")
+	b.ready("cinder")
 	a.until("a match", inMatch)
 	b.until("a match", inMatch)
 	ca, cb := a.play(), b.play()
 	if ca.Team == cb.Team {
-		t.Error("two of a role on one team and none on the other")
+		t.Error("both people on one team")
 	}
 }
 
@@ -211,6 +229,8 @@ func TestRoom(t *testing.T) {
 	b.ask(Request{Type: "start"}) // not the leader: nothing happens
 	a.until("both there", func(s Status) bool { return s.Room != nil && len(s.Room.Members) == 2 && s.Room.Members[1].Team == 0 })
 	a.ask(Request{Type: "start"})
+	a.ready("wick")
+	b.ready("wick")
 	if !a.until("the match", inMatch).Ticket.Custom {
 		t.Error("not marked as a custom game")
 	}
@@ -244,13 +264,15 @@ func TestSelfHosted(t *testing.T) {
 		t.Fatal("no code")
 	}
 	a, b := connect(t, base, "aaa"+sess), connect(t, base, "bbb"+sess)
-	a.ask(Request{Type: "join", Code: code, Hero: "cinder"})
+	a.ask(Request{Type: "join", Code: code})
 	if r := a.until("the room", func(s Status) bool { return s.Room != nil }).Room; r.Host != "Kay" {
 		t.Errorf("hosted by %q", r.Host)
 	}
-	b.ask(Request{Type: "join", Code: code, Hero: "wick"})
+	b.ask(Request{Type: "join", Code: code})
 	a.until("both", func(s Status) bool { return s.Room != nil && len(s.Room.Members) == 2 })
 	a.ask(Request{Type: "start"})
+	a.ready("cinder")
+	b.ready("wick")
 	a.until("the match", inMatch)
 	b.until("the match", inMatch)
 	if o := a.last.Ticket.Offer; o.WebTransport != "" {

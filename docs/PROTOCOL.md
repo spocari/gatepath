@@ -14,18 +14,22 @@ Client to lobby, `type` and what goes with it:
 | type | fields | |
 |---|---|---|
 | `hello` | `session`, `name`, `version` | first. `session` is a random string the client keeps, so a reload finds its match |
-| `queue` | `hero`, `anyone` | wait for a match; sent again while waiting it changes `anyone`, to meet players of any rating |
-| `bots` | `hero` | a match now, bots in every other seat |
-| `create` | `hero` | a room on the lobby's servers |
-| `join` | `code`, `hero` | a room |
-| `hero`, `team`, `start` | `hero`, `team` | in a room; only its leader starts |
+| `queue` | `anyone` | wait for a match; sent again while waiting it changes `anyone`, to meet players of any rating |
+| `bots` | | practice, bots in every other seat |
+| `create` | | a room on the lobby's servers |
+| `join` | `code` | a room |
+| `team`, `start` | `team` | in a room; only its leader starts |
+| `hero` | `hero` | when picking: this one, and not ready |
+| `ready` | `ready` | when picking: ready, or not after all |
 | `here` | | go on with a match whose ticket says `elsewhere`: the player is on it in another window or on another device |
-| `leave` | | the queue, room or match |
+| `leave` | | the queue, room or match. When picking it calls the match off |
+
+Any of them may carry `hero`, which is what the player starts picking with.
 
 The lobby answers with its whole view of the client each time that changes:
 
 ```json
-{"state": "room", "online": 12, "room": {"code": "PFEEM", "members": [{"name": "K", "team": 0, "hero": "wick", "leader": true, "you": true}]}}
+{"state": "room", "online": 12, "room": {"code": "PFEEM", "members": [{"name": "K", "team": 0, "leader": true, "you": true}]}}
 ```
 
 `rating`, `rank`, `games` and `change` (what the last match that counted did)
@@ -33,7 +37,15 @@ are always there. In the queue so are `queued`, `waited`, `reach` (how far from
 their rating the player is matched just now; absent for anywhere) and `botsIn`,
 the seconds until bots fill in.
 
-`state` is `idle`, `queue`, `room` or `match`. In a match there is a
+`state` is `idle`, `queue`, `room`, `pick` or `match`. While players pick their
+heroes there is a `pick`:
+
+```json
+{"left": 24310, "team": 0, "seats": [{"name": "K", "team": 0, "hero": "wick", "you": true, "ready": true}, {"name": "Fern", "team": 1, "bot": true}]}
+```
+
+`left` is in milliseconds. The other team's seats come without `hero`. With
+`begun` the match is being started, and nothing can be changed any more. In a match there is a
 `ticket`: the match, a secret `token` for the player's seat, and an `offer`,
 the ways to reach the match server:
 

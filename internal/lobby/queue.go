@@ -24,12 +24,10 @@ func (l *Lobby) reach(p *player) float64 {
 
 func (l *Lobby) rating(p *player) rating.Player { return l.cfg.Book.Get(p.key) }
 
-func (l *Lobby) role(p *player) string { return l.cfg.Set.Heroes[l.cfg.Set.Hero(p.hero)].Role }
-
-// pick chooses the players of the next match and their teams, or nobody if
+// choose finds the players of the next match and their teams, or nobody if
 // it is better to wait. Everyone is tried as the one the match is made
 // around, those who have waited longest first.
-func (l *Lobby) pick() (ps []*player, teams []int) {
+func (l *Lobby) choose() (ps []*player, teams []int) {
 	seats := 2 * l.cfg.Set.Rules.TeamSize
 	// Look everyone up once: around looks at each pair.
 	rate, reach := map[*player]float64{}, map[*player]float64{}
@@ -41,10 +39,7 @@ func (l *Lobby) pick() (ps []*player, teams []int) {
 		if waited <= l.cfg.BotsAfter && len(l.queue) < seats {
 			return nil, nil // and those after p have waited less
 		}
-		ps = l.around(p, rate, reach, true)
-		if len(ps) < seats && waited > l.cfg.RolesFor {
-			ps = l.around(p, rate, reach, false)
-		}
+		ps = l.around(p, rate, reach)
 		if len(ps) == seats || waited > l.cfg.BotsAfter {
 			return ps, l.split(ps, rate)
 		}
@@ -53,9 +48,8 @@ func (l *Lobby) pick() (ps []*player, teams []int) {
 }
 
 // around gathers up to a match's worth of people who can all play with each
-// other, starting from one and taking those closest in rating first. With
-// roles, there is room for two of each role only.
-func (l *Lobby) around(first *player, rate, reach map[*player]float64, roles bool) []*player {
+// other, starting from one and taking those closest in rating first.
+func (l *Lobby) around(first *player, rate, reach map[*player]float64) []*player {
 	near := slices.Clone(l.queue)
 	far := func(p *player) float64 { return math.Abs(rate[p] - rate[first]) }
 	slices.SortStableFunc(near, func(a, b *player) int {
@@ -65,12 +59,11 @@ func (l *Lobby) around(first *player, rate, reach map[*player]float64, roles boo
 		return 0
 	})
 	ps := []*player{first}
-	taken := map[string]int{l.role(first): 1}
 	for _, p := range near {
 		if len(ps) == 2*l.cfg.Set.Rules.TeamSize {
 			break
 		}
-		if p == first || roles && taken[l.role(p)] == 2 {
+		if p == first {
 			continue
 		}
 		if slices.ContainsFunc(ps, func(q *player) bool {
@@ -79,13 +72,12 @@ func (l *Lobby) around(first *player, rate, reach map[*player]float64, roles boo
 			continue
 		}
 		ps = append(ps, p)
-		taken[l.role(p)]++
 	}
 	return ps
 }
 
 // split makes the fairest two teams of some players: as many people on
-// each, then the same roles, then the same rating.
+// each, then the same rating.
 func (l *Lobby) split(ps []*player, rate map[*player]float64) []int {
 	size := l.cfg.Set.Rules.TeamSize
 	best, at := math.Inf(1), 0
@@ -94,16 +86,12 @@ func (l *Lobby) split(ps []*player, rate map[*player]float64) []int {
 		if ones > size || len(ps)-ones > size {
 			continue
 		}
-		roles, sum := map[string]int{}, [2]float64{}
+		sum := [2]float64{}
 		for i, p := range ps {
 			t := mask >> i & 1
-			roles[l.role(p)] += 1 - 2*t
 			sum[t] += rate[p]
 		}
 		cost := 1e8 * math.Abs(float64(len(ps)-2*ones))
-		for _, n := range roles {
-			cost += 1e5 * math.Abs(float64(n))
-		}
 		if ones > 0 && ones < len(ps) {
 			cost += math.Abs(sum[1]/float64(ones) - sum[0]/float64(len(ps)-ones))
 		}

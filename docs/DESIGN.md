@@ -130,7 +130,7 @@ Hurting someone shows you to them for 1.5 s.
 | `internal/transport` | WebTransport, WebSocket, in memory |
 | `internal/match` | seats, joining, who may see what, bots stepping in |
 | `internal/host` | runs matches in the lobby, in a process, or on a player's machine |
-| `internal/lobby` | queue, rooms, relaying |
+| `internal/lobby` | queue, rooms, picking heroes, relaying |
 | `internal/account` | names, passwords, who is signed in |
 | `internal/rating` | ratings, ranks, how far the queue looks |
 | `internal/netclient` | prediction and interpolation |
@@ -162,15 +162,14 @@ and players can opt out with **Any rank**. The rest are defaults, all in
 | How it moves | Elo for teams: a team is as strong as its players' average | `spread` |
 | One match moves it by at most | 24, or 48 in a player's first 10 | `step`, `stepNew`, `newGames` |
 | How far the queue looks | 100 either way, and 3 more each second: 280 after a minute, 637 at 3 minutes | `range`, `widen` |
-| One of each role on both teams | insisted on until the longest waiting has waited 20 s | `rolesFor` |
 | Bots fill the empty seats after | 3 minutes | `botsAfter` |
 | Ranks | Clay, Copper 800, Iron 950, Silver 1100, Gold 1250, Diamond 1400 | `ranks` |
 
 - Two players meet once each is within the **other's** reach. So opting out
   widens a player's own search, but never forces them on someone who hasn't
   opted out and hasn't waited long enough.
-- The six are split into the fairest teams: equal numbers, then equal roles,
-  then equal ratings.
+- The six are split into the fairest teams: equal numbers, then equal
+  ratings. Heroes come later, so the queue knows nothing of roles.
 - Only matches from the queue count. Practice, custom and self-hosted games
   don't, and neither does a match with people on one side only.
 - Each bot seat makes a match count for a sixth less.
@@ -179,6 +178,27 @@ and players can opt out with **Any rank**. The rest are defaults, all in
 
 Ratings are kept in one file, `lobby -ratings ratings.json`, rewritten after
 each match that counts.
+
+### Picking heroes
+
+As K asked, heroes are picked in a lobby of 30 seconds before the match, where
+anyone may pick any hero. That goes for the queue, practice and custom games.
+The rest are defaults:
+
+- **Ready.** The match starts early once every person has said so. Picking
+  another hero takes it back.
+- **No restrictions.** Two on a team, or all three, may play the same hero.
+- **Own team's picks show, the other team's don't,** or the last to pick would
+  have the better of it.
+- **Bots** take the roles their team still lacks, and change with its picks.
+- **Doing nothing** plays the hero last played.
+- **Leaving calls the match off.** People from the queue go back to it with the
+  time they had waited, people from a room to the room. There is no penalty
+  yet. Someone whose connection breaks has 8 seconds to come back.
+
+The time is `pickTime` in `internal/data/rules.json`, or `lobby -pick-for 20s`.
+It all happens in the lobby (`internal/lobby/draft.go`): a match still starts
+with its seats and heroes settled.
 
 ### Accounts
 
@@ -360,7 +380,8 @@ Each works as described above until you say otherwise.
 1. **Name.** Gatepath is a placeholder.
 2. **Items and gold.** Left out, so power comes from levels and quests.
 3. **Leaping shut gates.** Allowed for leaping heroes.
-4. **Same hero twice in a team.** Allowed.
+4. **Pick restrictions.** None: any hero, any number of times. And nothing
+   happens to those who leave while picking.
 5. **Match length.** About 10 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.

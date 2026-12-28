@@ -37,7 +37,7 @@ func main() {
 	udp := flag.String("udp", ":0", "address match servers take WebTransport on; empty turns it off")
 	inside := flag.Bool("inprocess", false, "run matches inside the lobby, for development")
 	bots := flag.Duration("bots-after", 0, "how long the queue waits for people before bots fill in (default: ladder.json's, 3m)")
-	roles := flag.Duration("roles-for", 0, "how long the queue holds out for one of each role on both teams (default: ladder.json's, 20s)")
+	pick := flag.Duration("pick-for", 0, "how long players have to pick heroes before a match (default: rules.json's, 30s)")
 	ratings := flag.String("ratings", "ratings.json", "file to keep players' ratings in; empty forgets them")
 	accounts := flag.String("accounts", "accounts.json", "file to keep players' accounts in; empty forgets them")
 	proxy := flag.Bool("proxy", false, "the lobby is behind a proxy: take players' addresses from X-Forwarded-For")
@@ -79,7 +79,7 @@ func main() {
 		}
 		h = &host.Proc{Path: p, Args: args, Log: say}
 	}
-	l := lobby.New(lobby.Config{Set: set, Host: h, PublicName: *public, RolesFor: *roles, BotsAfter: *bots,
+	l := lobby.New(lobby.Config{Set: set, Host: h, PublicName: *public, BotsAfter: *bots, PickFor: *pick,
 		Ladder: ladder, Book: book, Accounts: people, Proxy: *proxy,
 		MaxMatches: *most, NoRemote: *noRemote, Log: say})
 	mux := http.NewServeMux()

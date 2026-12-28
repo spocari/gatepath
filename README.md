@@ -19,6 +19,7 @@ the core. "Gatepath" is a working title.
   a rating between devices; guests can play too.
 - Players can host custom games on their own machine, relayed by the lobby.
 - One map, with a script; one hero for each role; bots.
+- Heroes are picked in a lobby of 30 seconds before each match.
 
 Read [docs/DESIGN.md](docs/DESIGN.md) for the rules, the reasons and what's
 open, [docs/MAPS.md](docs/MAPS.md) to make maps and

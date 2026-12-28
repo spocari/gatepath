@@ -19,9 +19,10 @@ var files embed.FS
 // Rules are the numbers of the match itself. Times are in seconds,
 // distances in tiles.
 type Rules struct {
-	TickRate     int `json:"tickRate"`     // simulation steps a second
-	SnapshotRate int `json:"snapshotRate"` // snapshots a second to each client
-	TeamSize     int `json:"teamSize"`
+	TickRate     int     `json:"tickRate"`     // simulation steps a second
+	SnapshotRate int     `json:"snapshotRate"` // snapshots a second to each client
+	TeamSize     int     `json:"teamSize"`
+	PickTime     float64 `json:"pickTime"` // seconds to pick a hero before a match
 
 	ImproveLevels []int   `json:"improveLevels"` // levels that improve one ability
 	UltimateLevel int     `json:"ultimateLevel"` // pick one of two ultimates
@@ -262,6 +263,9 @@ func (s *Set) Check() error {
 	r := &s.Rules
 	if r.TickRate <= 0 || r.SnapshotRate <= 0 || r.TickRate%r.SnapshotRate != 0 {
 		return fmt.Errorf("rules: tickRate must be a multiple of snapshotRate")
+	}
+	if r.PickTime <= 0 {
+		return fmt.Errorf("rules: pickTime must be above 0")
 	}
 	if r.XPShared < 0 || r.XPShared > 1 {
 		return fmt.Errorf("rules: xpShared must be from 0 to 1")

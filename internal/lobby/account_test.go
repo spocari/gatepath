@@ -60,9 +60,14 @@ func TestAccountFollowsPlayer(t *testing.T) {
 	b.until("the account", func(s Status) bool { return s.Account == "Kay" && s.Rating == won })
 
 	// One player, however many devices: never against themselves.
-	a.ask(Request{Type: "queue", Hero: "wick"})
+	a.ask(Request{Type: "queue"})
 	a.until("the queue", func(s Status) bool { return s.State == "queue" })
-	b.ask(Request{Type: "queue", Hero: "wick"})
+	b.ask(Request{Type: "queue"})
+	a.until("picking on both devices", picking)
+	if code, _ := post(t, base, "logout", proto.AccountRequest{Session: phone}); code != 409 {
+		t.Errorf("signed out while picking: %d", code)
+	}
+	b.ready("wick")
 	b.until("a match", inMatch)
 	a.ask(Request{Type: "hello", Version: proto.Version})
 	if a.until("the same match", inMatch).Ticket.Match != b.last.Ticket.Match {
