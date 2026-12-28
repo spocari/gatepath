@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -67,7 +68,8 @@ type matchScene struct {
 	shake   float64
 	units   []proto.Unit
 	names   map[uint16]string
-	over    int // winner, -1 before the end
+	hauls   map[uint16]haul // who hangs on a hook
+	over    int             // winner, -1 before the end
 	overFor int
 	said    []saying
 	feed    []saying
@@ -85,7 +87,7 @@ type saying struct {
 }
 
 func newMatch(a *App, c *netclient.Client) *matchScene {
-	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}}
+	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}, hauls: map[uint16]haul{}}
 	v := c.Welcome.Map.View
 	turns := v.Turns
 	if v.Flip && c.Team == 1 {
@@ -303,6 +305,16 @@ func (m *matchScene) event(e *proto.Event) {
 		if s := seat(e.Src); s != nil {
 			hero = s.Hero
 		}
+		if e.Value > 100 { // everybody on its side, wherever they are
+			for i := range m.units {
+				if u, s := &m.units[i], seat(e.Src); s != nil && int(u.Team) == s.Team && u.Kind == uint8(sim.Hero) {
+					m.fx.ring(u.Pos, 1.8, heroCol(m.c.Set, hero), 0.7, true)
+					m.fx.burst(u.Pos, 14, 3, heroCol(m.c.Set, hero))
+				}
+			}
+			snd.play("quest", 0.7*m.loud(e.Pos))
+			break
+		}
 		m.fx.ring(e.Pos, e.Value, heroCol(m.c.Set, hero), 0.45, true)
 		m.fx.burst(e.Pos, 8, e.Value*1.5, heroCol(m.c.Set, hero))
 		snd.play("blast", 0.6*m.loud(e.Pos))
@@ -379,6 +391,13 @@ func (m *matchScene) event(e *proto.Event) {
 			m.fx.trail(from.Pos, e.Pos, col)
 		}
 		m.fx.ring(e.Pos, 0.7, col, 0.3, true)
+		if a := m.ability(uint8(e.Value), e.Arg); a != nil && reels(a) {
+			m.hauls[e.Unit] = haul{e.Src, m.ticks + 40}
+			snd.play("blast", 0.5*m.loud(e.Pos))
+		}
+	case sim.EvCaught:
+		m.fx.burst(e.Pos, 6, 2.5, color.RGBA{230, 236, 245, 255})
+		snd.play("hit", 0.5*m.loud(e.Pos))
 	case sim.EvSaved:
 		m.fx.ring(e.Pos, 1.8, healCol, 0.7, true)
 		m.fx.burst(e.Pos, 24, 3, healCol)
@@ -582,6 +601,11 @@ func reach(a *data.Ability) float64 {
 // allies reports whether an ability is for one's own side first.
 func allies(a *data.Ability) bool { return len(a.Friend) > 0 && a.Shape != "dash" }
 
+// reels reports whether an ability pulls whom it catches.
+func reels(a *data.Ability) bool {
+	return slices.ContainsFunc(a.Foe, func(e data.Effect) bool { return e.Reel })
+}
+
 func (m *matchScene) ready(slot int) bool {
 	l := m.c.Last()
 	return l != nil && m.c.Abil.Abilities[slot].ID != "" && l.Self.Ready[slot] <= 0.15
@@ -617,7 +641,7 @@ func (m *matchScene) pickFor(a *data.Ability, at nav.Vec) *proto.Unit {
 		switch {
 		case u.ID == m.me() || u.Kind >= uint8(sim.Tower):
 			continue
-		case friend && (len(a.Friend) == 0 || u.Kind != uint8(sim.Hero) && !a.Join):
+		case friend && (len(a.Friend) == 0 || u.Kind != uint8(sim.Hero) && !a.Join && !a.Swap):
 			continue
 		case !friend && (len(a.Foe) == 0 || !m.enemy(u)):
 			continue
@@ -638,6 +662,11 @@ func (m *matchScene) quick(slot int) nav.Vec {
 	a := &m.c.Abil.Abilities[slot]
 	me := m.c.Me()
 	r := reach(a) + 0.5
+	if reels(a) { // a hook is for the enemy, unless there is none
+		if u := m.nearest(r, m.enemy); u != nil {
+			return u.Pos
+		}
+	}
 	if allies(a) {
 		// The friend who needs it most, if one is hurt.
 		var worst *proto.Unit
@@ -652,7 +681,7 @@ func (m *matchScene) quick(slot int) nav.Vec {
 			return worst.Pos
 		}
 	}
-	if a.Shape != "dash" && !a.Join {
+	if a.Shape != "dash" && !a.Join && !a.Swap {
 		if u := m.nearest(r, m.enemy); u != nil {
 			return u.Pos
 		}
@@ -706,7 +735,11 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 			m.cam.circle(dst, ring, at, max(a.Land, 0.5), line)
 			return
 		}
-		m.cam.strip(dst, me, d.Norm().Mul(a.Range), w, col)
+		m.path(me, d.Norm().Mul(a.Range), a, func(from, d nav.Vec) { m.cam.strip(dst, from, d, w, col) })
+		if a.Leave > 0 {
+			m.cam.circle(dst, disc, me, a.Leave, col)
+			m.cam.circle(dst, ring, me, a.Leave, line)
+		}
 		if a.Land > 0 {
 			m.cam.circle(dst, ring, me.Add(d.Norm().Mul(a.Range)), a.Land, line)
 		}
@@ -718,6 +751,14 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 		m.cam.circle(dst, disc, at, a.Radius, col)
 		m.cam.circle(dst, ring, at, a.Radius, line)
 	case "around":
+		if a.Radius > 100 { // everyone, wherever they are
+			for i := range m.units {
+				if u := &m.units[i]; int(u.Team) == m.c.Team && u.Kind == uint8(sim.Hero) {
+					m.cam.circle(dst, ring, u.Pos, 0.9, line)
+				}
+			}
+			return
+		}
 		r := max(a.Radius, 0.8)
 		m.cam.circle(dst, disc, me, r, col)
 		m.cam.circle(dst, ring, me, r, line)
@@ -727,6 +768,33 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 			m.cam.circle(dst, ring, u.Pos, 0.9, line)
 		}
 	}
+}
+
+// path goes along the way of something flying from a place, which for what
+// bounces has corners.
+func (m *matchScene) path(from, d nav.Vec, a *data.Ability, part func(from, d nav.Vec)) {
+	if a.Bounce == 0 {
+		part(from, d)
+		return
+	}
+	g := m.c.Grid
+	const step = 0.25
+	at, left := from, d.Len()
+	d = d.Norm().Mul(step)
+	for n := a.Bounce; left > 0; left -= step {
+		to := at.Add(d)
+		if g.At(to) != nav.Wall {
+			at = to
+			continue
+		}
+		if n == 0 {
+			break
+		}
+		n--
+		part(from, at.Sub(from))
+		from, d = at, g.Bounce(at, d)
+	}
+	part(from, at.Sub(from))
 }
 
 // Drawing.
@@ -994,6 +1062,9 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		}
 		cam.circle(dst, disc, f.Pos, f.Radius, fade(col, 0.22+0.05*math.Sin(float64(m.ticks)/5)))
 		cam.circle(dst, ring, f.Pos, f.Radius, fade(edge, 0.8))
+		if a := m.ability(f.Hero, f.Slot); a != nil && a.Catch {
+			m.bars(dst, f.Pos, f.Radius, edge)
+		}
 	}
 	m.drawPointsFlat(dst)
 	m.fx.under(dst, cam)
@@ -1008,13 +1079,77 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 
 // trap is the ability behind a field that is a trap still waiting, or nil.
 func (m *matchScene) trap(f *proto.Field) *data.Ability {
-	if int(f.Hero) >= len(m.c.Set.Heroes) || f.Slot > 2 {
-		return nil
-	}
-	if a := &m.c.Set.Heroes[f.Hero].Abilities[f.Slot]; a.Shape == "trap" {
+	if a := m.ability(f.Hero, f.Slot); a != nil && a.Shape == "trap" {
 		return a
 	}
 	return nil
+}
+
+// ability is what a shot or field in a snapshot came from, before upgrades:
+// 0 to 2 are a hero's abilities, 3 and 4 its ultimates. Nil for anything else.
+func (m *matchScene) ability(hero, slot uint8) *data.Ability {
+	if int(hero) >= len(m.c.Set.Heroes) || slot > 4 {
+		return nil
+	}
+	h := &m.c.Set.Heroes[hero]
+	if slot > 2 {
+		return &h.Ultimates[slot-3].Ability
+	}
+	return &h.Abilities[slot]
+}
+
+// thrower is the unit a shot most likely came from: the hero of that kind and
+// team that is right behind it.
+func (m *matchScene) thrower(s *proto.Shot) *proto.Unit {
+	var best *proto.Unit
+	bd := math.Inf(1)
+	for i := range m.units {
+		u := &m.units[i]
+		if u.Kind != uint8(sim.Hero) || u.Type != s.Hero || u.Team != s.Team {
+			continue
+		}
+		to := s.Pos.Sub(u.Pos)
+		off := math.Abs(to.X*math.Sin(s.Dir) - to.Y*math.Cos(s.Dir))
+		if off < bd {
+			best, bd = u, off
+		}
+	}
+	return best
+}
+
+// haul is somebody on a hook.
+type haul struct {
+	by    uint16
+	until int
+}
+
+// chain draws links from one place on the screen to another.
+func (m *matchScene) chain(dst *ebiten.Image, x0, y0, x1, y1 float64) {
+	n := int(math.Hypot(x1-x0, y1-y0)/5) + 1
+	for i := range n {
+		t := float64(i) / float64(n)
+		x, y := float32(math.Round(x0+(x1-x0)*t)), float32(math.Round(y0+(y1-y0)*t))
+		if i%2 == 0 {
+			vector.FillRect(dst, x-2, y-2, 4, 4, color.RGBA{58, 64, 76, 255}, false)
+			vector.FillRect(dst, x-1, y-1, 2, 2, color.RGBA{190, 198, 210, 255}, false)
+		} else {
+			vector.FillRect(dst, x-1, y-1, 3, 2, color.RGBA{128, 136, 150, 255}, false)
+		}
+	}
+}
+
+// bars draws the edge of a field that keeps shots out.
+func (m *matchScene) bars(dst *ebiten.Image, at nav.Vec, r float64, col color.RGBA) {
+	n := int(r * 7)
+	z := m.level(at)
+	for i := range n {
+		t := 2 * math.Pi * float64(i) / float64(n)
+		x, y := m.cam.view(m.cam.turn(at.Add(nav.Vec{X: math.Cos(t), Y: math.Sin(t)}.Mul(r))), up(z))
+		h := m.cam.tile * 0.7
+		vector.FillRect(dst, float32(x)-1, float32(y-h), 3, float32(h), color.RGBA{74, 82, 96, 255}, false)
+		vector.FillRect(dst, float32(x)-1, float32(y-h), 1, float32(h), color.RGBA{170, 180, 196, 255}, false)
+		vector.FillRect(dst, float32(x)-1, float32(y-h)-2, 3, 2, col, false)
+	}
 }
 
 func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
@@ -1044,6 +1179,15 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 	case u.Bits&(proto.BitWalk|proto.BitDash) != 0:
 		anim = "walk"
 	}
+	if h, ok := m.hauls[u.ID]; ok {
+		by := m.unit(h.by)
+		if m.ticks > h.until || by == nil || by.Pos.Dist(u.Pos) < 1.2 {
+			delete(m.hauls, u.ID)
+		} else {
+			x0, y0 := cam.view(cam.turn(by.Pos), up(m.level(by.Pos)))
+			m.chain(dst, x0, y0-cam.tile*0.55, x, y-cam.tile*0.7)
+		}
+	}
 	if u.Bits&proto.BitDash != 0 {
 		y -= cam.tile * 0.5
 		m.fx.burst(u.Pos, 1, 0.5, heroCol(m.c.Set, int(u.Type)))
@@ -1053,6 +1197,12 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		for i := range 3 {
 			t := float64(m.ticks)/6 + float64(i)*2.1
 			vector.FillCircle(dst, float32(x+math.Cos(t)*cam.tile*0.4), float32(y-cam.tile*1.25+math.Sin(t)*4), 2, goldCol, false)
+		}
+	}
+	if u.Flags&sim.FlagSleep != 0 {
+		for i := range 2 {
+			t := math.Mod(float64(m.ticks)/70+float64(i)*0.5, 1)
+			m.a.icons.draw(dst, "b-sleep", x+cam.tile*(0.3+0.35*t), y-cam.tile*(1.0+0.9*t), 1, look{faint: float32(t * t)})
 		}
 	}
 }
@@ -1076,6 +1226,23 @@ func (m *matchScene) drawShot(dst *ebiten.Image, s *proto.Shot, x, y float64) {
 	case s.Look >= 2:
 		col, r = heroCol(m.c.Set, int(s.Hero)), 5.5
 		m.fx.burst(s.Pos, 1, 0.4, col)
+		if ab := m.ability(s.Hero, s.Look-2); ab != nil {
+			if ab.Radius > 0.8 { // a whole front of it
+				for i := -3; i <= 3; i++ {
+					k := float64(i) / 3
+					side := nav.Vec{X: -math.Sin(s.Dir), Y: math.Cos(s.Dir)}.Mul(k * ab.Radius)
+					back := nav.Vec{X: math.Cos(s.Dir), Y: math.Sin(s.Dir)}.Mul(-0.5 * k * k)
+					px, py := m.cam.view(m.cam.turn(s.Pos.Add(side).Add(back)), up(m.level(s.Pos)))
+					vector.FillCircle(dst, float32(px), float32(py-m.cam.tile*0.4), float32(6-2*math.Abs(k)), fade(col, 0.8), true)
+				}
+			}
+			if reels(ab) {
+				if u := m.thrower(s); u != nil { // the chain it hangs on
+					x0, y0 := m.cam.view(m.cam.turn(u.Pos), up(m.level(u.Pos)))
+					m.chain(dst, x0, y0-m.cam.tile*0.55, x, y-m.cam.tile*0.55)
+				}
+			}
+		}
 	case s.Hero != 255:
 		col = heroCol(m.c.Set, int(s.Hero))
 		r = 3

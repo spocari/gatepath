@@ -59,3 +59,42 @@ func walkAlike(t *testing.T, id string) {
 		}
 	}
 }
+
+// Both teams see and move alike, also from the middle of tiles and along
+// their edges, where a rounding that leans one way would tell.
+func TestBothTeamsSeeAlike(t *testing.T) {
+	for _, id := range mapfile.List(maps.FS) {
+		m, _, err := mapfile.Load(maps.FS, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := m.Grid()
+		if err != nil {
+			t.Fatal(err)
+		}
+		turn := func(v nav.Vec) nav.Vec { return nav.Vec{X: float64(g.W) - v.X, Y: float64(g.H) - v.Y} }
+		r := rand.New(rand.NewPCG(1, 2))
+		for _, part := range []float64{1, 2, 10, 1000} {
+			spot := func(n int) float64 { return float64(r.IntN(n*int(part))) / part }
+			for range 60000 {
+				a, b := nav.Vec{X: spot(g.W), Y: spot(g.H)}, nav.Vec{X: spot(g.W), Y: spot(g.H)}
+				if a.Dist(b) > 10 {
+					continue
+				}
+				if x, y := g.Sees(a, b), g.Sees(turn(a), turn(b)); x != y {
+					t.Fatalf("%s: from %v to %v team 0 sees %v, turned around %v", id, a, b, x, y)
+				}
+				if x, y := g.Fits(0, a), g.Fits(1, turn(a)); x != y {
+					t.Fatalf("%s: at %v team 0 fits %v, turned around %v", id, a, x, y)
+				}
+				if !g.Fits(0, a) {
+					continue
+				}
+				d := b.Sub(a).Norm().Mul(0.3)
+				if p, q := g.Slide(0, a, d), turn(g.Slide(1, turn(a), d.Mul(-1))); p.Dist(q) > 1e-3 {
+					t.Fatalf("%s: from %v by %v to %v, turned around to %v", id, a, d, p, q)
+				}
+			}
+		}
+	}
+}

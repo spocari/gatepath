@@ -72,7 +72,7 @@ func (h *home) newPick() {
 				t = math.Pi/2 + math.Sin(float64(a.ticks)/60)*0.9
 			}
 			a.icons.draw(dst, roles[x.Role], float64(box.Min.X)+14, float64(box.Min.Y)+14, 1, look{})
-			a.models.show(dst, x.Model+"_us", float64(box.Min.X+box.Max.X)/2, float64(box.Max.Y)-24, t, 2.4)
+			a.models.show(dst, x.Model+"_us", float64(box.Min.X+box.Max.X)/2, float64(box.Max.Y)-0.23*float64(box.Dy()), t, min(2.4, float64(box.Dy())*0.024))
 		}
 		h.cards = append(h.cards, e)
 	}
@@ -101,9 +101,13 @@ func byRole(set *data.Set) []*data.Hero {
 func (h *home) layCards(w int) {
 	per, high := 3, 104
 	if h.flat() {
-		per = 6
-	} else if h.a.h-h.a.top-h.a.bottom < 560 {
-		high = 78
+		per = len(h.cards)
+	} else { // as high as leaves room for all the rest
+		rows, rest := (len(h.cards)+per-1)/per, 300
+		if h.skill >= 0 { // what it does takes some lines
+			rest = 362
+		}
+		high = min(high, max(44, (h.a.h-h.a.top-h.a.bottom-rest)/rows-6))
 	}
 	e := h.doc.ByID("heroes")
 	if k := fmt.Sprint(per); e.Attr("data-per") != k {

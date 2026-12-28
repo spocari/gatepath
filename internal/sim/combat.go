@@ -34,7 +34,8 @@ type effects struct {
 	onHit, shield      float64
 	thorns, rebirth    float64
 	silence, hide      bool
-	undying            bool
+	undying, sleep     bool
+	reach, splash      float64
 }
 
 // sum adds a unit's buffs up. Slows don't add: the strongest counts.
@@ -45,7 +46,8 @@ func (w *World) sum(u *Unit) {
 	slow, haste, cut, vuln := 0.0, 0.0, 0.0, 0.0
 	for i := range u.Buffs {
 		b := &u.Buffs[i]
-		e.stun = e.stun || b.Stun
+		e.stun = e.stun || b.Stun || b.Sleep
+		e.sleep = e.sleep || b.Sleep
 		e.root = e.root || b.Root
 		if b.Taunt {
 			e.taunt = b.Src
@@ -60,6 +62,8 @@ func (w *World) sum(u *Unit) {
 		e.onHit += b.OnHit
 		e.shield += b.Shield
 		e.thorns += b.Thorns
+		e.reach += b.Reach
+		e.splash += b.Splash
 		e.rebirth = max(e.rebirth, b.Rebirth)
 		e.silence, e.hide, e.undying = e.silence || b.Silence, e.hide || b.Hide, e.undying || b.Undying
 	}
@@ -108,6 +112,7 @@ const (
 	FlagHide
 	FlagThorns
 	FlagSaved // won't die yet
+	FlagSleep
 )
 
 // Flags sums up what the unit is under, for showing.
@@ -126,12 +131,13 @@ func (u *Unit) Flags() uint16 {
 		set(b.Haste > 0, FlagHaste)
 		set(b.Mitigate > 0, FlagGuard)
 		set(b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0, FlagWeak)
-		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0, FlagRage)
+		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Splash > 0 || b.Reach > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0, FlagRage)
 		set(b.Share > 0, FlagLinked)
 		set(b.Silence, FlagSilence)
 		set(b.Hide, FlagHide)
 		set(b.Thorns > 0, FlagThorns)
 		set(b.Undying || b.Rebirth > 0, FlagSaved)
+		set(b.Sleep, FlagSleep)
 	}
 	return f
 }
@@ -195,6 +201,9 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 		}
 	}
 	u.HP -= left
+	if u.eff.sleep {
+		w.end(u, func(b *Buff) bool { return b.Sleep })
+	}
 
 	if how != burn {
 		spellish := uint8(0)
@@ -254,6 +263,21 @@ func (w *World) saved(u *Unit) bool {
 	return true
 }
 
+// end takes off a unit the buffs that something is so of.
+func (w *World) end(u *Unit, of func(*Buff) bool) {
+	for i := range u.Buffs { // they go with the next tick: others may be going through them
+		if b := &u.Buffs[i]; b.Left > 0 && of(b) {
+			*b = Buff{Src: b.Src, Tag: b.Tag}
+		}
+	}
+	w.sum(u)
+}
+
+// harmful reports whether somebody would be glad to be rid of it.
+func (b *Buff) harmful() bool {
+	return b.Stun || b.Root || b.Taunt || b.Silence || b.Sleep || b.Slow > 0 || b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0
+}
+
 func (u *Unit) blame(by uint16, at float64) {
 	for i := range u.hurtBy {
 		if u.hurtBy[i].by == by {
@@ -297,6 +321,14 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 		if e.Missing > 0 && u.Alive && !u.Kind.Structure() {
 			w.damage(src, u, e.Missing*(u.Stats.Health-u.HP), spell)
 		}
+		if e.Cleanse {
+			w.end(u, (*Buff).harmful)
+		}
+		if e.Hurry > 0 && u.Hero != nil {
+			for i := range u.Hero.Ready {
+				u.Hero.Ready[i] = max(0, u.Hero.Ready[i]-e.Hurry)
+			}
+		}
 		if e.Heal > 0 {
 			w.heal(src, u, e.Heal*scale, false)
 		}
@@ -309,7 +341,11 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 			if far < 0 { // to its feet and no further
 				far = min(0, max(far, src.Size+u.Size-d.Len()))
 			}
-			u.shove = d.Norm().Mul(far)
+			u.carried = e.Reel || u.carried // it may hang over an edge
+			u.shove, u.slam, u.slammer = d.Norm().Mul(far), e.Slam, src
+			if e.Reel {
+				w.emit(Event{Kind: EvLink, Unit: u.ID, Src: src.ID, Arg: tag - 2, Value: float64(src.Type), Pos: u.Pos()})
+			}
 		}
 		if e.Dur <= 0 || !u.Alive {
 			continue
@@ -318,7 +354,8 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 		e.OnHit *= scale
 		e.Regen *= scale
 		e.Burn *= scale
-		e.Damage, e.Heal, e.Push, e.Missing = 0, 0, 0, 0
+		e.Damage, e.Heal, e.Push, e.Missing, e.Slam, e.Hurry = 0, 0, 0, 0, 0, 0
+		e.Reel, e.Cleanse = false, false
 		b := Buff{Effect: e, Left: e.Dur, Src: src.ID, Tag: tag<<3 | uint8(i&7)}
 		found := false
 		for j := range u.Buffs {
@@ -329,7 +366,7 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 		if !found {
 			u.Buffs = append(u.Buffs, b)
 		}
-		if e.Stun || e.Taunt {
+		if e.Stun || e.Taunt || e.Sleep {
 			u.Swing = 0
 			if u.Hero != nil {
 				u.Hero.cast = nil
@@ -342,21 +379,41 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 	}
 }
 
+// slamTag marks the stun of being pushed against something; abilities' tags
+// are smaller.
+const slamTag = 20
+
 // stepShove carries a unit on with a push or pull, and reports whether one
 // is under way. Dashes and leaps aren't moved off their course.
 func (w *World) stepShove(u *Unit) bool {
 	l := u.shove.Len()
 	if l < 1e-6 {
+		if u.carried { // down again
+			u.carried = false
+			u.Move.Place(w.Grid.Nearest(u.Team, u.Pos()))
+		}
 		return false
 	}
 	step := min(l, w.Data.Rules.ShoveSpeed*w.Dt)
 	d := u.shove.Mul(step / l)
 	from := u.Pos()
 	u.Swing = 0
-	u.Move.Place(w.Grid.Slide(u.Team, from, d))
 	u.shove = u.shove.Sub(d)
+	if u.carried {
+		if to := from.Add(d); w.Grid.Clear(u.Team, to) {
+			u.Move.Place(to)
+		} else {
+			u.shove = Vec{}
+		}
+		return true
+	}
+	u.Move.Place(w.Grid.Slide(u.Team, from, d))
 	if u.Pos().Dist(from) < step*0.3 { // against a wall
 		u.shove = Vec{}
+		if u.slam > 0 && u.slammer != nil {
+			w.apply(u.slammer, u, []data.Effect{{Stun: true, Dur: u.slam}}, 1, slamTag, from)
+			w.emit(Event{Kind: EvBlast, Unit: u.slammer.ID, Src: u.slammer.ID, Arg: 2, Value: 1, Pos: u.Pos()})
+		}
 	}
 	return true
 }
@@ -370,6 +427,14 @@ func (w *World) strike(src, u *Unit, damage float64) {
 	if src.eff.onHit > 0 {
 		w.damage(src, u, src.eff.onHit, proc)
 	}
+	if src.eff.splash > 0 && !u.Kind.Structure() {
+		for _, v := range w.Units {
+			if v != u && v.Alive && v.Team == u.Team && !v.Kind.Structure() && v.Pos().Dist(u.Pos()) <= w.Data.Rules.SplashRadius+v.Size {
+				w.damage(src, v, damage*src.eff.splash, basic)
+			}
+		}
+		w.emit(Event{Kind: EvBlast, Unit: src.ID, Src: src.ID, Arg: 3, Value: w.Data.Rules.SplashRadius, Pos: u.Pos()})
+	}
 	if src.Hero != nil {
 		w.count(src, "basics", 1)
 	}
@@ -380,7 +445,7 @@ func gap(u, v *Unit) float64 { return u.Pos().Dist(v.Pos()) - v.Size }
 
 // reach is how close u must be to v's edge to attack it.
 func (w *World) reach(u, v *Unit) float64 {
-	r := u.Stats.Range
+	r := u.Stats.Range + u.eff.reach
 	if v.Kind.Structure() {
 		r += w.Data.Rules.AttackBuildingsGap
 	}
@@ -482,6 +547,9 @@ func (w *World) stepShot(p *Projectile) bool {
 			return false
 		}
 		d := v.Pos().Sub(p.Pos)
+		if to := p.Pos.Add(d.Norm().Mul(min(step, d.Len()))); w.caught(p, p.Pos, to) {
+			return false
+		}
 		if d.Len() <= step+v.Size {
 			w.strike(w.byID[p.Src], v, p.Damage)
 			return false
@@ -505,6 +573,10 @@ func (w *World) stepShot(p *Projectile) bool {
 	step = min(step, p.Left)
 	p.Pos = a.Add(p.Dir.Mul(step))
 	p.Left -= step
+	p.flown += step
+	if w.caught(p, a, p.Pos) {
+		return false
+	}
 	from := a // what is pushed goes the way of the bolt, what is pulled to the caster
 	if src != nil {
 		from = src.Pos()
@@ -524,7 +596,7 @@ func (w *World) stepShot(p *Projectile) bool {
 			continue
 		}
 		p.hit = append(p.hit, u.ID)
-		w.apply(src, u, es, p.scale, p.Look, from)
+		w.apply(src, u, es, p.scale*(1+p.ab.Far*p.flown), p.Look, from)
 		if !p.ab.Pierce {
 			return false
 		}
@@ -532,11 +604,34 @@ func (w *World) stepShot(p *Projectile) bool {
 	if p.home {
 		return true
 	}
-	if w.Grid.At(p.Pos) == nav.Wall || p.Left <= 1e-6 {
+	wall := w.Grid.At(p.Pos) == nav.Wall && (!p.ab.Through || w.Grid.Outside(p.Pos))
+	if wall && p.bounces > 0 && p.Left > 1e-6 {
+		p.bounces--
+		p.Dir = w.Grid.Bounce(a, p.Dir.Mul(step)).Norm()
+		p.Pos = a
+		return true
+	}
+	if wall || p.Left <= 1e-6 {
 		p.home, p.hit = p.ab.Back, nil
 		return p.home
 	}
 	return true
+}
+
+// caught reports whether an enemy's field stops a shot on its way from a to
+// b. Whoever shoots from inside it isn't kept from it, and no field stops
+// towers.
+func (w *World) caught(p *Projectile, a, b Vec) bool {
+	if p.Look == 1 {
+		return false
+	}
+	for _, f := range w.Fields {
+		if f.ab.Catch && f.Team != p.Team && a.Dist(f.Pos) > f.ab.Radius && b.Dist(f.Pos) <= f.ab.Radius {
+			w.emit(Event{Kind: EvCaught, Unit: f.Src, Src: p.Src, Pos: b})
+			return true
+		}
+	}
+	return false
 }
 
 // along lists the units whose edge comes within r of the line a to b, the

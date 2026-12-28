@@ -61,7 +61,11 @@ func (b *Brain) Think(w *sim.World) {
 			foeCreeps++
 		case v.Team != u.Team && v.Kind == sim.Hero && v.Seen[u.Team]:
 			foes = append(foes, v)
-			if s := d + v.HP/100; s < score {
+			s := d + v.HP/100
+			if v.Flags()&sim.FlagSleep != 0 { // let them lie, if there is somebody else
+				s += 8
+			}
+			if s < score {
 				foe, score = v, s
 			}
 		}
@@ -271,7 +275,13 @@ func (b *Brain) behind(w *sim.World, u *sim.Unit) sim.Vec {
 func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 	for slot := range 4 {
 		a := &u.Hero.Kit.Abilities[slot]
-		if a.ID == "" || u.Hero.Ready[slot] > 0 || a.Shape == "dash" || a.Join || saves(a) {
+		if a.ID == "" || u.Hero.Ready[slot] > 0 || a.Shape == "dash" || a.Join || a.Swap || saves(a) || a.Radius > 100 {
+			continue
+		}
+		if a.Catch { // against those who shoot
+			if foe.Stats.Shot > 0 && d < foe.Stats.Range+1 {
+				b.cast(w, u, slot, u.Pos(), foe)
+			}
 			continue
 		}
 		if hides(a) { // to come close unseen, not to waste it in the thick of it
@@ -292,7 +302,9 @@ func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 				if foe.Walking {
 					at = at.Add(sim.Vec{X: math.Cos(foe.Face), Y: math.Sin(foe.Face)}.Mul(foe.Speed() * t * 0.7))
 				}
-				b.cast(w, u, slot, at, foe)
+				if a.Pierce || !catches(a) || clear(w, u, foe, a.Radius) {
+					b.cast(w, u, slot, at, foe)
+				}
 			}
 		case "area":
 			if d < a.Range {
@@ -324,13 +336,28 @@ func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 			}
 		}
 	}
-	if a := &u.Hero.Kit.Abilities[2]; a.Shape == "dash" && len(a.Foe) > 0 && d < a.Range && u.HP > u.Stats.Health*0.5 && foe.HP < foe.Stats.Health*0.6 {
+	if a := &u.Hero.Kit.Abilities[2]; a.Leave > 0 {
+		if d < 2.8 && foe.Stats.Range < 3 { // slip away from those who have to come close
+			b.cast(w, u, 2, u.Pos().Lerp(w.SpawnPoint(u.Team, b.Seat), 0.5), foe)
+		}
+	} else if a.Shape == "dash" && len(a.Foe) > 0 && d < a.Range && u.HP > u.Stats.Health*0.5 && foe.HP < foe.Stats.Health*0.6 {
 		b.cast(w, u, 2, foe.Pos(), foe)
 	}
 }
 
 // support helps hurt friends.
 func (b *Brain) support(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
+	if a := &u.Hero.Kit.Abilities[3]; a.Radius > 100 { // it reaches everybody
+		n := 0
+		for _, v := range w.Heroes {
+			if v.Team == u.Team && v.Alive && v.HP < v.Stats.Health*0.4 {
+				n++
+			}
+		}
+		if n > 1 || n > 0 && len(friends) > 0 {
+			b.cast(w, u, 3, u.Pos(), u)
+		}
+	}
 	var worst *sim.Unit
 	low := 0.8
 	for _, v := range friends {
@@ -346,6 +373,11 @@ func (b *Brain) support(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
 		a := &u.Hero.Kit.Abilities[slot]
 		if a.ID == "" || len(a.Friend) == 0 || a.Shape == "dash" || slot == 3 && low > 0.5 || !helps(a) ||
 			a.Join && (low > 0.6 || u.HP < u.Stats.Health*0.5) {
+			continue
+		}
+		// What moves them has to bring them away from trouble.
+		if home := w.SpawnPoint(u.Team, b.Seat); (a.Swap || reels(a)) &&
+			(low > 0.45 || u.HP < u.Stats.Health*0.6 || u.Pos().Dist(home)+2 > worst.Pos().Dist(home) || b.home) {
 			continue
 		}
 		if d < a.Range*0.95 || a.Shape == "around" && d < a.Radius {
@@ -373,6 +405,9 @@ func (b *Brain) save(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
 // nearer to it.
 func (b *Brain) away(w *sim.World, u *sim.Unit, friends []*sim.Unit, home sim.Vec) {
 	a := &u.Hero.Kit.Abilities[2]
+	if a.Swap { // that would leave a friend in it
+		return
+	}
 	if !a.Join {
 		b.cast(w, u, 2, home, nil)
 		return
@@ -387,6 +422,32 @@ func (b *Brain) away(w *sim.World, u *sim.Unit, friends []*sim.Unit, home sim.Ve
 
 func saves(a *data.Ability) bool {
 	return gives(a, func(e *data.Effect) bool { return e.Undying || e.Rebirth > 0 })
+}
+
+// catches reports whether an ability is wasted on a creep: it pulls or puts
+// to sleep the one it hits.
+func catches(a *data.Ability) bool {
+	return slices.ContainsFunc(a.Foe, func(e data.Effect) bool { return e.Push < 0 || e.Sleep })
+}
+
+// clear reports whether no creep is in the way of a bolt at foe.
+func clear(w *sim.World, u, foe *sim.Unit, r float64) bool {
+	d := foe.Pos().Sub(u.Pos())
+	for _, v := range w.Units {
+		if v.Kind != sim.Creep || !v.Alive || v.Team == u.Team {
+			continue
+		}
+		to := v.Pos().Sub(u.Pos())
+		t := to.Dot(d) / max(d.Dot(d), 1e-6)
+		if t > 0 && t < 1 && to.Dist(d.Mul(t)) < r+v.Size {
+			return false
+		}
+	}
+	return true
+}
+
+func reels(a *data.Ability) bool {
+	return gives(a, func(e *data.Effect) bool { return e.Reel })
 }
 
 func hides(a *data.Ability) bool {

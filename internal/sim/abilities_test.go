@@ -193,7 +193,7 @@ func TestPollenHops(t *testing.T) {
 		t.Errorf("reached %d", n)
 	}
 	for i, u := range w.Heroes[:3] {
-		if u.HP < 370 {
+		if u.HP < 360 {
 			t.Errorf("ally %d is at %.0f", i, u.HP)
 		}
 	}

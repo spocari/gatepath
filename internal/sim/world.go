@@ -54,6 +54,9 @@ type Unit struct {
 	eff   effects // Buffs added up, kept current each step
 
 	shove    Vec     // still to be pushed or pulled
+	carried  bool    // through the air, not over the ground
+	slam     float64 // seconds it is stunned for if that ends against something
+	slammer  *Unit   // who by
 	Swing    float64 // seconds left before a basic attack goes off
 	Reload   float64 // seconds before the next may start
 	Target   uint16  // whom it is attacking
@@ -95,6 +98,9 @@ type Projectile struct {
 	hit    []uint16
 	scale  float64
 	home   bool // on its way back
+
+	bounces int     // walls it still goes back off
+	flown   float64 // tiles behind it
 }
 
 // Field is an ability that stays on the ground a while.
@@ -109,12 +115,12 @@ type Field struct {
 	next   float64
 	left   int
 	follow bool
-	life   float64 // a trap's, in seconds; 0 for everything else
+	life   float64 // seconds a trap waits, or something else stays after its last pulse
 }
 
 // Trap reports whether the field waits for somebody to step on it, unseen
 // by the other team.
-func (f *Field) Trap() bool { return f.life > 0 }
+func (f *Field) Trap() bool { return f.ab.Shape == "trap" }
 
 // Radius is how far the field reaches.
 func (f *Field) Radius() float64 { return f.ab.Radius }
@@ -140,6 +146,7 @@ const (
 	EvSaved                     // Unit would have died, but for a rebirth
 	EvCall                      // Unit's player pinged CallKind Arg at Pos, on Src if that isn't 0
 	EvAnswer                    // Unit acts on a ping of CallKind Arg
+	EvCaught                    // what Src shot was stopped at Pos
 	EvPoint                     // point Arg went to team Value, -1 for nobody; Unit took it
 )
 
@@ -267,11 +274,11 @@ func (w *World) Unit(id uint16) *Unit { return w.byID[id] }
 
 // SpawnPoint is where a seat's hero appears.
 func (w *World) SpawnPoint(team, seat int) Vec {
-	p := w.Map.Spawn.Vec()
-	if team == 1 {
-		p = w.Map.Spawn1.Vec()
+	p, side := w.Map.Spawn.Vec(), 1.4
+	if team == 1 { // turned half around, as everything of theirs
+		p, side = w.Map.Spawn1.Vec(), -1.4
 	}
-	p.X += float64(seat%w.Data.Rules.TeamSize)*1.4 - 1.4
+	p.X += float64(seat%w.Data.Rules.TeamSize-1) * side
 	return w.Grid.Nearest(team, p)
 }
 

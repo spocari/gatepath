@@ -1,0 +1,78 @@
+{
+	"id": "lark",
+	"name": "Lark",
+	"role": "support",
+	"text": "Up before everyone. Sings friends awake and the rest to sleep.",
+	"model": "lark",
+	"color": "ff9ec4",
+	"size": 0.42,
+	"stats": {"health": 630, "regen": 2.6, "armor": 15, "ward": 18, "damage": 39, "range": 5.2, "every": 1.2, "windup": 0.28, "shot": 14, "speed": 3.85, "sight": 9},
+	"growth": {"health": 52, "regen": 0.28, "armor": 1.9, "ward": 1.9, "damage": 2.6, "every": 0.015},
+	"abilities": [
+		{"id": "lullaby", "name": "Lullaby", "kind": "direct", "shape": "bolt",
+			"text": "Hurt the first enemy it meets and sing it to sleep for 2 seconds. Damage wakes it.",
+			"range": 7.5, "cooldown": 8, "windup": 0.25, "speed": 12, "radius": 0.5,
+			"foe": [{"damage": 60}, {"sleep": true, "dur": 2}]},
+		{"id": "riseandshine", "name": "Rise and Shine", "kind": "support", "shape": "unit",
+			"text": "Heal an ally, end everything harmful on them, and take 1.5 seconds off their cooldowns.",
+			"range": 6.5, "cooldown": 7, "windup": 0.1,
+			"friend": [{"cleanse": true, "hurry": 1.5, "heal": 112}]},
+		{"id": "changeplaces", "name": "Change Places", "kind": "mobility", "shape": "unit",
+			"text": "Trade places with an ally and shield you both. Creeps will do.",
+			"range": 8, "cooldown": 15, "windup": 0, "swap": true,
+			"friend": [{"shield": 90, "dur": 3}],
+			"caster": [{"shield": 90, "dur": 3}]}
+	],
+	"tiers": [
+		[
+			{"id": "l1a", "name": "Clear Voice", "text": "Lullaby flies faster and 1.5 tiles further.",
+				"mods": [{"slot": 0, "path": "range", "add": 1.5}, {"slot": 0, "path": "speed", "add": 3}]},
+			{"id": "l1b", "name": "Dawn Chorus", "text": "Quest: heal 2000. Until then Rise and Shine heals 10 more.",
+				"mods": [{"slot": 1, "path": "friend.0.heal", "add": 10}],
+				"quest": {"count": "healing", "goal": 2000, "text": "Another 40.",
+					"mods": [{"slot": 1, "path": "friend.0.heal", "add": 40}]}},
+			{"id": "l1c", "name": "Light Feet", "text": "Change Places has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "l2a", "name": "Heavy Eyes", "text": "Lullaby's sleep lasts 0.8 seconds longer.",
+				"mods": [{"slot": 0, "path": "foe.1.dur", "add": 0.8}]},
+			{"id": "l2b", "name": "Early Start", "text": "Rise and Shine has its ally run 30% faster for 2.5 seconds.",
+				"mods": [{"slot": 1, "path": "friend", "effect": {"haste": 0.3, "dur": 2.5}}]},
+			{"id": "l2c", "name": "Soft Landing", "text": "Change Places shields you both for 80 more.",
+				"mods": [{"slot": 2, "path": "friend.0.shield", "add": 80}, {"slot": 2, "path": "caster.0.shield", "add": 80}]}
+		],
+		[
+			{"id": "l3a", "name": "Bad Dreams", "text": "Lullaby does 60 more damage.",
+				"mods": [{"slot": 0, "path": "foe.0.damage", "add": 60}]},
+			{"id": "l3b", "name": "No Time to Lose", "text": "Rise and Shine takes 1.5 more seconds off cooldowns.",
+				"mods": [{"slot": 1, "path": "friend.0.hurry", "add": 1.5}]},
+			{"id": "l3c", "name": "Migration", "text": "Change Places reaches 4 tiles further.",
+				"mods": [{"slot": 2, "path": "range", "add": 4}]}
+		],
+		[
+			{"id": "l4a", "name": "Encore", "text": "Lullaby has 2.5 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -2.5}]},
+			{"id": "l4b", "name": "Round", "text": "Rise and Shine goes on to one more ally, you too.",
+				"mods": [{"slot": 1, "path": "hops", "add": 1}, {"slot": 1, "path": "hop", "add": 5.5}]},
+			{"id": "l4c", "name": "Down Coat", "text": "210 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 210}]}
+		]
+	],
+	"ultimates": [
+		{"id": "daybreak", "name": "Daybreak", "kind": "ultimate", "shape": "around",
+			"text": "Wherever they are, heal your whole team, end everything harmful on them and have them run faster.",
+			"range": 0, "cooldown": 80, "windup": 0.4, "radius": 400,
+			"friend": [{"cleanse": true, "heal": 230}, {"haste": 0.25, "dur": 3}],
+			"final": {"id": "lfa", "name": "Broad Daylight", "text": "Daybreak heals 100 more and takes 5 seconds off cooldowns.",
+				"mods": [{"slot": 3, "path": "friend.0.heal", "add": 100}, {"slot": 3, "path": "friend.0.hurry", "add": 5}]}},
+		{"id": "liein", "name": "Lie-In", "kind": "ultimate", "shape": "area",
+			"text": "After a moment all enemies in a place fall asleep for 2.5 seconds. Damage wakes them.",
+			"range": 8, "cooldown": 70, "windup": 0.3, "radius": 3, "delay": 0.7,
+			"foe": [{"damage": 110}, {"sleep": true, "dur": 2.5}],
+			"final": {"id": "lfb", "name": "Sound Asleep", "text": "Lie-In is a tile wider, and enemies sleep a second longer.",
+				"mods": [{"slot": 3, "path": "radius", "add": 1}, {"slot": 3, "path": "foe.1.dur", "add": 1}]}}
+	],
+	"feature": {"id": "lfc", "name": "Dew", "text": "Rise and Shine also shields for 100 and has 2 seconds less cooldown.",
+		"mods": [{"slot": 1, "path": "friend", "effect": {"shield": 100, "dur": 4}}, {"slot": 1, "path": "cooldown", "add": -2}]}
+}

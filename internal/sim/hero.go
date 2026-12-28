@@ -94,7 +94,7 @@ func (u *Unit) Hold() float64 {
 	}
 	t = max(t, u.Swing)
 	for i := range u.Buffs {
-		if b := &u.Buffs[i]; b.Stun || b.Root || b.Taunt {
+		if b := &u.Buffs[i]; b.Stun || b.Sleep || b.Root || b.Taunt {
 			t = max(t, b.Left)
 		}
 	}
@@ -238,7 +238,7 @@ func (w *World) revive(u *Unit) {
 	u.Alive = true
 	u.HP = u.Stats.Health
 	u.Buffs, u.hurtBy = nil, nil
-	u.Swing, u.Reload, u.Target, u.shove = 0, 0, 0, Vec{}
+	u.Swing, u.Reload, u.Target, u.shove, u.carried = 0, 0, 0, Vec{}, false
 	u.Hero.Respawn, u.Hero.Order = 0, nav.Order{}
 	u.Move.Place(w.SpawnPoint(u.Team, u.Hero.Seat))
 	w.sum(u)

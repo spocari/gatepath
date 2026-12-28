@@ -119,3 +119,21 @@ func TestNobodySticksOnAnEdge(t *testing.T) {
 		}
 	}
 }
+
+func TestBounce(t *testing.T) {
+	g := grid(t,
+		"######",
+		"#0000#",
+		"#0000#",
+		"#0000#",
+		"######")
+	for _, c := range []struct{ at, d, want Vec }{
+		{Vec{1.1, 2.5}, Vec{-0.2, 0.1}, Vec{0.2, 0.1}},
+		{Vec{2.5, 1.1}, Vec{0.1, -0.2}, Vec{0.1, 0.2}},
+		{Vec{1.1, 1.1}, Vec{-0.2, -0.2}, Vec{0.2, 0.2}},
+	} {
+		if got := g.Bounce(c.at, c.d); got != c.want {
+			t.Errorf("from %v by %v: %v, not %v", c.at, c.d, got, c.want)
+		}
+	}
+}

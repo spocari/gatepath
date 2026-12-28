@@ -13,7 +13,7 @@
 			"text": "A light that heals the first ally it meets, or burns the first enemy.",
 			"range": 7.5, "cooldown": 5, "windup": 0.15, "speed": 13, "radius": 0.5,
 			"foe": [{"damage": 65}],
-			"friend": [{"heal": 95}]},
+			"friend": [{"heal": 100}]},
 		{"id": "kindred", "name": "Kindred", "kind": "support", "shape": "unit",
 			"text": "Tie your life to an ally's: shields them, and you take 30% of what hurts them.",
 			"range": 6.5, "cooldown": 13, "windup": 0.1,

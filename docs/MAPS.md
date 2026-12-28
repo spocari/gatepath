@@ -99,7 +99,7 @@ Events, and what the function gets in its one argument `e`:
 | `exposed` | team `e.arg`'s core can be hurt |
 | `point` | point `e.arg` went to team `e.value`; `e.unit` took it |
 
-A script has 2 seconds to load and 100 ms for each tick. One that takes longer
+A script has 2 seconds to load and one for each tick. One that takes longer
 is stopped for good, and the usual waves take over. A mistake in one function
 is logged and the rest goes on. `Date` and `Math.random` come from the match,
 so the same seed plays the same. There is no network, files or modules.

@@ -29,6 +29,7 @@
 	"towerHeat": 0.25,
 	"towerHeatMax": 1.5,
 	"revealTime": 1.5,
+	"splashRadius": 2,
 	"noticeRadius": 1.6,
 	"shoveSpeed": 16,
 	"attackBuildingsGap": 0.6,

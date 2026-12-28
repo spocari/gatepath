@@ -1,0 +1,77 @@
+{
+	"id": "hail",
+	"name": "Hail",
+	"role": "damage",
+	"text": "Throws from far off, and around corners. The further it falls, the harder it lands.",
+	"model": "hail",
+	"color": "9cdcff",
+	"size": 0.42,
+	"stats": {"health": 590, "regen": 2, "armor": 14, "ward": 14, "damage": 66, "range": 6.2, "every": 1.05, "windup": 0.24, "shot": 17, "speed": 3.75, "sight": 9.5},
+	"growth": {"health": 47, "regen": 0.2, "armor": 1.7, "ward": 1.2, "damage": 5.1, "every": 0.03},
+	"abilities": [
+		{"id": "hailstone", "name": "Hailstone", "kind": "direct", "shape": "bolt",
+			"text": "Throw a stone that bounces off 2 walls, and does 6% more for each tile it has flown.",
+			"range": 10, "cooldown": 6.5, "windup": 0.2, "speed": 17, "radius": 0.4, "bounce": 2, "far": 0.06,
+			"foe": [{"damage": 100}]},
+		{"id": "thinair", "name": "Thin Air", "kind": "support", "shape": "around",
+			"text": "For 5 seconds your basic attacks reach 1.5 tiles further and are faster.",
+			"range": 0, "cooldown": 13, "windup": 0, "radius": 0,
+			"caster": [{"reach": 1.5, "attackSpeed": 0.45, "dur": 5}]},
+		{"id": "blackice", "name": "Black Ice", "kind": "mobility", "shape": "dash",
+			"text": "Slide away and leave ice behind that slows and hurts enemies for 2.5 seconds.",
+			"range": 4.5, "cooldown": 14, "windup": 0, "speed": 13, "radius": 0.4, "leave": 2.2, "pulses": 6, "interval": 0.5,
+			"foe": [{"damage": 18}, {"slow": 0.4, "dur": 0.8}]}
+	],
+	"tiers": [
+		[
+			{"id": "i1a", "name": "Rime", "text": "Hailstone slows by 30% for 1.5 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"slow": 0.3, "dur": 1.5}}]},
+			{"id": "i1b", "name": "Steady Hand", "text": "Quest: hit with 60 basic attacks. Until then they do 4 more damage.",
+				"mods": [{"slot": -1, "path": "damage", "add": 4}],
+				"quest": {"count": "basics", "goal": 60, "text": "Another 13.",
+					"mods": [{"slot": -1, "path": "damage", "add": 13}]}},
+			{"id": "i1c", "name": "Skates", "text": "Black Ice goes 1.5 tiles further.",
+				"mods": [{"slot": 2, "path": "range", "add": 1.5}]}
+		],
+		[
+			{"id": "i2a", "name": "Trick Shot", "text": "Hailstone bounces twice more and flies 3 tiles further.",
+				"mods": [{"slot": 0, "path": "bounce", "add": 2}, {"slot": 0, "path": "range", "add": 3}]},
+			{"id": "i2b", "name": "Thinner Still", "text": "Thin Air reaches another tile.",
+				"mods": [{"slot": 1, "path": "caster.0.reach", "add": 1}]},
+			{"id": "i2c", "name": "Cracks", "text": "Enemies on Black Ice take 20% more damage.",
+				"mods": [{"slot": 2, "path": "foe.1.vulnerable", "add": 0.2}]}
+		],
+		[
+			{"id": "i3a", "name": "Terminal Velocity", "text": "Hailstone does another 5% for each tile.",
+				"mods": [{"slot": 0, "path": "far", "add": 0.05}]},
+			{"id": "i3b", "name": "Frostbite", "text": "Basic attacks add 24 spell damage during Thin Air.",
+				"mods": [{"slot": 1, "path": "caster.0.onHit", "add": 24}]},
+			{"id": "i3c", "name": "Cold Feet", "text": "Black Ice has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "i4a", "name": "Flurry", "text": "Hailstone has 2 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -2}]},
+			{"id": "i4b", "name": "Long Breath", "text": "Thin Air lasts 2.5 seconds longer.",
+				"mods": [{"slot": 1, "path": "caster.0.dur", "add": 2.5}]},
+			{"id": "i4c", "name": "Packed Snow", "text": "180 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 180}]}
+		]
+	],
+	"ultimates": [
+		{"id": "coldfront", "name": "Cold Front", "kind": "ultimate", "shape": "bolt",
+			"text": "Send a wide wall of cold across the map, through walls and everyone in its way.",
+			"range": 24, "cooldown": 65, "windup": 0.5, "speed": 13, "radius": 1.3, "pierce": true, "through": true,
+			"foe": [{"damage": 190}, {"slow": 0.4, "dur": 2}],
+			"final": {"id": "ifa", "name": "Change of Wind", "text": "Cold Front turns around at its end and comes back.",
+				"mods": [{"slot": 3, "path": "back", "set": true}]}},
+		{"id": "shatter", "name": "Shatter", "kind": "ultimate", "shape": "around",
+			"text": "For 8 seconds your basic attacks are faster and burst: enemies around the one you hit take 60% of it.",
+			"range": 0, "cooldown": 60, "windup": 0, "radius": 0,
+			"caster": [{"splash": 0.6, "attackSpeed": 0.4, "dur": 8}],
+			"final": {"id": "ifb", "name": "Splinters", "text": "Shatter hits those around in full, and heals you for 12% of what basic attacks do.",
+				"mods": [{"slot": 3, "path": "caster.0.splash", "add": 0.4}, {"slot": 3, "path": "caster.0.vamp", "add": 0.12}]}}
+	],
+	"feature": {"id": "ifc", "name": "Eagle Eye", "text": "Basic attacks always reach a tile further and do 12 more damage.",
+		"mods": [{"slot": -1, "path": "range", "add": 1}, {"slot": -1, "path": "damage", "add": 12}]}
+}

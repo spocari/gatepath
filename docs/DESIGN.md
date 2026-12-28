@@ -45,10 +45,11 @@ Two maps ship, and both keep these rules:
 | Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other |
 | Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge |
 | Points to take | none | the Crown on the hill, a Cairn on either side of it |
-| Between bots a match lasts | 10 minutes | 12 minutes |
+| Between bots a match lasts | 10 minutes | 13 minutes |
 
 **High ground** is hidden from below and sees down. Nobody walks up or down a
-cliff: ramps are the ways, though pushes and leaps go over.
+cliff: ramps are the ways. Leaps go over, and so does whoever hangs on a hook;
+a push ends there.
 
 **Points** are taken by standing in their ring: 5 s for one hero, faster with
 more, not while both teams are there, and not by somebody hiding. A point
@@ -107,7 +108,7 @@ Defaults:
 | No mana: cooldowns only | | |
 | The same hero can be picked twice in a team | | lobby |
 
-Two heroes for each role ship:
+Three heroes for each role ship:
 
 | Hero | Role | Direct | Support | Mobility | Ultimates |
 |---|---|---|---|---|---|
@@ -117,18 +118,40 @@ Two heroes for each role ship:
 | Tarn | tank | Undertow | Spindrift | Breaker | Maelstrom, Unsinkable |
 | Gloam | damage | Crescent | Last Light | Dusk | Nightfall, Witching Hour |
 | Sorrel | support | Pollen | Snare | Runner | Overgrowth, Second Spring |
+| Hasp | tank | Grapnel | Portcullis | Gatecrash | All Hands, Iron Keep |
+| Hail | damage | Hailstone | Thin Air | Black Ice | Cold Front, Shatter |
+| Lark | support | Lullaby | Rise and Shine | Change Places | Daybreak, Lie-In |
 
 The second three each do what nobody in the first does. Tarn pulls enemies
 in, sends basic attacks back and can't be killed for a while. Gloam goes
 unseen, silences, and hits harder the less health is left. Sorrel's spells hop
 from one to the next, lie hidden in the ground, and bring back the dying.
 
+The third three add more of their own:
+
+- **Hasp's hook** takes the first hero of either side or enemy creep it meets.
+  Enemies are hurt, allies shielded, and both are hauled to Hasp's feet, over
+  cliffs too, but not through walls or gates shut to them. An ally isn't asked
+  first. Tapping the button aims it at an enemy, or at a hurt ally if there is
+  none around; dragging aims it anywhere. Hasp also stops enemy shots at the
+  bars around it, though not those of towers, and stuns whoever it knocks
+  against something.
+- **Hail** throws a stone that bounces off walls and does more the further it
+  has flown, leaves ice where it slid away, and has a wave that goes through
+  walls. Its aim shows the bounces.
+- **Lark** puts enemies to sleep until something hurts them, ends what is
+  harmful on an ally, shortens cooldowns, changes places with an ally, and can
+  heal the whole team wherever it is.
+
 A hero is a JSON file, a voxel model and a few icons. Abilities are built
 from six shapes (bolt, area, around, unit, dash, trap) and a list of effects
 (damage, missing, heal, push, shield, stun, root, silence, taunt, slow, haste,
 mitigate, vulnerable, healCut, vamp, spellVamp, attackSpeed, power, onHit,
-regen, burn, share, thorns, hide, undying, rebirth). A bolt can come `back`, a
-unit spell can take more `hops` or `join` its caster to an ally. `internal/data/data.go` documents every field and `go test
+regen, burn, share, thorns, hide, undying, rebirth, reel, slam, sleep, cleanse,
+hurry, reach, splash). A bolt can come `back`, `bounce`, go `through` walls or
+grow with how `far` it flew; a unit spell can take more `hops`, `join` its
+caster to an ally or `swap` the two; a dash can `leave` something where it
+began; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
 
 ### Sight
@@ -446,12 +469,13 @@ borrows that of another that works like it, and a hero its role's.
 
 ## Limits today
 
-- Two maps, six heroes, one song.
+- Two maps, nine heroes, one song.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
-- Bots play fair but plainly. Between bots a match lasts about 10 minutes
-  on Twin Roads and 12 on High Moor; a few stall for 40 or more. On Twin Roads
-  each hero won between 46% and 54% of 420 matches and each side half; on High
-  Moor the sides won 166 and 154 of 320. How heroes fare between people is not known yet.
+- Bots play fair but plainly. Between bots a match lasts about 10 minutes on
+  Twin Roads and 13 on High Moor; a few stall for 40 or more, and one in some
+  hundreds isn't over after an hour. In 840 matches, half on each map, each
+  hero won between 46% and 55%, and the sides 421 and 419. How heroes fare
+  between people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms and the
   queue (ratings and accounts are kept), and it can't be spread over several machines.
 
@@ -464,7 +488,7 @@ Each works as described above until you say otherwise.
 3. **Leaping shut gates.** Allowed for leaping heroes.
 4. **Pick restrictions.** None: any hero, any number of times. And nothing
    happens to those who leave while picking.
-5. **Match length.** About 10 to 12 minutes, tuned for phones.
+5. **Match length.** About 10 to 13 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
 7. **A licence for this repository.** None is set, so nobody else may use it.

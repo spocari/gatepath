@@ -6,7 +6,7 @@
 	"model": "tarn",
 	"color": "5ad0c8",
 	"size": 0.5,
-	"stats": {"health": 950, "regen": 4, "armor": 32, "ward": 28, "damage": 52, "range": 1.4, "every": 1.2, "windup": 0.3, "speed": 3.7, "sight": 8.5},
+	"stats": {"health": 950, "regen": 4, "armor": 32, "ward": 28, "damage": 55, "range": 1.4, "every": 1.2, "windup": 0.3, "speed": 3.7, "sight": 8.5},
 	"growth": {"health": 84, "regen": 0.4, "armor": 2.8, "ward": 2.4, "damage": 3.4, "every": 0.02},
 	"abilities": [
 		{"id": "undertow", "name": "Undertow", "kind": "direct", "shape": "bolt",

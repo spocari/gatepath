@@ -28,10 +28,12 @@ import (
 //go:embed prelude.js
 var prelude string
 
-// Limits on how long a script may run, at the start and in one tick.
+// Limits on how long a script may run, at the start and in one tick. Going
+// over stops it for the rest of the match, which ruins that, so the limit is
+// far above what a busy machine could hold a good script up for.
 var (
 	StartLimit = 2 * time.Second
-	TickLimit  = 100 * time.Millisecond
+	TickLimit  = time.Second
 )
 
 // ErrDead is returned once a script had to be stopped.

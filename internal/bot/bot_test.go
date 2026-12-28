@@ -167,3 +167,65 @@ func TestBotsDontFollowBlindly(t *testing.T) {
 		}
 	})
 }
+
+// A hook is for getting a friend out of trouble, not for dragging one into it,
+// and isn't thrown away on creeps.
+func TestHaspBotHooksWithSense(t *testing.T) {
+	setup := func(t *testing.T) (*sim.World, *Brain) {
+		t.Helper()
+		set, err := data.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, _, err := mapfile.Load(maps.FS, maps.Default)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := sim.New(set, m, []sim.Seat{{Team: 0, Hero: set.Hero("hasp")}, {Team: 0, Hero: set.Hero("wick")}, {Team: 1, Hero: set.Hero("wick")}}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w, &Brain{}
+	}
+	hooked := func(w *sim.World, b *Brain, id uint16) bool {
+		for range 45 {
+			w.BeginStep()
+			b.Think(w)
+			w.Step()
+			for _, e := range w.Events {
+				if e.Kind == sim.EvLink && e.Unit == id {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, c := range []struct {
+		name string
+		off  float64 // of the friend, towards the enemy
+		want bool
+	}{{"ahead", -5, true}, {"behind", 5, false}} {
+		w, b := setup(t)
+		put(w, 0, west)
+		put(w, 1, west.Add(sim.Vec{Y: c.off}))
+		friend := w.Heroes[1]
+		friend.HP = friend.Stats.Health * 0.3
+		if got := hooked(w, b, friend.ID); got != c.want {
+			t.Errorf("a hurt friend %s: hooked %v", c.name, got)
+		}
+	}
+	w, b := setup(t)
+	put(w, 0, west)
+	put(w, 1, east)
+	put(w, 2, west.Add(sim.Vec{Y: -6}))
+	id := w.SpawnCreep("blade", 1, 0, 0)
+	w.Unit(id).Move.Place(west.Add(sim.Vec{Y: -3}))
+	for range 6 {
+		w.BeginStep()
+		b.Think(w)
+		w.Step()
+	}
+	if w.Heroes[0].Hero.Ready[0] > 0 {
+		t.Error("threw the hook at a creep")
+	}
+}

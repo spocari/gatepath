@@ -1,0 +1,79 @@
+{
+	"id": "hasp",
+	"name": "Hasp",
+	"role": "tank",
+	"text": "An old gate that learned to walk, with a hook on a chain for whoever it wants closer.",
+	"model": "hasp",
+	"color": "e0a060",
+	"size": 0.5,
+	"stats": {"health": 980, "regen": 3.5, "armor": 36, "ward": 24, "damage": 63, "range": 1.4, "every": 1.15, "windup": 0.3, "speed": 3.65, "sight": 8.5},
+	"growth": {"health": 85, "regen": 0.4, "armor": 3.3, "ward": 2.2, "damage": 4.2, "every": 0.022},
+	"abilities": [
+		{"id": "grapnel", "name": "Grapnel", "kind": "direct", "shape": "bolt",
+			"text": "Reel in the first ally or enemy your hook meets, over cliffs too. Hurts enemies, shields allies.",
+			"range": 8, "cooldown": 10, "windup": 0.3, "speed": 15, "radius": 0.45,
+			"foe": [{"damage": 110, "push": -8, "reel": true}, {"slow": 0.25, "dur": 1}],
+			"friend": [{"push": -8, "reel": true}, {"shield": 110, "dur": 3}]},
+		{"id": "portcullis", "name": "Portcullis", "kind": "support", "shape": "around",
+			"text": "Drop bars around you: for 2.5 seconds enemy shots and bolts don't get in, but for those of towers.",
+			"range": 0, "cooldown": 15, "windup": 0, "radius": 2.6, "life": 2.5, "catch": true,
+			"caster": [{"mitigate": 0.2, "dur": 2.5}]},
+		{"id": "gatecrash", "name": "Gatecrash", "kind": "mobility", "shape": "dash",
+			"text": "Charge and knock the first enemy back. Against a wall or cliff it is stunned.",
+			"range": 4.5, "cooldown": 13, "windup": 0.1, "speed": 12, "radius": 0.7,
+			"foe": [{"damage": 60, "push": 3.5, "slam": 1.1}]}
+	],
+	"tiers": [
+		[
+			{"id": "h1a", "name": "Oiled Winch", "text": "Grapnel has 3 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -3}]},
+			{"id": "h1b", "name": "Rust Off", "text": "Quest: take 1500 less damage thanks to armor and ward. Until then you have 5 more armor.",
+				"mods": [{"slot": -1, "path": "armor", "add": 5}],
+				"quest": {"count": "blocked", "goal": 1500, "text": "Another 22 armor and 15 ward.",
+					"mods": [{"slot": -1, "path": "armor", "add": 22}, {"slot": -1, "path": "ward", "add": 15}]}},
+			{"id": "h1c", "name": "Run-Up", "text": "Gatecrash goes 1.5 tiles further.",
+				"mods": [{"slot": 2, "path": "range", "add": 1.5}]}
+		],
+		[
+			{"id": "h2a", "name": "Barbs", "text": "Enemies caught by Grapnel take 20% more damage for 3 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"vulnerable": 0.2, "dur": 3}}]},
+			{"id": "h2b", "name": "Jammed Shut", "text": "Portcullis stays 1.2 seconds longer.",
+				"mods": [{"slot": 1, "path": "life", "add": 1.2}, {"slot": 1, "path": "caster.0.dur", "add": 1.2}]},
+			{"id": "h2c", "name": "Battering Ram", "text": "Whoever Gatecrash knocks against something is stunned 0.6 seconds longer.",
+				"mods": [{"slot": 2, "path": "foe.0.slam", "add": 0.6}]}
+		],
+		[
+			{"id": "h3a", "name": "Safe Hands", "text": "Allies caught by Grapnel are healed for 110.",
+				"mods": [{"slot": 0, "path": "friend", "effect": {"heal": 110}}]},
+			{"id": "h3b", "name": "Come In", "text": "Portcullis shields you and allies in it for 100.",
+				"mods": [{"slot": 1, "path": "friend", "effect": {"shield": 100, "dur": 4}}]},
+			{"id": "h3c", "name": "Follow Through", "text": "Gatecrash does 70 more damage.",
+				"mods": [{"slot": 2, "path": "foe.0.damage", "add": 70}]}
+		],
+		[
+			{"id": "h4a", "name": "Heavy Chain", "text": "Grapnel stuns enemies for 0.7 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"stun": true, "dur": 0.7}}]},
+			{"id": "h4b", "name": "Wide Gate", "text": "Portcullis is a tile wider and has 3 seconds less cooldown.",
+				"mods": [{"slot": 1, "path": "radius", "add": 1}, {"slot": 1, "path": "cooldown", "add": -3}]},
+			{"id": "h4c", "name": "Old Iron", "text": "260 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 260}]}
+		]
+	],
+	"ultimates": [
+		{"id": "allhands", "name": "All Hands", "kind": "ultimate", "shape": "bolt",
+			"text": "Swing an anchor far ahead and reel in everyone in its way: allies shielded, enemies hurt and slowed.",
+			"range": 11, "cooldown": 70, "windup": 0.35, "speed": 15, "radius": 0.9, "pierce": true,
+			"foe": [{"damage": 170, "push": -11, "reel": true}, {"slow": 0.35, "dur": 2}],
+			"friend": [{"push": -11, "reel": true}, {"shield": 200, "dur": 4}],
+			"final": {"id": "hfa", "name": "Aweigh", "text": "All Hands stuns enemies for a second and does 80 more damage.",
+				"mods": [{"slot": 3, "path": "foe", "effect": {"stun": true, "dur": 1}}, {"slot": 3, "path": "foe.0.damage", "add": 80}]}},
+		{"id": "ironkeep", "name": "Iron Keep", "kind": "ultimate", "shape": "around",
+			"text": "For 5 seconds enemy shots don't get in to you and those close by, and all of you take a quarter less damage.",
+			"range": 0, "cooldown": 80, "windup": 0.1, "radius": 4.5, "life": 5, "catch": true,
+			"friend": [{"mitigate": 0.25, "dur": 5}],
+			"final": {"id": "hfb", "name": "Well Provisioned", "text": "Iron Keep heals you and allies there for 45 a second.",
+				"mods": [{"slot": 3, "path": "friend.0.regen", "add": 45}]}}
+	],
+	"feature": {"id": "hfc", "name": "Long Chain", "text": "Grapnel reaches 3 tiles further and does 60 more damage.",
+		"mods": [{"slot": 0, "path": "range", "add": 3}, {"slot": 0, "path": "foe.0.push", "add": -3}, {"slot": 0, "path": "friend.0.push", "add": -3}, {"slot": 0, "path": "foe.0.damage", "add": 60}]}
+}

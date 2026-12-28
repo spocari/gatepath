@@ -108,6 +108,11 @@ func (g *Grid) AddGate(team, x0, y0, x1, y1 int) int {
 
 func (g *Grid) in(x, y int) bool { return x >= 0 && y >= 0 && x < g.W && y < g.H }
 
+// Outside reports whether p is beyond the map's edge.
+func (g *Grid) Outside(p Vec) bool {
+	return p.X < 0 || p.Y < 0 || p.X >= float64(g.W) || p.Y >= float64(g.H)
+}
+
 // HeightAt is the height of the tile (x, y); outside the map is wall.
 func (g *Grid) HeightAt(x, y int) float64 {
 	if !g.in(x, y) {
@@ -169,12 +174,18 @@ func (g *Grid) canStep(team, x0, y0, x1, y1 int) bool {
 // they can walk. It is the same for all, so one path fits everyone.
 const Radius = 0.32
 
+// corners are those of the square a unit takes up, a hair smaller so that one
+// right at a tile's edge isn't on the next tile, whichever side that is on.
+var corners = [4]Vec{{-Radius + hair, -Radius + hair}, {Radius - hair, -Radius + hair}, {-Radius + hair, Radius - hair}, {Radius - hair, Radius - hair}}
+
+const hair = 1e-6
+
 // Fits reports whether a unit of team can stand at p: the ground under all of
 // it is open and nowhere steps by more than StepUp. As a unit is wider than
 // one step of its walk, that also keeps it from walking over an edge.
 func (g *Grid) Fits(team int, p Vec) bool {
 	lo, hi := math.Inf(1), math.Inf(-1)
-	for _, c := range [4]Vec{{-Radius, -Radius}, {Radius, -Radius}, {-Radius, Radius}, {Radius, Radius}} {
+	for _, c := range corners {
 		x, y := int(math.Floor(p.X+c.X)), int(math.Floor(p.Y+c.Y))
 		if !g.open(team, x, y) {
 			return false
@@ -183,6 +194,31 @@ func (g *Grid) Fits(team int, p Vec) bool {
 		lo, hi = min(lo, h), max(hi, h)
 	}
 	return hi-lo <= StepUp
+}
+
+// Clear reports whether nothing but the height of the ground keeps a unit of
+// team from being at p: something carried through the air can pass there.
+func (g *Grid) Clear(team int, p Vec) bool {
+	for _, c := range corners {
+		if !g.open(team, int(math.Floor(p.X+c.X)), int(math.Floor(p.Y+c.Y))) {
+			return false
+		}
+	}
+	return true
+}
+
+// Bounce is the direction something going from a by d takes on after the wall
+// it ran into.
+func (g *Grid) Bounce(a, d Vec) Vec {
+	x := g.At(Vec{a.X + d.X, a.Y}) == Wall
+	y := g.At(Vec{a.X, a.Y + d.Y}) == Wall
+	if x || !y { // both ways, for a corner met head on
+		d.X = -d.X
+	}
+	if y || !x {
+		d.Y = -d.Y
+	}
+	return d
 }
 
 // Slide moves a unit of team from p by d, sliding along what is in the way,
@@ -270,21 +306,35 @@ const SeeUp = 0.6
 
 // Sees reports whether an eye at a sees the ground at b. Walls and ground
 // higher than the eye are in the way. Distance is the caller's business.
+//
+// What goes right along the edge between tiles sees if one of them lets it.
+// Were the edge to belong to one side, a team would see more than the other:
+// towers and the corners of paths are in the middle of tiles, so edges are met
+// often.
 func (g *Grid) Sees(a, b Vec) bool {
-	eye := g.At(a) + SeeUp
-	d := b.Sub(a)
-	n := int(math.Ceil(d.Len() / 0.45))
-	lx, ly := int(math.Floor(a.X)), int(math.Floor(a.Y))
+	eye := g.low(a) + SeeUp
+	n := int(math.Ceil(b.Sub(a).Len() / 0.45))
 	for i := 1; i <= n; i++ {
-		q := a.Lerp(b, float64(i)/float64(n))
-		x, y := int(math.Floor(q.X)), int(math.Floor(q.Y))
-		if x == lx && y == ly {
-			continue
-		}
-		lx, ly = x, y
-		if g.HeightAt(x, y) > eye {
+		if g.low(a.Lerp(b, float64(i)/float64(n))) > eye {
 			return false
 		}
 	}
 	return true
+}
+
+// low is the height of the lowest tile that p is on or at the edge of.
+func (g *Grid) low(p Vec) float64 {
+	x0, x1 := int(math.Floor(p.X-hair)), int(math.Floor(p.X+hair))
+	y0, y1 := int(math.Floor(p.Y-hair)), int(math.Floor(p.Y+hair))
+	h := g.HeightAt(x0, y0)
+	if x1 != x0 {
+		h = min(h, g.HeightAt(x1, y0))
+	}
+	if y1 != y0 {
+		h = min(h, g.HeightAt(x0, y1))
+		if x1 != x0 {
+			h = min(h, g.HeightAt(x1, y1))
+		}
+	}
+	return h
 }

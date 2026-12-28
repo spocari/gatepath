@@ -23,6 +23,7 @@ type Rules struct {
 	SnapshotRate int     `json:"snapshotRate"` // snapshots a second to each client
 	TeamSize     int     `json:"teamSize"`
 	PickTime     float64 `json:"pickTime"`     // seconds to pick a hero before a match
+	SplashRadius float64 `json:"splashRadius"` // how far around a target basic attacks that splash reach
 	NoticeRadius float64 `json:"noticeRadius"` // how close heroes and buildings notice someone hidden
 	ShoveSpeed   float64 `json:"shoveSpeed"`   // of being pushed or pulled, tiles a second
 
@@ -122,6 +123,10 @@ type Effect struct {
 	Push   float64 `json:"push,omitempty"` // tiles away from the source; negative pulls, but never past it
 	// Missing is spell damage: this share of the health the target has lost.
 	Missing float64 `json:"missing,omitempty"`
+	Reel    bool    `json:"reel,omitempty"`    // Push goes over cliffs too, though not through walls and shut gates
+	Slam    float64 `json:"slam,omitempty"`    // pushed against something, it is stunned for so many seconds
+	Cleanse bool    `json:"cleanse,omitempty"` // ends everything harmful on it
+	Hurry   float64 `json:"hurry,omitempty"`   // seconds off what its abilities still have to wait
 
 	Dur         float64 `json:"dur,omitempty"`
 	Shield      float64 `json:"shield,omitempty"`
@@ -145,6 +150,9 @@ type Effect struct {
 	Silence     bool    `json:"silence,omitempty"` // can't cast
 	Hide        bool    `json:"hide,omitempty"`    // unseen by the enemy except close up, until it strikes or casts
 	Undying     bool    `json:"undying,omitempty"` // stops at 1 health
+	Sleep       bool    `json:"sleep,omitempty"`   // a stun that ends with the next damage
+	Reach       float64 `json:"reach,omitempty"`   // tiles further for basic attacks
+	Splash      float64 `json:"splash,omitempty"`  // share of each basic attack that hits those around the target too
 	Rebirth     float64 `json:"rebirth,omitempty"` // dying uses it up instead, and leaves this share of health
 }
 
@@ -168,9 +176,15 @@ type Ability struct {
 	Interval float64 `json:"interval,omitempty"` // between pulses
 	Land     float64 `json:"land,omitempty"`     // dash: radius Foe and Friend reach where it ends; trap: the same when it springs
 	Back     bool    `json:"back,omitempty"`     // a bolt comes back to the caster, reaching everyone again
+	Bounce   int     `json:"bounce,omitempty"`   // a bolt goes back off this many walls
+	Through  bool    `json:"through,omitempty"`  // a bolt goes on through walls
+	Far      float64 `json:"far,omitempty"`      // a bolt does this much more, as a share, for each tile it has flown
 	Hops     int     `json:"hops,omitempty"`     // unit: goes on to this many more of the same side,
 	Hop      float64 `json:"hop,omitempty"`      // each within this far of the last
 	Join     bool    `json:"join,omitempty"`     // unit: the caster springs to an ally's side, at Speed
+	Swap     bool    `json:"swap,omitempty"`     // unit: the caster and an ally change places
+	Leave    float64 `json:"leave,omitempty"`    // dash: Foe and Friend are for those within this far of where it began, Pulses times
+	Catch    bool    `json:"catch,omitempty"`    // around: for Life, stops what enemies shoot into it, but for towers
 	Life     float64 `json:"life,omitempty"`     // trap: seconds it lies there for an enemy hero to come within Radius
 
 	Foe    []Effect `json:"foe,omitempty"`    // to enemies it reaches
@@ -363,6 +377,12 @@ func (h *Hero) check(r *Rules) error {
 			}
 		default:
 			return fmt.Errorf("ability %s has shape %q", a.ID, a.Shape)
+		}
+		if a.Leave > 0 && a.Land > 0 {
+			return fmt.Errorf("dash %s can't both leave and land", a.ID)
+		}
+		if a.Catch && (a.Shape != "around" || a.Life <= 0 || a.Radius <= 0) {
+			return fmt.Errorf("%s catches: it needs to be around, with life and radius", a.ID)
 		}
 		if (a.Shape == "bolt" || a.Shape == "dash" || a.Join) && a.Speed <= 0 {
 			return fmt.Errorf("ability %s needs speed", a.ID)

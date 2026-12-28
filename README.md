@@ -18,7 +18,7 @@ the core. "Gatepath" is a working title.
 - Players are rated, and matched with others near their rating. Accounts carry
   a rating between devices; guests can play too.
 - Players can host custom games on their own machine, relayed by the lobby.
-- Two maps, each with a script; two heroes for each role; bots.
+- Two maps, each with a script; three heroes for each role; bots.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.
 - Heroes are picked in a lobby of 30 seconds before each match.
 

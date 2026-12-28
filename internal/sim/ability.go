@@ -31,7 +31,7 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 		return NoSuch
 	case !u.Alive || u.eff.stun || u.eff.silence || u.eff.taunt != 0 || u.shove != (Vec{}) || h.dash != nil || h.cast != nil:
 		return Busy
-	case (ab.Shape == "dash" || ab.Join) && u.eff.root:
+	case (ab.Shape == "dash" || ab.Join || ab.Swap) && u.eff.root:
 		return Busy
 	case h.Ready[slot] > 0:
 		return NotReady
@@ -75,14 +75,14 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 }
 
 // Takes reports whether v can be the target of u's ability on a unit:
-// allied heroes for what helps, creeps too for springing to; whoever can be
+// allied heroes for what helps, creeps too for springing to or changing places; whoever can be
 // attacked, but no building, for what hurts.
 func (w *World) Takes(u, v *Unit, ab *data.Ability) bool {
 	if v.Kind.Structure() {
 		return false
 	}
 	if v.Team == u.Team {
-		return len(ab.Friend) > 0 && (v.Hero != nil || ab.Join)
+		return len(ab.Friend) > 0 && (v.Hero != nil || ab.Join || ab.Swap)
 	}
 	return len(ab.Foe) > 0 && w.CanTarget(u, v)
 }
@@ -112,25 +112,22 @@ func (w *World) release(u *Unit, c casting) {
 	}
 	switch ab.Shape {
 	case "bolt":
-		w.shoot(&Projectile{Team: u.Team, Src: u.ID, Look: tag, Pos: u.Pos(), Dir: dir, Speed: ab.Speed,
-			Left: ab.Range, ab: &ab, scale: k})
+		look := tag
+		if c.slot == 3 {
+			look += uint8(max(h.Ult, 0)) // so that clients can tell the two apart
+		}
+		w.shoot(&Projectile{Team: u.Team, Src: u.ID, Look: look, Pos: u.Pos(), Dir: dir, Speed: ab.Speed,
+			Left: ab.Range, bounces: ab.Bounce, ab: &ab, scale: k})
 	case "area", "around":
 		f := &Field{Team: u.Team, Src: u.ID, Slot: uint8(c.slot), Pos: c.aim, ab: ab, scale: k,
-			next: ab.Delay, left: max(1, ab.Pulses), follow: ab.Shape == "around"}
+			next: ab.Delay, left: max(1, ab.Pulses), life: ab.Life, follow: ab.Shape == "around"}
 		if f.follow {
 			f.Pos = u.Pos()
 		}
 		if ab.Radius <= 0 {
 			return
 		}
-		w.nextShot()
-		f.ID = w.nextID
-		if f.next <= 0 {
-			w.pulse(f)
-		}
-		if f.left > 0 {
-			w.Fields = append(w.Fields, f)
-		}
+		w.lay(f)
 	case "trap":
 		w.nextShot()
 		w.Fields = append(w.Fields, &Field{ID: w.nextID, Team: u.Team, Src: u.ID, Slot: uint8(c.slot),
@@ -148,6 +145,15 @@ func (w *World) release(u *Unit, c casting) {
 				h.dash = &dashing{slot: c.slot, ab: data.Ability{Leap: true, Speed: ab.Speed}, dir: d.Norm(), left: far, scale: k}
 			}
 		}
+		if ab.Swap && v.Alive {
+			a, b := u.Pos(), v.Pos()
+			for _, x := range []*Unit{u, v} {
+				x.Move.Clear()
+				x.Swing, x.shove = 0, Vec{}
+			}
+			u.Move.Place(w.Grid.Nearest(u.Team, b))
+			v.Move.Place(w.Grid.Nearest(v.Team, a))
+		}
 	case "dash":
 		far := ab.Range
 		if ab.Leap {
@@ -159,8 +165,26 @@ func (w *World) release(u *Unit, c casting) {
 				dir, far = d.Norm(), d.Len()
 			}
 		}
+		if ab.Leave > 0 {
+			on := ab
+			on.Radius = ab.Leave
+			w.lay(&Field{Team: u.Team, Src: u.ID, Slot: uint8(c.slot), Pos: u.Pos(), ab: on, scale: k,
+				next: ab.Delay, left: max(1, ab.Pulses)})
+		}
 		u.Move.Clear()
 		h.dash = &dashing{slot: c.slot, ab: ab, dir: dir, left: far, scale: k}
+	}
+}
+
+// lay puts a field on the ground, for as long as there is something to it.
+func (w *World) lay(f *Field) {
+	w.nextShot()
+	f.ID = w.nextID
+	if f.next <= 0 {
+		w.pulse(f)
+	}
+	if f.left > 0 || f.life > 0 {
+		w.Fields = append(w.Fields, f)
 	}
 }
 
@@ -227,10 +251,11 @@ func (w *World) stepFields() {
 			}
 		}
 		f.next -= w.Dt
-		if f.next <= 1e-9 {
+		f.life -= w.Dt
+		if f.left > 0 && f.next <= 1e-9 {
 			w.pulse(f)
 		}
-		if f.left > 0 {
+		if f.left > 0 || f.life > 0 {
 			keep = append(keep, f)
 		}
 	}
@@ -279,7 +304,7 @@ func (w *World) stepDash(u *Unit) {
 	u.Move.Place(to)
 	d.left -= step
 	end := d.left <= 1e-6 || !d.ab.Leap && to.Dist(from) < step*0.3
-	if !d.ab.Leap && d.ab.Land == 0 && len(d.ab.Foe) > 0 {
+	if !d.ab.Leap && d.ab.Land == 0 && d.ab.Leave == 0 && len(d.ab.Foe) > 0 {
 		for _, v := range w.along(from, to, d.ab.Radius) {
 			if v.Team == u.Team || v.Kind.Structure() || has(d.hit, v.ID) {
 				continue

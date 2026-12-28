@@ -494,7 +494,11 @@ func (m *Match) see(team int) *proto.Snapshot {
 	}
 	for _, f := range w.Fields {
 		if f.Team == team || !f.Trap() && w.TeamSees(team, f.Pos) {
-			s.Fields = append(s.Fields, proto.Field{ID: f.ID, Team: uint8(f.Team), Hero: hero(f.Src), Slot: f.Slot, Pos: f.Pos, Radius: f.Radius()})
+			slot := f.Slot
+			if u := w.Unit(f.Src); slot == 3 && u != nil && u.Hero != nil {
+				slot += uint8(max(u.Hero.Ult, 0)) // which of the two
+			}
+			s.Fields = append(s.Fields, proto.Field{ID: f.ID, Team: uint8(f.Team), Hero: hero(f.Src), Slot: slot, Pos: f.Pos, Radius: f.Radius()})
 		}
 	}
 	for i := range w.Points {
