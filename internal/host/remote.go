@@ -2,8 +2,6 @@ package host
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,11 +54,7 @@ func recvControl(ctx context.Context, c transport.Conn) (m Control, err error) {
 }
 
 // Ticket makes a random name nobody can guess.
-func Ticket() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}
+func Ticket() string { return proto.NewSession() }
 
 // Remote is the lobby's side of a player's machine.
 type Remote struct {
@@ -276,7 +270,7 @@ func Offer(ctx context.Context, address, name string, l *Local, code func(string
 	for {
 		select {
 		case err := <-ended:
-			return err
+			return fmt.Errorf("lost the lobby: %w", err)
 		case r := <-over:
 			delete(running, r.ID)
 			_ = sendControl(c, Control{Type: "over", ID: r.ID, Result: &r})

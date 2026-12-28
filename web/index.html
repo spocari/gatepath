@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gatepath</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#141820">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+html, body {
+	margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+	background: #141820; color: #c8d0da; font: 15px/1.5 system-ui, sans-serif;
+	touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+canvas { image-rendering: pixelated; touch-action: none; }
+#load {
+	position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+	gap: 18px; padding: 24px; text-align: center; background: #141820;
+}
+#load h1 { margin: 0; color: #ffe6a0; letter-spacing: .12em; font-size: 28px; }
+#bar { width: min(240px, 70vw); height: 6px; background: #232c3a; }
+#bar i { display: block; height: 100%; width: 0; background: #4aa3ff; }
+#load button { font: inherit; color: inherit; background: #2b4c7e; border: 1px solid #4aa3ff; padding: 12px 28px; }
+#insets {
+	position: fixed; visibility: hidden; pointer-events: none;
+	padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="insets"></div>
+<div id="load">
+	<h1>GATEPATH</h1>
+	<div id="bar"><i></i></div>
+	<div id="say">Loading</div>
+	<button id="again" hidden>Reload</button>
+</div>
+<script src="wasm_exec.js"></script>
+<script>
+'use strict';
+const at = id => document.getElementById(id);
+
+// The client asks for this: room a notch or home bar takes, top and bottom.
+window.gatepathInsets = () => {
+	const s = getComputedStyle(at('insets'));
+	return [Math.round(parseFloat(s.paddingTop)) || 0, Math.round(parseFloat(s.paddingBottom)) || 0];
+};
+
+// Long presses, pinches and swipes belong to the game.
+for (const e of ['contextmenu', 'gesturestart', 'dblclick'])
+	document.addEventListener(e, x => x.preventDefault(), { passive: false });
+
+function stop(text) {
+	at('load').hidden = false;
+	at('bar').hidden = true;
+	at('say').textContent = text;
+	at('again').hidden = false;
+}
+at('again').onclick = () => location.reload();
+
+// counted passes a download on and moves the bar as it goes by.
+function counted(res) {
+	const all = Number(res.headers.get('X-Full-Length') || res.headers.get('Content-Length'));
+	if (!res.body || !window.TransformStream) return res;
+	let got = 0;
+	const body = res.body.pipeThrough(new TransformStream({
+		transform(part, out) {
+			got += part.byteLength;
+			if (all) at('bar').firstChild.style.width = Math.min(100, 100 * got / all) + '%';
+			out.enqueue(part);
+		},
+	}));
+	return new Response(body, { headers: { 'Content-Type': 'application/wasm' } });
+}
+
+async function start() {
+	if (!window.WebAssembly) return stop('This browser is too old for the game: it has no WebAssembly.');
+	const go = new Go();
+	const ask = new URLSearchParams(location.search);
+	go.argv = ['client'];
+	for (const k of ['name', 'hero']) if (ask.get(k)) go.argv.push('-' + k + '=' + ask.get(k));
+	if (ask.has('bots')) go.argv.push('-bots');
+	let made;
+	try {
+		const res = await fetch('client.wasm');
+		if (!res.ok) throw new Error('the server answered ' + res.status);
+		made = WebAssembly.instantiateStreaming
+			? await WebAssembly.instantiateStreaming(counted(res), go.importObject)
+			: await WebAssembly.instantiate(await counted(res).arrayBuffer(), go.importObject);
+	} catch (e) {
+		console.error(e);
+		return stop('The game could not be loaded: ' + e.message);
+	}
+	at('load').hidden = true;
+	try {
+		await go.run(made.instance);
+	} catch (e) {
+		console.error(e);
+	}
+	stop('The game stopped. The browser console says why.');
+}
+start();
+</script>
+</body>
+</html>

@@ -47,6 +47,8 @@ type Client struct {
 	mover   nav.Mover
 	order   nav.Order
 	off     nav.Vec // what is left of the last correction, fading out
+	was     nav.Vec // Me one tick ago
+	alpha   float64 // how far drawing is between the last tick and the next
 	facing  float64
 	walking bool
 
@@ -164,8 +166,13 @@ func (c *Client) Update(order nav.Order) {
 	if c.Err != nil || len(c.snaps) == 0 {
 		return
 	}
+	c.alpha = 0
+	c.was = c.Me()
 	c.advance()
 	c.predict(order)
+	if c.was.Dist(c.Me()) > 2 {
+		c.was = c.Me()
+	}
 	if c.seq%30 == 1 {
 		_ = c.conn.SendDatagram(proto.Encode(&proto.Ping{Sent: uint32(time.Since(c.started).Milliseconds())}))
 	}
@@ -320,7 +327,7 @@ func (c *Client) advance() {
 		c.clock += d * 0.05
 	}
 	// Forget what is behind, but for the one just before.
-	for len(c.snaps) > 2 && float64(c.snaps[1].Tick) <= c.clock {
+	for len(c.snaps) > 2 && float64(c.snaps[1].Tick) <= c.clock-1 {
 		c.snaps = c.snaps[1:]
 	}
 }
@@ -465,8 +472,15 @@ func (c *Client) CanHurt(u *proto.Unit) bool {
 	return u.Kind != 4 || c.Last().Exposed>>u.Team&1 != 0
 }
 
-// Me is where to draw the player's own hero.
+// Me is where the player's own hero is.
 func (c *Client) Me() nav.Vec { return c.mover.Pos.Add(c.off) }
+
+// Between says how far, 0 to 1, the time of drawing is from the last Update
+// to the next, for screens faster than the tick rate.
+func (c *Client) Between(a float64) { c.alpha = a }
+
+// MeDrawn is where to draw the player's own hero.
+func (c *Client) MeDrawn() nav.Vec { return c.was.Lerp(c.Me(), c.alpha) }
 
 // Units are the units to draw now, between snapshots, the player's own hero
 // where it is predicted to be.
@@ -491,7 +505,7 @@ func (c *Client) Units() []proto.Unit {
 			if n := c.find(me); n != nil {
 				u = *n
 			}
-			u.Pos = c.Me()
+			u.Pos = c.MeDrawn()
 			u.Bits &^= proto.BitWalk
 			if c.walking {
 				u.Bits |= proto.BitWalk
@@ -534,9 +548,10 @@ func (c *Client) Fields() []proto.Field {
 // it is between them.
 func (c *Client) around() (a, b *proto.Snapshot, t float64) {
 	a, b = c.snaps[0], c.snaps[0]
+	now := c.clock - 1 + c.alpha
 	for _, s := range c.snaps {
 		b = s
-		if float64(s.Tick) > c.clock {
+		if float64(s.Tick) > now {
 			break
 		}
 		a = s
@@ -544,7 +559,7 @@ func (c *Client) around() (a, b *proto.Snapshot, t float64) {
 	if b.Tick <= a.Tick {
 		return a, b, 1
 	}
-	return a, b, max(0, min(1, (c.clock-float64(a.Tick))/float64(b.Tick-a.Tick)))
+	return a, b, max(0, min(1, (now-float64(a.Tick))/float64(b.Tick-a.Tick)))
 }
 
 func turn(a, b, t float64) float64 {

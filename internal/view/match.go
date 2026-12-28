@@ -1,0 +1,1078 @@
+package view
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"math"
+	"sort"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"gatepath/internal/data"
+	"gatepath/internal/nav"
+	"gatepath/internal/netclient"
+	"gatepath/internal/proto"
+	"gatepath/internal/sim"
+)
+
+var (
+	usCol    = color.RGBA{74, 163, 255, 255}
+	themCol  = color.RGBA{255, 138, 60, 255}
+	meCol    = color.RGBA{126, 230, 120, 255}
+	healCol  = color.RGBA{126, 240, 130, 255}
+	spellCol = color.RGBA{206, 150, 255, 255}
+	basicCol = color.RGBA{255, 240, 220, 255}
+	painCol  = color.RGBA{255, 92, 84, 255}
+	goldCol  = color.RGBA{255, 214, 102, 255}
+)
+
+// heroCol is the colour of a hero's magic.
+func heroCol(set *data.Set, i int) color.RGBA {
+	if i < 0 || i >= len(set.Heroes) {
+		return color.RGBA{220, 220, 220, 255}
+	}
+	switch set.Heroes[i].Role {
+	case "tank":
+		return color.RGBA{198, 160, 110, 255}
+	case "support":
+		return color.RGBA{255, 236, 150, 255}
+	}
+	return color.RGBA{255, 120, 60, 255}
+}
+
+// aiming is an ability button being held, or a key.
+type aiming struct {
+	slot   int
+	p      *pointer // nil for keys
+	cancel bool
+}
+
+// matchScene is a match being played.
+type matchScene struct {
+	a      *App
+	c      *netclient.Client
+	cam    camera
+	ground terrain
+	fog    fog
+	fx     effects
+	hud    *hud
+
+	order   nav.Order
+	stick   *pointer
+	aim     *aiming
+	attack  *pointer // the attack button being held
+	peek    *nav.Vec // looking elsewhere through the minimap
+	lookFor uint16   // whom the attack button chose
+	ticks   int
+	half    bool
+	shake   float64
+	units   []proto.Unit
+	names   map[uint16]string
+	over    int // winner, -1 before the end
+	overFor int
+	said    []saying
+	feed    []saying
+}
+
+type saying struct {
+	text string
+	col  color.RGBA
+	left float64
+}
+
+func newMatch(a *App, c *netclient.Client) *matchScene {
+	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}}
+	v := c.Welcome.Map.View
+	turns := v.Turns
+	if v.Flip && c.Team == 1 {
+		turns += 2
+	}
+	m.cam = camera{mw: float64(c.Grid.W), mh: float64(c.Grid.H), turns: turns & 3}
+	m.ground = terrain{g: c.Grid, cam: &m.cam}
+	var lanes [][]nav.Vec
+	for _, l := range c.Welcome.Map.Lanes {
+		var ps []nav.Vec
+		for _, p := range l.Path {
+			ps = append(ps, p.Vec())
+		}
+		lanes = append(lanes, ps)
+	}
+	m.ground.roads(lanes)
+	m.fog = fog{g: c.Grid, cam: &m.cam}
+	for _, s := range c.Welcome.Seats {
+		m.names[s.Unit] = s.Name
+	}
+	m.hud = newHUD(m)
+	return m
+}
+
+func (m *matchScene) say(text string, col color.RGBA) {
+	m.said = append(m.said, saying{text, col, 3.2})
+	if len(m.said) > 3 {
+		m.said = m.said[1:]
+	}
+}
+
+func (m *matchScene) news(text string, col color.RGBA) {
+	m.feed = append(m.feed, saying{text, col, 6})
+	if len(m.feed) > 4 {
+		m.feed = m.feed[1:]
+	}
+}
+
+// update runs at 60 a second; the match goes at its own tick rate, half
+// that.
+func (m *matchScene) update() {
+	m.cam.fit(m.a.w, m.a.h)
+	m.hud.update()
+	m.control()
+	m.half = !m.half
+	if m.half {
+		m.tick()
+		m.c.Between(0)
+	} else {
+		m.c.Between(0.5)
+	}
+	m.units = m.c.Units()
+	at := m.c.MeDrawn()
+	if m.peek != nil {
+		at = *m.peek
+	}
+	m.cam.follow(at, m.ticks <= 2)
+	m.fx.update(1.0 / 60)
+	m.shake *= 0.86
+	for _, l := range []*[]saying{&m.said, &m.feed} {
+		keep := (*l)[:0]
+		for _, s := range *l {
+			if s.left -= 1.0 / 60; s.left > 0 {
+				keep = append(keep, s)
+			}
+		}
+		*l = keep
+	}
+}
+
+func (m *matchScene) tick() {
+	m.ticks++
+	c := m.c
+	if m.order.Kind == nav.Point && c.Me().Dist(m.order.At) < 0.15 {
+		m.order = nav.Order{}
+	}
+	if m.order.Kind == nav.Attack && m.unit(m.order.Target) == nil {
+		m.order = nav.Order{}
+	}
+	c.Update(m.order)
+	for _, e := range c.Events() {
+		m.event(&e)
+	}
+	if c.Refused != "" {
+		m.say(refusals[c.Refused], painCol)
+		m.a.snd.play("no", 0.6)
+		c.Refused = ""
+	}
+	if m.over >= 0 {
+		m.overFor++
+	}
+	last := c.Last()
+	if last == nil {
+		return
+	}
+	if m.ticks%6 == 0 {
+		var eyes []eye
+		foes := 0
+		for i := range m.units {
+			u := &m.units[i]
+			if int(u.Team) != c.Team {
+				if u.Kind == uint8(sim.Hero) && u.Pos.Dist(c.Me()) < 10 {
+					foes++
+				}
+				continue
+			}
+			s := 0.0
+			switch {
+			case u.ID == m.me():
+				s = c.Abil.Base.Sight
+			case u.Kind == uint8(sim.Hero):
+				s = c.Set.Heroes[u.Type].Stats.Sight
+			default:
+				s = c.Set.Units[u.Type].Sight
+			}
+			eyes = append(eyes, eye{u.Pos, s})
+		}
+		m.fog.update(eyes)
+		m.a.snd.intensity(min(1, float64(foes)*0.5))
+	}
+	if m.ticks%300 == 0 {
+		m.a.models.forget(m.ticks)
+	}
+}
+
+var refusals = map[string]string{"not ready": "Not ready yet", "no target": "No target", "out of range": "Out of range",
+	"can't act": "Can't do that now", "not learned": "Not learned yet"}
+
+func (m *matchScene) me() uint16 { return m.c.Welcome.Seats[m.c.Welcome.Seat].Unit }
+
+func (m *matchScene) unit(id uint16) *proto.Unit {
+	for i := range m.units {
+		if m.units[i].ID == id {
+			return &m.units[i]
+		}
+	}
+	return nil
+}
+
+// loud is how loud something is from how far off it is.
+func (m *matchScene) loud(p nav.Vec) float64 { return max(0, 1-p.Dist(m.c.Me())/13) }
+
+func (m *matchScene) event(e *proto.Event) {
+	me := m.me()
+	snd := m.a.snd
+	u := m.unit(e.Unit)
+	seat := func(id uint16) *proto.Seat {
+		for i := range m.c.Welcome.Seats {
+			if s := &m.c.Welcome.Seats[i]; s.Unit == id {
+				return s
+			}
+		}
+		return nil
+	}
+	sideCol := func(team int) color.RGBA {
+		if team == m.c.Team {
+			return usCol
+		}
+		return themCol
+	}
+	switch sim.EventKind(e.Kind) {
+	case sim.EvHit:
+		col, n := basicCol, 3
+		if e.Arg == 1 {
+			col, n = spellCol, 6
+		}
+		if e.Unit == me {
+			m.fx.number(e.Pos, fmt.Sprintf("-%.0f", e.Value), painCol, e.Value >= 150)
+			m.shake = min(6, m.shake+e.Value/60)
+		} else if e.Src == me {
+			m.fx.number(e.Pos, fmt.Sprintf("%.0f", e.Value), col, e.Value >= 150)
+		}
+		m.fx.burst(e.Pos, n, 2, col)
+		if e.Unit == me || e.Src == me {
+			snd.play("hit", 0.6)
+		} else {
+			snd.play("hit", 0.25*m.loud(e.Pos))
+		}
+	case sim.EvHeal:
+		if e.Value >= 1 {
+			m.fx.number(e.Pos, fmt.Sprintf("+%.0f", e.Value), healCol, false)
+			snd.play("heal", 0.5*m.loud(e.Pos))
+		}
+	case sim.EvSwing:
+		name := "swing"
+		if u != nil {
+			switch {
+			case u.Kind >= uint8(sim.Tower):
+				name = "tower"
+			case u.Kind == uint8(sim.Hero) && m.c.Set.Heroes[u.Type].Stats.Shot > 0:
+				name = "shot"
+			}
+		}
+		snd.play(name, 0.6*m.loud(e.Pos))
+	case sim.EvCast:
+		if s := seat(e.Unit); s != nil && u != nil {
+			m.fx.ring(u.Pos, 0.9, heroCol(m.c.Set, s.Hero), 0.3, false)
+			name := "cast"
+			if e.Arg == 2 {
+				name = "dash"
+			} else if e.Arg == 3 {
+				name = "ult"
+			}
+			snd.play(name, 0.8*m.loud(u.Pos))
+		}
+	case sim.EvBlast:
+		hero := -1
+		if s := seat(e.Src); s != nil {
+			hero = s.Hero
+		}
+		m.fx.ring(e.Pos, e.Value, heroCol(m.c.Set, hero), 0.45, true)
+		m.fx.burst(e.Pos, 8, e.Value*1.5, heroCol(m.c.Set, hero))
+		snd.play("blast", 0.6*m.loud(e.Pos))
+	case sim.EvDeath:
+		if s := seat(e.Unit); s != nil {
+			k := seat(e.Src)
+			switch {
+			case k != nil:
+				m.news(k.Name+" beat "+s.Name, sideCol(k.Team))
+			default:
+				m.news(s.Name+" fell", sideCol(1-s.Team))
+			}
+			if e.Unit == me {
+				snd.play("death", 1)
+				m.order, m.aim = nav.Order{}, nil
+			} else if e.Src == me {
+				snd.play("kill", 1)
+				m.say("You beat "+s.Name, goldCol)
+			}
+		}
+		if e.Pos != (nav.Vec{}) {
+			m.fx.burst(e.Pos, 14, 3, color.RGBA{230, 220, 200, 255})
+			if m.wasWork(e.Unit) {
+				m.fx.burst(e.Pos, 50, 5, color.RGBA{150, 145, 140, 255})
+				m.shake = min(8, m.shake+6*m.loud(e.Pos))
+				snd.play("fall", max(0.35, m.loud(e.Pos)))
+			}
+		}
+	case sim.EvLevel:
+		if u != nil {
+			m.fx.ring(u.Pos, 1.2, goldCol, 0.6, true)
+		}
+		if e.Unit == me {
+			snd.play("level", 0.8)
+		}
+	case sim.EvQuest:
+		if e.Unit == me {
+			if q := m.c.Upgrade(e.Text); q != nil {
+				m.say("Quest done: "+q.Name, goldCol)
+			}
+			snd.play("quest", 1)
+		}
+	case sim.EvGate:
+		snd.play("gate", 0.8)
+	case sim.EvExposed:
+		if int(e.Arg) == m.c.Team {
+			m.say("Your core can be attacked", painCol)
+		} else {
+			m.say("Their core is open. Attack it", goldCol)
+		}
+		snd.play("ult", 0.8)
+	case sim.EvAnnounce:
+		m.say(e.Text, color.RGBA{240, 236, 220, 255})
+	case sim.EvEnd:
+		m.over = int(e.Arg)
+		if m.over == m.c.Team {
+			snd.play("win", 1)
+		} else {
+			snd.play("lose", 1)
+		}
+	case sim.EvRespawn:
+		m.fx.ring(e.Pos, 1.5, usCol, 0.6, true)
+	}
+}
+
+// wasWork reports whether an id is one of the buildings, whose snapshot
+// entry may be gone by now.
+func (m *matchScene) wasWork(id uint16) bool {
+	u := m.unit(id)
+	return u != nil && u.Kind >= uint8(sim.Tower)
+}
+
+// Controls. Fingers: the left thumb is a stick wherever it lands, the
+// buttons on the right cast; dragging from one aims it. Tapping the ground
+// walks there, tapping an enemy attacks it. Mouse: the right button walks
+// and attacks, Q W E R cast at the cursor, A attacks along the way.
+
+func (m *matchScene) alive() bool {
+	l := m.c.Last()
+	return l != nil && l.Self.Alive && m.over < 0
+}
+
+func (m *matchScene) control() {
+	in := &m.a.in
+	if m.stick != nil && m.stick.up {
+		if m.stick.tap() {
+			m.goTo(m.stick.x, m.stick.y, false)
+		} else {
+			m.order = nav.Order{}
+		}
+		m.stick = nil
+	}
+	for _, p := range in.pointers {
+		if p.down && p.use == nil {
+			if m.hud.press(p) {
+				continue
+			}
+			p.use = m
+			if p.id != mouseID && p.x < m.a.w/2 && m.stick == nil {
+				m.stick = p
+			}
+			continue
+		}
+		if p.use == m && p != m.stick && p.up && p.tap() && p.id != mouseID {
+			m.goTo(p.x, p.y, false)
+		}
+	}
+	m.hud.held()
+	if !m.alive() {
+		m.aim, m.stick, m.attack = nil, nil, nil
+		m.order = nav.Order{}
+		return
+	}
+	if s := m.stick; s != nil && s.far >= 12 {
+		dx, dy := float64(s.x-s.x0), float64(s.y-s.y0)
+		if l := math.Hypot(dx, dy); l > 8 {
+			m.order = nav.Order{Kind: nav.Dir, At: m.cam.dir(dx, dy).Norm()}
+			// The stick's foot follows a thumb that strays, so turning back
+			// takes effect at once.
+			if l > 56 {
+				s.x0, s.y0 = s.x-int(dx/l*56), s.y-int(dy/l*56)
+			}
+		} else {
+			m.order = nav.Order{}
+		}
+	}
+	if m.attack != nil {
+		if m.attack.up {
+			m.attack = nil
+		} else if m.stick == nil || m.stick.far < 12 {
+			m.attackNearest()
+		}
+	}
+	if in.touch {
+		return
+	}
+	over := m.hud.over(in.mx, in.my)
+	if ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) && !over {
+		first := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)
+		if first || m.order.Kind == nav.Point && m.ticks%4 == 0 {
+			m.goTo(in.mx, in.my, first)
+		}
+	}
+	for i, k := range []ebiten.Key{ebiten.KeyQ, ebiten.KeyW, ebiten.KeyE, ebiten.KeyR} {
+		if key(k) {
+			m.castAt(i, m.cam.place(in.mx, in.my))
+		}
+	}
+	if key(ebiten.KeyA) {
+		m.order = nav.Order{Kind: nav.AttackMove, At: m.cam.place(in.mx, in.my)}
+		m.fx.ring(m.order.At, 0.5, painCol, 0.3, false)
+	}
+	if key(ebiten.KeyS) {
+		m.order = nav.Order{Kind: nav.Stop}
+	}
+}
+
+// under is the enemy at a point of the screen, or nil. Fingers are blunt,
+// so slack makes targets bigger.
+func (m *matchScene) under(x, y int, slack float64, ok func(*proto.Unit) bool) *proto.Unit {
+	var best *proto.Unit
+	bd := math.Inf(1)
+	for i := range m.units {
+		u := &m.units[i]
+		if !ok(u) {
+			continue
+		}
+		sx, sy := m.cam.screen(u.Pos, 0.45)
+		r := (m.c.Size(u) + 0.35) * m.cam.tile * slack
+		d := math.Hypot(sx-float64(x), sy-float64(y))
+		if d < r && d < bd {
+			best, bd = u, d
+		}
+	}
+	return best
+}
+
+func (m *matchScene) enemy(u *proto.Unit) bool { return int(u.Team) != m.c.Team && m.c.CanHurt(u) }
+
+func (m *matchScene) goTo(x, y int, show bool) {
+	slack := 1.0
+	if m.a.in.touch {
+		slack = 1.35
+	}
+	if u := m.under(x, y, slack, m.enemy); u != nil {
+		m.order = nav.Order{Kind: nav.Attack, Target: u.ID}
+		return
+	}
+	at := m.cam.place(x, y)
+	at.X, at.Y = max(0, min(m.cam.mw, at.X)), max(0, min(m.cam.mh, at.Y))
+	m.order = nav.Order{Kind: nav.Point, At: at}
+	if show || m.a.in.touch {
+		m.fx.ring(at, 0.45, meCol, 0.35, false)
+	}
+}
+
+// attackNearest is the attack button: the closest enemy, heroes first, and
+// the same one until it is gone.
+func (m *matchScene) attackNearest() {
+	if u := m.unit(m.lookFor); u == nil || !m.enemy(u) || u.Pos.Dist(m.c.Me()) > 9 {
+		m.lookFor = 0
+	}
+	if m.lookFor == 0 {
+		if u := m.nearest(m.c.Range()+3, m.enemy); u != nil {
+			m.lookFor = u.ID
+		}
+	}
+	if m.lookFor != 0 {
+		m.order = nav.Order{Kind: nav.Attack, Target: m.lookFor}
+	}
+}
+
+func (m *matchScene) nearest(r float64, ok func(*proto.Unit) bool) *proto.Unit {
+	var best *proto.Unit
+	bd := math.Inf(1)
+	for i := range m.units {
+		u := &m.units[i]
+		d := u.Pos.Dist(m.c.Me()) - m.c.Size(u)
+		if u.ID == m.me() || d > r || !ok(u) {
+			continue
+		}
+		if u.Kind == uint8(sim.Hero) {
+			d -= 50
+		}
+		if d < bd {
+			best, bd = u, d
+		}
+	}
+	return best
+}
+
+// reach is how far an ability can be aimed.
+func reach(a *data.Ability) float64 {
+	if a.Shape == "around" {
+		return a.Radius
+	}
+	return a.Range
+}
+
+// allies reports whether an ability is for one's own side first.
+func allies(a *data.Ability) bool { return len(a.Friend) > 0 && a.Shape != "dash" }
+
+func (m *matchScene) ready(slot int) bool {
+	l := m.c.Last()
+	return l != nil && m.c.Abil.Abilities[slot].ID != "" && l.Self.Ready[slot] <= 0.15
+}
+
+// castAt casts at a place, finding whom it is meant for if it needs
+// somebody.
+func (m *matchScene) castAt(slot int, at nav.Vec) {
+	if !m.alive() {
+		return
+	}
+	a := &m.c.Abil.Abilities[slot]
+	target := uint16(0)
+	if a.Shape == "unit" {
+		if u := m.pickFor(a, at); u != nil {
+			target = u.ID
+		}
+	}
+	m.c.Cast(slot, at, target)
+	if m.order.Kind == nav.Point && a.Shape == "dash" {
+		m.order = nav.Order{}
+	}
+}
+
+// pickFor is whom an ability on a unit is for: the one nearest to where it
+// was pointed, in reach.
+func (m *matchScene) pickFor(a *data.Ability, at nav.Vec) *proto.Unit {
+	var best *proto.Unit
+	bd := math.Inf(1)
+	for i := range m.units {
+		u := &m.units[i]
+		friend := int(u.Team) == m.c.Team
+		if u.ID == m.me() || u.Kind != uint8(sim.Hero) && friend || friend != (len(a.Friend) > 0) || !friend && !m.enemy(u) {
+			continue
+		}
+		if u.Pos.Dist(m.c.Me())-m.c.Size(u) > a.Range+0.4 {
+			continue
+		}
+		if d := u.Pos.Dist(at); d < bd {
+			best, bd = u, d
+		}
+	}
+	return best
+}
+
+// quick is where an ability goes when its button is only tapped: at the
+// best target around, else straight ahead.
+func (m *matchScene) quick(slot int) nav.Vec {
+	a := &m.c.Abil.Abilities[slot]
+	me := m.c.Me()
+	r := reach(a) + 0.5
+	if allies(a) {
+		// The friend who needs it most, if one is hurt.
+		var worst *proto.Unit
+		low := 0.95
+		for i := range m.units {
+			u := &m.units[i]
+			if int(u.Team) == m.c.Team && u.Kind == uint8(sim.Hero) && u.ID != m.me() && u.Pos.Dist(me) <= r && u.HP/u.Max < low {
+				worst, low = u, u.HP/u.Max
+			}
+		}
+		if worst != nil {
+			return worst.Pos
+		}
+	}
+	if a.Shape != "dash" {
+		if u := m.nearest(r, m.enemy); u != nil {
+			return u.Pos
+		}
+	}
+	if m.order.Kind == nav.Dir {
+		return me.Add(m.order.At.Mul(a.Range))
+	}
+	if u := m.unit(m.me()); u != nil {
+		return me.Add(nav.Vec{X: math.Cos(u.Face), Y: math.Sin(u.Face)}.Mul(a.Range))
+	}
+	return me
+}
+
+// aimPoint is where a held ability button points: as far along the drag as
+// the thumb is along its travel.
+func (m *matchScene) aimPoint() (nav.Vec, bool) {
+	p := m.aim.p
+	if p == nil || p.far < 14 {
+		return m.quick(m.aim.slot), false
+	}
+	dx, dy := float64(p.x-p.x0), float64(p.y-p.y0)
+	l := math.Hypot(dx, dy)
+	a := &m.c.Abil.Abilities[m.aim.slot]
+	far := min(1, l/70) * a.Range
+	if a.Shape == "bolt" || a.Shape == "dash" && !a.Leap {
+		far = a.Range
+	}
+	return m.c.Me().Add(m.cam.dir(dx, dy).Norm().Mul(far)), true
+}
+
+func (m *matchScene) drawAim(dst *ebiten.Image) {
+	if m.aim == nil {
+		return
+	}
+	a := &m.c.Abil.Abilities[m.aim.slot]
+	me := m.c.MeDrawn()
+	at, _ := m.aimPoint()
+	col := color.NRGBA{140, 200, 255, 90}
+	if m.aim.cancel {
+		col = color.NRGBA{255, 80, 80, 60}
+	}
+	line := col
+	line.A = 200
+	d := at.Sub(me)
+	switch a.Shape {
+	case "bolt", "dash":
+		w := max(a.Radius, 0.3)
+		if a.Leap {
+			m.cam.circle(dst, ring, me, a.Range, col)
+			m.cam.circle(dst, disc, at, max(a.Land, 0.5), col)
+			m.cam.circle(dst, ring, at, max(a.Land, 0.5), line)
+			return
+		}
+		m.cam.strip(dst, me, d.Norm().Mul(a.Range), w, col)
+		if a.Land > 0 {
+			m.cam.circle(dst, ring, me.Add(d.Norm().Mul(a.Range)), a.Land, line)
+		}
+	case "area":
+		m.cam.circle(dst, ring, me, a.Range, col)
+		if d.Len() > a.Range {
+			at = me.Add(d.Norm().Mul(a.Range))
+		}
+		m.cam.circle(dst, disc, at, a.Radius, col)
+		m.cam.circle(dst, ring, at, a.Radius, line)
+	case "around":
+		r := max(a.Radius, 0.8)
+		m.cam.circle(dst, disc, me, r, col)
+		m.cam.circle(dst, ring, me, r, line)
+	case "unit":
+		m.cam.circle(dst, ring, me, a.Range, col)
+		if u := m.pickFor(a, at); u != nil {
+			m.cam.circle(dst, ring, u.Pos, 0.9, line)
+		}
+	}
+}
+
+// Drawing.
+
+func (m *matchScene) model(u *proto.Unit) string {
+	side := "_them"
+	if int(u.Team) == m.c.Team {
+		side = "_us"
+	}
+	if u.Kind == uint8(sim.Hero) {
+		return m.c.Set.Heroes[int(u.Type)%len(m.c.Set.Heroes)].Model + side
+	}
+	return m.c.Set.Units[int(u.Type)%len(m.c.Set.Units)].Model + side
+}
+
+// thing is anything drawn between the rows of the ground.
+type thing struct {
+	y    float64
+	draw func()
+}
+
+func (m *matchScene) draw(dst *ebiten.Image) {
+	c, cam := m.c, &m.cam
+	dst.Fill(color.RGBA{36, 40, 44, 255})
+	if m.shake > 0.3 {
+		at := cam.at
+		cam.at.X += math.Sin(float64(m.ticks)*2.3) * m.shake * 0.012
+		cam.at.Y += math.Cos(float64(m.ticks)*3.1) * m.shake * 0.012
+		defer func() { cam.at = at }()
+	}
+	vw, vh := cam.size()
+	top := cam.at.Y - float64(cam.h)/(2*cam.tile*squash)
+	bottom := cam.at.Y + float64(cam.h)/(2*cam.tile*squash) + head
+	left, right := cam.at.X-float64(cam.w)/(2*cam.tile), cam.at.X+float64(cam.w)/(2*cam.tile)
+	in := func(v nav.Vec, slack float64) bool {
+		return v.X > left-slack && v.X < right+slack && v.Y > top-slack && v.Y < bottom+slack
+	}
+
+	var things []thing
+	add := func(p nav.Vec, slack float64, f func(x, y float64)) {
+		v := cam.turn(p)
+		if in(v, slack) {
+			x, y := cam.view(v, up(m.level(p)))
+			things = append(things, thing{v.Y, func() { f(x, y) }})
+		}
+	}
+	for i := range m.units {
+		u := &m.units[i]
+		add(u.Pos, 3, func(x, y float64) { m.drawUnit(dst, u, x, y) })
+	}
+	for _, s := range c.Shots() {
+		add(s.Pos, 1, func(x, y float64) { m.drawShot(dst, &s, x, y) })
+	}
+	last := c.Last()
+	for i, g := range c.Welcome.Map.Gatepaths {
+		if last != nil && last.Gates>>i&1 != 0 {
+			continue
+		}
+		side := "_them"
+		if g.Team == c.Team {
+			side = "_us"
+		}
+		x0, y0, x1, y1 := float64(g.Gate[0]), float64(g.Gate[1]), float64(g.Gate[2]+1), float64(g.Gate[3]+1)
+		across, n := nav.Vec{X: 1}, x1-x0
+		if y1-y0 > n {
+			across, n = nav.Vec{Y: 1}, y1-y0
+		}
+		mid := nav.Vec{X: (x0 + x1) / 2, Y: (y0 + y1) / 2}
+		for k := 0.5; k < n/2; k++ {
+			p := mid.Add(across.Mul((k*2 - n/2)))
+			add(p, 3, func(x, y float64) {
+				m.a.models.work(dst, "gate"+side, x, y, cam.angle(across.Angle())+math.Pi/2, 1, cam.tile)
+			})
+		}
+	}
+	for y := range c.Grid.H {
+		for x := range c.Grid.W {
+			i := y*c.Grid.W + x
+			if c.Grid.Height[i] != nav.Wall || (x*7+y*13)%11 > 2 {
+				continue
+			}
+			p := nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5}
+			if !m.solid(x, y) {
+				continue
+			}
+			add(p, 2, func(sx, sy float64) {
+				name := "tree"
+				if (x*3+y*5)%4 == 0 {
+					name = "rock"
+				}
+				m.a.models.work(dst, name, sx, sy, float64((x*5+y*3)%7), 0.75, cam.tile)
+			})
+		}
+	}
+	sort.SliceStable(things, func(a, b int) bool { return things[a].y < things[b].y })
+
+	first, end := max(0, int(top)), min(int(vh), int(bottom)+1)
+	// Everything flat lies on the ground before anything stands on it, so
+	// the rows go first where nothing rises between them.
+	k := 0
+	for r := first; r < end; r++ {
+		m.ground.row(dst, r)
+	}
+	m.drawFlat(dst)
+	for r := first; r < end; r++ {
+		if m.rises(r, int(vw)) {
+			m.wallRow(dst, r)
+		}
+		for ; k < len(things) && things[k].y < float64(r+1); k++ {
+			things[k].draw()
+		}
+	}
+	for ; k < len(things); k++ {
+		things[k].draw()
+	}
+	m.fog.draw(dst)
+	m.fx.over(dst, cam)
+	for i := range m.units {
+		if u := &m.units[i]; in(cam.turn(u.Pos), 2) {
+			m.drawBar(dst, u)
+		}
+	}
+	m.hud.draw(dst)
+}
+
+func (m *matchScene) level(p nav.Vec) float64 {
+	h := m.c.Grid.Smooth(p)
+	if h == nav.Wall {
+		// Buildings stand in the wall, on the ground.
+		if m.solid(int(p.X), int(p.Y)) {
+			return nav.Wall
+		}
+		return 0
+	}
+	return h
+}
+
+// solid reports whether a wall tile has no building in it.
+func (m *matchScene) solid(x, y int) bool {
+	p := nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5}
+	near := func(q nav.Vec) bool { return math.Abs(q.X-p.X) < 1.4 && math.Abs(q.Y-p.Y) < 1.4 }
+	mp := m.c.Welcome.Map
+	for _, g := range mp.Gatepaths {
+		for _, t := range g.Towers {
+			if near(t.Vec()) {
+				return false
+			}
+		}
+	}
+	for _, d := range mp.Defenders {
+		if near(d.At.Vec()) {
+			return false
+		}
+	}
+	return !near(mp.Core.Vec()) && !near(mp.Core1.Vec())
+}
+
+// rises reports whether a row has a wall in it.
+func (m *matchScene) rises(r, vw int) bool {
+	for c := range vw {
+		v := m.cam.unturn(nav.Vec{X: float64(c) + 0.5, Y: float64(r) + 0.5})
+		if m.c.Grid.At(v) == nav.Wall {
+			return true
+		}
+	}
+	return false
+}
+
+// wallRow draws a row again, but only what stands up in it, over the units
+// behind.
+func (m *matchScene) wallRow(dst *ebiten.Image, r int) {
+	vw, _ := m.cam.size()
+	from := -1
+	flush := func(to int) {
+		if from < 0 {
+			return
+		}
+		x0, y0 := m.cam.view(nav.Vec{X: float64(from), Y: float64(r)}, wallUp)
+		x1, y1 := m.cam.view(nav.Vec{X: float64(to), Y: float64(r + 1)}, 0)
+		clip := dst.Bounds()
+		clip.Min.X, clip.Max.X = max(clip.Min.X, int(math.Round(x0))), min(clip.Max.X, int(math.Round(x1)))
+		clip.Min.Y, clip.Max.Y = max(clip.Min.Y, int(y0)), min(clip.Max.Y, int(math.Ceil(y1)))
+		if clip.Dx() > 0 && clip.Dy() > 0 {
+			m.ground.row(dst.SubImage(clip).(*ebiten.Image), r)
+		}
+		from = -1
+	}
+	for c := range int(vw) + 1 {
+		wall := false
+		if c < int(vw) {
+			v := m.cam.unturn(nav.Vec{X: float64(c) + 0.5, Y: float64(r) + 0.5})
+			wall = m.c.Grid.At(v) == nav.Wall
+		}
+		if wall && from < 0 {
+			from = c
+		}
+		if !wall {
+			flush(c)
+		}
+	}
+}
+
+// drawFlat draws what lies on the ground.
+func (m *matchScene) drawFlat(dst *ebiten.Image) {
+	c, cam := m.c, &m.cam
+	for _, p := range []nav.Vec{c.Welcome.Map.Spawn.Vec(), c.Welcome.Map.Spawn1.Vec()} {
+		cam.circle(dst, ring, p, c.Set.Rules.FountainRadius, color.NRGBA{160, 230, 255, 70})
+	}
+	last := c.Last()
+	for i := range m.units {
+		u := &m.units[i]
+		if u.Kind == uint8(sim.Core) && last != nil && last.Exposed>>u.Team&1 == 0 {
+			cam.circle(dst, ring, u.Pos, 2, color.NRGBA{200, 220, 255, 120}) // shielded
+		}
+		// The reach of an enemy tower shows when the hero comes near it.
+		if (u.Kind == uint8(sim.Tower) || u.Kind == uint8(sim.Defender)) && int(u.Team) != c.Team {
+			r := c.Set.Units[u.Type].Range + c.Hero.Size
+			if d := u.Pos.Dist(c.Me()); d < r+2.5 {
+				cam.circle(dst, ring, u.Pos, r, color.NRGBA{255, 110, 80, uint8(150 * min(1, (r+2.5-d)/2))})
+			}
+		}
+	}
+	for _, f := range c.Fields() {
+		col := heroCol(c.Set, int(f.Hero))
+		edge := usCol
+		if int(f.Team) != c.Team {
+			edge = themCol
+		}
+		cam.circle(dst, disc, f.Pos, f.Radius, fade(col, 0.22+0.05*math.Sin(float64(m.ticks)/5)))
+		cam.circle(dst, ring, f.Pos, f.Radius, fade(edge, 0.8))
+	}
+	m.fx.under(dst, cam)
+	if m.order.Kind == nav.Attack {
+		if u := m.unit(m.order.Target); u != nil {
+			cam.circle(dst, ring, u.Pos, c.Size(u)+0.35, fade(painCol, 0.9))
+		}
+	}
+	m.drawAim(dst)
+}
+
+func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
+	cam := &m.cam
+	if u.Kind >= uint8(sim.Tower) {
+		a := math.Pi / 8
+		m.a.models.work(dst, m.model(u), x, y, a, 1, cam.tile)
+		return
+	}
+	r := m.c.Size(u)
+	cam.circle(dst, disc, u.Pos, r*1.1, color.NRGBA{0, 0, 0, 70})
+	if u.Kind == uint8(sim.Hero) {
+		col := usCol
+		if u.ID == m.me() {
+			col = meCol
+		} else if int(u.Team) != m.c.Team {
+			col = themCol
+		}
+		cam.circle(dst, ring, u.Pos, r+0.18, fade(col, 0.9))
+	}
+	anim := "idle"
+	switch {
+	case u.Bits&(proto.BitSwing|proto.BitCast) != 0:
+		anim = "strike"
+	case u.Bits&(proto.BitWalk|proto.BitDash) != 0:
+		anim = "walk"
+	}
+	if u.Bits&proto.BitDash != 0 {
+		y -= cam.tile * 0.5
+		m.fx.burst(u.Pos, 1, 0.5, heroCol(m.c.Set, int(u.Type)))
+	}
+	m.a.models.unit(dst, u.ID, m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, m.ticks*2+btoi(!m.half))
+	if u.Flags&sim.FlagStun != 0 {
+		for i := range 3 {
+			t := float64(m.ticks)/6 + float64(i)*2.1
+			vector.FillCircle(dst, float32(x+math.Cos(t)*cam.tile*0.4), float32(y-cam.tile*1.25+math.Sin(t)*4), 2, goldCol, false)
+		}
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (m *matchScene) drawShot(dst *ebiten.Image, s *proto.Shot, x, y float64) {
+	col := basicCol
+	r := 2.5
+	switch {
+	case s.Look == 1:
+		col, r = usCol, 4.5
+		if int(s.Team) != m.c.Team {
+			col = themCol
+		}
+	case s.Look >= 2:
+		col, r = heroCol(m.c.Set, int(s.Hero)), 5.5
+		m.fx.burst(s.Pos, 1, 0.4, col)
+	case s.Hero != 255:
+		col = heroCol(m.c.Set, int(s.Hero))
+		r = 3
+	}
+	y -= m.cam.tile * 0.55
+	a := m.cam.angle(s.Dir)
+	for i := 3; i >= 0; i-- {
+		k := float64(i) * r * 0.9
+		vector.FillCircle(dst, float32(x-math.Cos(a)*k), float32(y-math.Sin(a)*k*squash), float32(r*(1-float64(i)*0.2)), fade(col, 1-float64(i)*0.24), true)
+	}
+	vector.FillCircle(dst, float32(x), float32(y), float32(r*0.5), color.White, true)
+}
+
+func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
+	t := m.cam.tile
+	w, h, high := t*0.8, 3.0, 1.15
+	switch sim.Kind(u.Kind) {
+	case sim.Hero:
+		w, h, high = t*1.6, 6, 1.75
+	case sim.Creep:
+		if u.HP >= u.Max {
+			return
+		}
+	case sim.Tower:
+		w, h, high = t*1.8, 5, 2.3
+	case sim.Defender:
+		w, h, high = t*2.6, 6, 2.9
+	case sim.Core:
+		w, h, high = t*3.2, 7, 3.3
+	}
+	x, y := m.cam.screen(u.Pos, high)
+	x, y = math.Round(x-w/2), math.Round(y)
+	col := usCol
+	if u.ID == m.me() {
+		col = meCol
+	} else if int(u.Team) != m.c.Team {
+		col = themCol
+	}
+	if !m.c.CanHurt(u) {
+		col = color.RGBA{150, 160, 175, 255}
+	}
+	rect := func(x, y, w, h float64, c color.Color) {
+		vector.FillRect(dst, float32(x), float32(y), float32(w), float32(h), c, false)
+	}
+	rect(x-1, y-1, w+2, h+2, color.RGBA{12, 12, 18, 230})
+	full := max(u.Max, u.HP+u.Shield)
+	if full <= 0 {
+		return
+	}
+	rect(x, y, w*u.HP/full, h, col)
+	rect(x, y, w*u.HP/full, 1, shade(col, 1.3))
+	if u.Shield > 0 {
+		rect(x+w*u.HP/full, y, w*u.Shield/full, h, color.RGBA{235, 240, 250, 255})
+	}
+	if u.Kind != uint8(sim.Hero) {
+		return
+	}
+	for hp := 250.0; hp < full; hp += 250 { // a notch each 250, to read at a glance
+		rect(x+w*hp/full, y, 1, h*0.6, color.RGBA{12, 12, 18, 200})
+	}
+	label(dst, fmt.Sprint(u.Level), x-8, y-4, 1, color.NRGBA{255, 240, 200, 255})
+	if n := m.names[u.ID]; n != "" && u.ID != m.me() {
+		label(dst, n, x+w/2, y-15, 1, fade(color.RGBA{230, 230, 235, 255}, 0.85))
+	}
+	icons := []struct {
+		f   uint8
+		col color.RGBA
+	}{{sim.FlagSlow, color.RGBA{120, 190, 255, 255}}, {sim.FlagRoot, color.RGBA{150, 110, 70, 255}}, {sim.FlagHaste, color.RGBA{180, 255, 180, 255}},
+		{sim.FlagGuard, color.RGBA{220, 220, 230, 255}}, {sim.FlagWeak, painCol}, {sim.FlagRage, color.RGBA{255, 170, 60, 255}}, {sim.FlagLinked, color.RGBA{255, 236, 150, 255}}}
+	k := 0.0
+	for _, i := range icons {
+		if u.Flags&i.f != 0 {
+			rect(x+k, y+h+2, 4, 4, color.RGBA{12, 12, 18, 230})
+			rect(x+k+0.5, y+h+2.5, 3, 3, i.col)
+			k += 5
+		}
+	}
+}
+
+// leave goes back to the menu.
+func (m *matchScene) leave() {
+	m.c.Close()
+	m.a.home.leftMatch()
+	m.a.match = nil
+	m.a.in.cancel()
+	m.a.snd.scene(false)
+}
+
+// join connects to a match in the background.
+func join(ctx context.Context, dial func(context.Context) (*netclient.Client, error)) <-chan joined {
+	ch := make(chan joined, 1)
+	go func() {
+		c, err := dial(ctx)
+		ch <- joined{c, err}
+	}()
+	return ch
+}
+
+type joined struct {
+	c   *netclient.Client
+	err error
+}

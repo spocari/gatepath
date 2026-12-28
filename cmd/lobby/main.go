@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,6 +113,9 @@ func static(dir string) http.Handler {
 		if r.URL.Path == "/client.wasm" {
 			w.Header().Set("Content-Type", "application/wasm")
 			w.Header().Add("Vary", "Accept-Encoding")
+			if st, err := os.Stat(filepath.Join(dir, "client.wasm")); err == nil {
+				w.Header().Set("X-Full-Length", strconv.FormatInt(st.Size(), 10)) // for the loading bar
+			}
 			gz := filepath.Join(dir, "client.wasm.gz")
 			if _, err := os.Stat(gz); err == nil && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 				w.Header().Set("Content-Encoding", "gzip")
