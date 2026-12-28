@@ -44,6 +44,12 @@
 		"retreat": 7
 	},
 
+	"points": {
+		"take": 5,
+		"more": 0.5,
+		"fade": 5
+	},
+
 	"waveFirst": 8,
 	"waveEvery": 25,
 	"wave": ["blade", "blade", "blade", "sling", "sling"],

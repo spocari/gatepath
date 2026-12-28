@@ -55,6 +55,9 @@ func TestIcons(t *testing.T) {
 	for _, n := range refusals {
 		need("refusal", n)
 	}
+	for _, n := range []string{"stone", "map", "dice"} {
+		need("maps", n)
+	}
 	for _, p := range pings {
 		need("ping", p.icon)
 		if _, err := assets.FS.ReadFile("sfx_" + p.sound + ".it"); err != nil {

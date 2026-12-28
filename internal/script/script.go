@@ -40,7 +40,7 @@ var ErrDead = errors.New("the map script was stopped")
 // events are the names scripts know events by.
 var events = map[sim.EventKind]string{
 	sim.EvDeath: "death", sim.EvLevel: "level", sim.EvQuest: "quest", sim.EvGate: "gate",
-	sim.EvExposed: "exposed", sim.EvRespawn: "respawn", sim.EvCast: "cast",
+	sim.EvExposed: "exposed", sim.EvRespawn: "respawn", sim.EvCast: "cast", sim.EvPoint: "point",
 }
 
 // Engine runs one map's script.
@@ -196,6 +196,15 @@ func (e *Engine) host(ctx context.Context) ekuma.Value {
 		}
 		return l
 	})
+	fn("points", func(args) any {
+		l := []any{}
+		for i := range w.Points {
+			p := &w.Points[i]
+			l = append(l, map[string]any{"index": i, "name": p.Name, "team": p.Team, "x": p.Pos.X, "y": p.Pos.Y})
+		}
+		return l
+	})
+	fn("setPoint", func(a args) any { w.SetPoint(int(a.num(0)), int(a.num(1))); return nil })
 	fn("rules", func(args) any {
 		var m map[string]any
 		b, _ := json.Marshal(w.Data.Rules)

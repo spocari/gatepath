@@ -47,6 +47,7 @@ func (h *home) newPick() {
 			return
 		}
 		x, y := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y)+18
+		a.drawMap(dst, p.Map, float64(r.Min.X)+14, float64(r.Min.Y)+18, 38)
 		if p.Begun {
 			a.icons.signs(dst, []sign{{icon: "play"}, {text: "..."}}, x, y, 2, 0)
 			return
@@ -149,6 +150,7 @@ func (h *home) updatePick(w int) {
 	h.layCards(w)
 	h.buildAbout()
 	h.buildSeats(w)
+	h.doc.ByID("clock").Attrs["data-hint"] = "The match starts on " + h.a.mapName(p.Map)
 	if n := int(math.Ceil(h.left())); !p.Begun && n <= h.ticked && n > 0 {
 		h.ticked = n - 1
 		h.a.snd.play("click", 0.6)

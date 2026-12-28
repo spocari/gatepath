@@ -19,7 +19,8 @@ From the brief:
   towers each, and one core defender.
 - Once a team has lost at least one core defender, its core can be hurt.
 - Lanes run up a portrait screen.
-- One map to begin with; maps can be scripted.
+- One map to begin with; maps can be scripted. K then asked for a second one,
+  larger and more complex.
 
 Defaults:
 
@@ -34,6 +35,31 @@ Defaults:
 | Towers hit the same hero harder each time | +25%, up to +150% | `towerHeat`, `towerHeatMax` |
 | Creep waves | every 25 s: 3 blades, 2 slings; every third with a ram | `wave`, `bigWave` |
 | Creeps get stronger | 10% a minute | `creepGrow` |
+
+Two maps ship, and both keep these rules:
+
+| | Twin Roads | High Moor |
+|---|---|---|
+| Size in tiles | 32 by 80 | 44 by 104 |
+| Ground | flat | three levels, with ramps |
+| Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other |
+| Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge |
+| Points to take | none | the Crown on the hill, a Cairn on either side of it |
+| Between bots a match lasts | 10 minutes | 12 minutes |
+
+**High ground** is hidden from below and sees down. Nobody walks up or down a
+cliff: ramps are the ways, though pushes and leaps go over.
+
+**Points** are taken by standing in their ring: 5 s for one hero, faster with
+more, not while both teams are there, and not by somebody hiding. A point
+stays its team's until the other takes it. On High Moor a Cairn gives every
+hero of its team 5 health a second and 5% speed. The Crown sends a ram with
+each wave, down one lane and then the other. The rules for taking are `points`
+in `rules.json`; what they give is in `maps/highmoor/map.js`.
+
+**Which map** is played: the queue picks one by chance for each match. For
+practice and custom games the player, or the room's leader, chooses, or leaves
+it to chance.
 
 A team outside its gates can go through the broken ground between the lanes,
 but not past a shut gatepath: walls close the rest of that row. Heroes whose
@@ -420,11 +446,12 @@ borrows that of another that works like it, and a hero its role's.
 
 ## Limits today
 
-- One map, six heroes, one song.
+- Two maps, six heroes, one song.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
-- Bots play fair but plainly. Between bots a match lasts about 10 minutes;
-  a few stall for 40 or more. Over 420 of them each hero won between 46% and
-  54%, and each side half. How heroes fare between people is not known yet.
+- Bots play fair but plainly. Between bots a match lasts about 10 minutes
+  on Twin Roads and 12 on High Moor; a few stall for 40 or more. On Twin Roads
+  each hero won between 46% and 54% of 420 matches and each side half; on High
+  Moor the sides won 166 and 154 of 320. How heroes fare between people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms and the
   queue (ratings and accounts are kept), and it can't be spread over several machines.
 
@@ -437,7 +464,7 @@ Each works as described above until you say otherwise.
 3. **Leaping shut gates.** Allowed for leaping heroes.
 4. **Pick restrictions.** None: any hero, any number of times. And nothing
    happens to those who leave while picking.
-5. **Match length.** About 10 minutes, tuned for phones.
+5. **Match length.** About 10 to 12 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
 7. **A licence for this repository.** None is set, so nobody else may use it.

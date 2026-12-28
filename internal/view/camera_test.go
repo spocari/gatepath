@@ -48,3 +48,23 @@ func TestEveryScreenSeesAsMuch(t *testing.T) {
 		t.Errorf("a phone sees %.0f tiles of ground, a desktop %.0f", phone, desk)
 	}
 }
+
+// A press finds the ground that is drawn there, high or low.
+func TestPlaceOnRaisedGround(t *testing.T) {
+	hill := func(p nav.Vec) float64 {
+		if p.Dist(nav.Vec{X: 20, Y: 30}) < 6 {
+			return 1.2
+		}
+		return 0
+	}
+	for turns := range 4 {
+		c := camera{mw: 40, mh: 60, turns: turns, lift: hill, top: 1.2, at: nav.Vec{X: 20, Y: 25}}
+		c.fit(800, 800)
+		for _, p := range []nav.Vec{{X: 20, Y: 30}, {X: 23, Y: 31}, {X: 8, Y: 30}, {X: 20, Y: 45}, {X: 31, Y: 18}} {
+			x, y := c.screen(p, 0)
+			if q := c.place(int(math.Round(x)), int(math.Round(y))); q.Dist(p) > 0.1 {
+				t.Errorf("%d turns: pressed on %v, got %v", turns, p, q)
+			}
+		}
+	}
+}

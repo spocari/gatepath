@@ -18,7 +18,7 @@ the core. "Gatepath" is a working title.
 - Players are rated, and matched with others near their rating. Accounts carry
   a rating between devices; guests can play too.
 - Players can host custom games on their own machine, relayed by the lobby.
-- One map, with a script; two heroes for each role; bots.
+- Two maps, each with a script; two heroes for each role; bots.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.
 - Heroes are picked in a lobby of 30 seconds before each match.
 
@@ -106,6 +106,6 @@ setup needed.
 - Ratings, ranks and matchmaking: `internal/rating/ladder.json`.
 - Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`.
 - Icons: `internal/view/icons.txt`, drawn in text.
-- Maps: `maps/`.
+- Maps: `maps/`; [docs/MAPS.md](docs/MAPS.md) says how.
 
 `go test ./internal/data ./internal/mapfile` says if something doesn't fit.

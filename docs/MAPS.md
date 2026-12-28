@@ -1,10 +1,9 @@
 # Maps
 
 A map is a folder in `maps/`: `map.json`, and if it has rules of its own a
-script. Add the folder and it is built in. There is no map choice in the lobby
-yet: it plays `maps.Default`, `twinroads`, so change that to play another.
-`match -maps DIR` reads maps from a folder instead of the built-in ones, which
-lets a self-hosted game change `twinroads` without a rebuild.
+script. Add the folder and it is built in: the queue plays it and players can
+choose it. `match -maps DIR` reads maps from a folder instead of the built-in
+ones, which lets a self-hosted game change them without a rebuild.
 `go run ./cmd/botmatch -map NAME` has bots play one.
 
 ## map.json
@@ -20,13 +19,15 @@ lets a self-hosted game change `twinroads` without a rebuild.
 	"core": [16, 74],
 	"lanes": [{"name": "West", "path": [[16, 71.6], [8, 66.7], [8, 40], [8, 13.3], [16, 8.4]]}],
 	"gatepaths": [{"lane": 0, "gate": [6, 52, 9, 53], "towers": [[5, 53], [11, 53]]}],
-	"defenders": [{"lane": 0, "at": [8, 69]}]
+	"defenders": [{"lane": 0, "at": [8, 69]}],
+	"points": [{"name": "Cairn", "text": "Healing for the team", "at": [14.5, 61.5], "radius": 2.2}]
 }
 ```
 
 - **tiles** are rows from the top. `#` is wall. `0` to `3` are floors at that
   height, each step a cliff nobody walks up and which hides what's above.
-  `a` to `c` are ramps from 0 to 1, 1 to 2 and 2 to 3.
+  `a` to `c` are ramps from 0 to 1, 1 to 2 and 2 to 3, one tile deep, with the
+  two levels before and behind them.
 - **rotate**: write only the bottom half, team 0's. Team 1's is the same
   turned half around, so the map is fair. Without it, write all rows, both
   teams' things (`"team": 1`), `spawn1` and `core1`.
@@ -36,6 +37,8 @@ lets a self-hosted game change `twinroads` without a rebuild.
   number of lanes works.
 - **gatepaths**: `gate` is the first and last tile, `x0, y0, x1, y1`. Give
   any number of towers; `towersToOpenGate` of them must fall.
+- **points**: places a team takes by standing in the ring, 16 at most. What
+  holding one does is up to the script; `text` tells players.
 - **view.turns**: quarter turns, 1 to draw lanes across the screen instead
   of up it. **view.flip** shows team 1 the map from their side.
 
@@ -77,6 +80,8 @@ match.on("gate", (e) => {
 | `match.damage(id, n)`, `match.heal(id, n)` | |
 | `match.effect(id, {haste: 0.3, dur: 5})` | any effect a hero's ability can have |
 | `match.openGate(i)` | |
+| `match.points` | `{index, name, team, x, y}` each, as they stand now; `team` is -1 for nobody's |
+| `match.setPoint(i, team)` | give a point to a team, or with -1 to nobody |
 | `match.announce(text)` | a line on everyone's screen, 80 letters at most |
 | `match.win(team)` | ends the match |
 | `match.log(…)`, `console.log(…)` | to the server's log |
@@ -92,6 +97,7 @@ Events, and what the function gets in its one argument `e`:
 | `respawn` | `e.unit` is back |
 | `gate` | gatepath `e.arg` opened |
 | `exposed` | team `e.arg`'s core can be hurt |
+| `point` | point `e.arg` went to team `e.value`; `e.unit` took it |
 
 A script has 2 seconds to load and 100 ms for each tick. One that takes longer
 is stopped for good, and the usual waves take over. A mistake in one function

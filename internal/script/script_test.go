@@ -138,3 +138,42 @@ func TestScriptsHaveNoWayOut(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Holding High Moor's stones is worth something.
+func TestHighMoor(t *testing.T) {
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, src, err := mapfile.Load(maps.FS, "highmoor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := sim.New(set, m, []sim.Seat{{Team: 0}, {Team: 1}}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := New(w, "map.js", src, func(s string) { t.Error(s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range w.Points {
+		if p.Name == "The Crown" || p.Pos.Y > 52 {
+			w.SetPoint(i, 0)
+		}
+	}
+	slow := w.Heroes[1].Speed()
+	run(t, w, e, 9)
+	rams := [2]int{}
+	for _, u := range w.Units {
+		if u.Kind == sim.Creep && w.Data.Units[u.Type].ID == "ram" {
+			rams[u.Team]++
+		}
+	}
+	if rams != [2]int{1, 0} {
+		t.Errorf("rams in the first wave: %v", rams)
+	}
+	if a, b := w.Heroes[0].Speed(), w.Heroes[1].Speed(); a <= slow || b != slow {
+		t.Errorf("speeds %g and %g, %g before", a, b, slow)
+	}
+}

@@ -100,6 +100,14 @@ func (t *terrain) build() {
 				k += 0.025
 			}
 			x, y := float64(c)*s, base-up(h)*s
+			if h != nav.Wall && h != math.Floor(h) {
+				t.ramp(img, c, r, base, shade(road, k*0.92))
+				continue
+			}
+			// Higher ground is paler, to be told from low at a glance.
+			if h != nav.Wall {
+				k *= 1 + 0.13*h
+			}
 			// A little over the edge, so that no line shows between rows.
 			vector.FillRect(img, float32(x), float32(y), float32(s)+0.5, float32(deep)+1.5, shade(col, k), false)
 			if h != nav.Wall && col == grass {
@@ -116,7 +124,7 @@ func (t *terrain) build() {
 			}
 			// A dark foot where a wall stands behind or beside.
 			if h != nav.Wall {
-				if back, _ := at(0, -1); up(back) > up(h) {
+				if back, _ := at(0, -1); up(back) > up(h) && (back == nav.Wall || back == math.Floor(back)) {
 					vector.FillRect(img, float32(x), float32(y), float32(s)+0.5, float32(deep*0.22), color.RGBA{0, 0, 0, 70}, false)
 				}
 				if l, _ := at(-1, 0); up(l) > up(h) {
@@ -125,6 +133,48 @@ func (t *terrain) build() {
 			}
 		}
 		t.rows[r] = img
+	}
+}
+
+// ramp draws a ramp's tile in slices, each at its own height, so that it
+// slopes from one level to the next.
+func (t *terrain) ramp(img *ebiten.Image, c, r int, base float64, col color.RGBA) {
+	const n = 6
+	s, deep := t.tile, t.tile*squash
+	x, y := float64(c)*s, base
+	high := func(dx, dy float64) float64 {
+		h := t.g.Smooth(t.cam.unturn(nav.Vec{X: float64(c) + dx, Y: float64(r) + dy}))
+		return h * levelUp * s
+	}
+	low := 0.0
+	if h := t.g.At(t.cam.unturn(nav.Vec{X: float64(c) + 0.5, Y: float64(r) + 1.5})); h != nav.Wall {
+		low = up(h) * s
+	}
+	rect := func(x, y, w, h float64, k float64) {
+		vector.FillRect(img, float32(x), float32(y), float32(w), float32(h), shade(col, k), false)
+	}
+	if math.Abs(high(0.5, 0.02)-high(0.5, 0.98)) > 1 { // up or down the screen
+		for i := range n {
+			a, b := high(0.5, (float64(i)+0.02)/n), high(0.5, (float64(i)+0.98)/n)
+			from, to := y+deep*float64(i)/n-a, y+deep*float64(i+1)/n-b
+			k := 1.05
+			if i%2 == 1 {
+				k = 0.93
+			}
+			rect(x, min(from, to), s+0.5, math.Abs(to-from)+1.5, k)
+		}
+		return
+	}
+	for i := range n {
+		a := high((float64(i)+0.5)/n, 0.5)
+		k := 1.05
+		if i%2 == 1 {
+			k = 0.93
+		}
+		rect(x+s*float64(i)/n, y-a, s/n+0.5, deep+1.5, k)
+		if a > low {
+			rect(x+s*float64(i)/n, y+deep-a, s/n+0.5, a-low+0.5, 0.6)
+		}
 	}
 }
 
@@ -149,7 +199,12 @@ type fog struct {
 	lit []float32
 	img *ebiten.Image
 	pix []byte
+	of  []int32 // the tile seen at each pixel
 }
+
+// fogFine is how many of the fog's pixels go to a tile's depth: edges of
+// raised ground don't fall between tiles.
+const fogFine = 2
 
 // eye is somebody who sees for the team.
 type eye struct {
@@ -190,17 +245,21 @@ func (f *fog) update(eyes []eye) {
 		f.lit[i] += (to - f.lit[i]) * 0.5
 	}
 	vw, vh := f.cam.size()
-	w, h := int(vw), int(vh)
+	w, h := int(vw), int(vh)*fogFine
 	if f.img == nil || f.img.Bounds().Dx() != w {
 		f.img = ebiten.NewImage(w, h)
-	}
-	f.pix = make([]byte, w*h*4)
-	for y := range h {
-		for x := range w {
-			m := f.cam.unturn(nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5})
-			i := int(m.Y)*f.g.W + int(m.X)
-			f.pix[(y*w+x)*4+3] = byte((1 - f.lit[i]) * 125)
+		f.pix = make([]byte, w*h*4)
+		f.of = make([]int32, w*h)
+		for y := range h {
+			for x := range w {
+				m := f.cam.under(nav.Vec{X: float64(x) + 0.5, Y: (float64(y) + 0.5) / fogFine})
+				mx, my := max(0, min(f.g.W-1, int(m.X))), max(0, min(f.g.H-1, int(m.Y)))
+				f.of[y*w+x] = int32(my*f.g.W + mx)
+			}
 		}
+	}
+	for i, t := range f.of {
+		f.pix[i*4+3] = byte((1 - f.lit[t]) * 125)
 	}
 	f.img.WritePixels(f.pix)
 }
@@ -211,7 +270,7 @@ func (f *fog) draw(dst *ebiten.Image) {
 	}
 	x, y := f.cam.view(nav.Vec{}, 0)
 	op := ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
-	op.GeoM.Scale(f.cam.tile, f.cam.tile*squash)
+	op.GeoM.Scale(f.cam.tile, f.cam.tile*squash/fogFine)
 	op.GeoM.Translate(x, y)
 	dst.DrawImage(f.img, &op)
 }

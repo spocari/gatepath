@@ -22,6 +22,17 @@ type camera struct {
 	w, h   int     // screen
 	tile   float64 // pixels to a tile across
 	at     nav.Vec // view tile in the middle of the screen
+	// lift is how high the ground is drawn at a place, in tiles, and top the
+	// most of that. Without one it is flat.
+	lift func(nav.Vec) float64
+	top  float64
+}
+
+func (c *camera) raised(p nav.Vec) float64 {
+	if c.lift == nil {
+		return 0
+	}
+	return c.lift(p)
 }
 
 // fit picks the tile size for a screen.
@@ -68,16 +79,33 @@ func (c *camera) angle(a float64) float64 { return a + float64(c.turns&3)*math.P
 // screen is where a place on the map is on the screen, up being height over
 // the ground in tiles.
 func (c *camera) screen(p nav.Vec, up float64) (x, y float64) {
-	return c.view(c.turn(p), up)
+	return c.view(c.turn(p), up+c.raised(p))
 }
 
 func (c *camera) view(v nav.Vec, up float64) (x, y float64) {
 	return (v.X-c.at.X)*c.tile + float64(c.w)/2, (v.Y-c.at.Y)*c.tile*squash + float64(c.h)/2 - up*c.tile
 }
 
-// place is the ground under a point of the screen, at height 0.
+// place is the ground under a point of the screen.
 func (c *camera) place(x, y int) nav.Vec {
-	return c.unturn(nav.Vec{X: (float64(x)-float64(c.w)/2)/c.tile + c.at.X, Y: (float64(y)-float64(c.h)/2)/(c.tile*squash) + c.at.Y})
+	return c.under(nav.Vec{X: (float64(x)-float64(c.w)/2)/c.tile + c.at.X, Y: (float64(y)-float64(c.h)/2)/(c.tile*squash) + c.at.Y})
+}
+
+// under is the ground seen where v would be, were it all flat. Higher ground
+// is drawn further up, so what is there may lie nearer: look from the top
+// down for the first that is as high as it has to be.
+func (c *camera) under(v nav.Vec) nav.Vec {
+	at := func(up float64) nav.Vec { return c.unturn(nav.Vec{X: v.X, Y: v.Y + up/squash}) }
+	for up := c.top; up > 0; up -= 0.05 {
+		p := at(up)
+		if h := c.raised(p); h >= up {
+			if q := at(h); c.raised(q) == h {
+				return q
+			}
+			return p
+		}
+	}
+	return at(0)
 }
 
 // dir turns a drag on the screen into a direction on the map.
@@ -91,6 +119,7 @@ func (c *camera) dir(dx, dy float64) nav.Vec {
 // player's team is going, which is up.
 func (c *camera) follow(p nav.Vec, snap bool) {
 	v := c.turn(p)
+	v.Y -= c.raised(p) / squash
 	vh := float64(c.h) / (c.tile * squash)
 	vw := float64(c.w) / c.tile
 	v.Y -= vh * 0.07

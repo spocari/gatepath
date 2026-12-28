@@ -17,6 +17,7 @@ func main() {
 	flag.StringVar(&o.Lobby, "lobby", defaultLobby, "address of the lobby")
 	flag.StringVar(&o.Name, "name", "", "your name")
 	flag.StringVar(&o.Hero, "hero", "", "hero to start with")
+	flag.StringVar(&o.Map, "map", "", "map for practice and your own rooms; empty for the one you last chose")
 	flag.BoolVar(&o.Bots, "bots", false, "start a match with bots at once")
 	flag.Parse()
 	a, err := view.New(o)

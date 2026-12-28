@@ -11,6 +11,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"gatepath/internal/data"
+	"gatepath/internal/mapfile"
 	"gatepath/internal/netclient"
 	"gatepath/internal/proto"
 	"gatepath/internal/transport"
@@ -21,13 +22,15 @@ type Options struct {
 	Lobby string // address of the lobby, such as http://localhost:8080; empty in a browser, where it is the page's own
 	Name  string
 	Hero  string
-	Bots  bool // start a match with bots at once
+	Map   string // for practice and rooms of one's own
+	Bots  bool   // start a match with bots at once
 }
 
 // App is the whole client, an ebiten.Game.
 type App struct {
 	opt         Options
 	set         *data.Set
+	maps        []*mapfile.Map
 	w, h        int // of the screen the game draws, in its own pixels
 	top, bottom int // room the device keeps for itself: notch, home bar
 	scale       int
@@ -52,6 +55,9 @@ func New(opt Options) (*App, error) {
 		return nil, err
 	}
 	a := &App{opt: opt, set: set, w: 390, h: 844}
+	if a.maps, err = loadMaps(); err != nil {
+		return nil, err
+	}
 	if a.models, err = loadModels(); err != nil {
 		return nil, err
 	}

@@ -12,7 +12,13 @@ import (
 // Team 1 finds the way team 0 would, turned half around: neither side of
 // the map walks better than the other.
 func TestBothTeamsWalkAlike(t *testing.T) {
-	m, _, err := mapfile.Load(maps.FS, maps.Default)
+	for _, id := range mapfile.List(maps.FS) {
+		t.Run(id, func(t *testing.T) { walkAlike(t, id) })
+	}
+}
+
+func walkAlike(t *testing.T, id string) {
+	m, _, err := mapfile.Load(maps.FS, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,6 +30,18 @@ func TestBothTeamsWalkAlike(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	spot := func() nav.Vec {
 		return g.Nearest(0, nav.Vec{X: r.Float64() * float64(g.W), Y: r.Float64() * float64(g.H)})
+	}
+	// Whatever they go for, they come to it from the same side.
+	goals := []nav.Vec{m.Core.Vec(), m.Core1.Vec()}
+	for _, gp := range m.Gatepaths {
+		for _, x := range gp.Towers {
+			goals = append(goals, x.Vec())
+		}
+	}
+	for _, x := range goals {
+		if p, q := g.Nearest(0, x), g.Nearest(1, turn(x)); turn(q).Dist(p) > 1e-6 {
+			t.Errorf("nearest to %v: %v and %v", x, p, turn(q))
+		}
 	}
 	for range 1500 {
 		a, b := spot(), spot()

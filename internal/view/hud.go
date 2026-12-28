@@ -43,6 +43,7 @@ const hudMarkup = `
 	<div id="clock" data-act="board"></div>
 	<div id="them" class="side"></div>
 </div>
+<div id="points"></div>
 <div id="mini" data-act="mini"></div>
 <div id="net"></div>
 <div id="menu" class="small" data-act="menu" data-hint="Menu and scores"></div>
@@ -63,6 +64,8 @@ const hudMarkup = `
 
 const hudCSS = `
 #top { position: absolute; left: 50%; top: 6px; translate: -50% 0px; width: 172px; display: flex; gap: 4px; }
+#points { position: absolute; left: 50%; translate: -50% 0px; display: flex; gap: 0px; background: #10141c99; }
+.point { width: 26px; height: 20px; }
 .side { width: 44px; text-align: center; padding: 3px 0px; background: #10141ccc; }
 #us { color: #4aa3ff; }
 #them { color: #ff8a3c; }
@@ -100,6 +103,7 @@ func newHUD(m *matchScene) *hud {
 	doc.ByID("level").Paint = h.paintLevel
 	doc.ByID("levelup").Paint = h.paintLevelUp
 	doc.ByID("net").Paint = h.paintNet
+	h.newPoints()
 	doc.ByID("menu").Paint = m.a.painted("menu", 1, nil)
 	doc.ByID("drop").Paint = m.a.painted("cross", 3, nil)
 	return h
@@ -181,12 +185,14 @@ func (h *hud) update() {
 	mini.SetStyle("width", px(int(vw*k)+2))
 	mini.SetStyle("height", px(int(vh*k)+2))
 	h.doc.ByID("top").SetStyle("top", px(6+a.top))
+	h.doc.ByID("points").SetStyle("top", px(30+a.top))
 	h.doc.ByID("menu").SetStyle("top", px(6+a.top))
 	h.doc.ByID("net").SetStyle("top", px(40+a.top))
 	h.doc.ByID("net").SetStyle("right", "6px")
 	if a.w < 420 {
 		// Beside the minimap, clear of the menu button.
 		h.doc.ByID("top").SetStyle("translate", "-46% 0px")
+		h.doc.ByID("points").SetStyle("translate", "-40% 0px")
 	}
 	if touch {
 		place(h.doc.ByID("levelup"), w/2, ht*64/100, 72)
@@ -789,12 +795,7 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 		for y := range ih {
 			for x := range iw {
 				p := m.cam.unturn(nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5})
-				k := color.RGBA{62, 80, 56, 255}
-				if c.Grid.At(p) == nav.Wall {
-					k = color.RGBA{26, 28, 34, 255}
-				} else if m.ground.path[int(p.Y)*c.Grid.W+int(p.X)] {
-					k = color.RGBA{110, 98, 76, 255}
-				}
+				k := chartCol(c.Grid.At(p), m.ground.path[int(p.Y)*c.Grid.W+int(p.X)])
 				o := (y*iw + x) * 4
 				pix[o], pix[o+1], pix[o+2], pix[o+3] = k.R, k.G, k.B, 255
 			}
@@ -809,6 +810,11 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 	dot := func(p nav.Vec, size float32, col color.Color) {
 		v := m.cam.turn(p)
 		vector.FillRect(dst, float32(float64(r.Min.X)+v.X*sx)-size/2, float32(float64(r.Min.Y)+v.Y*sy)-size/2, size, size, col, false)
+	}
+	for i, p := range c.Welcome.Map.Points {
+		dot(p.At.Vec(), 7, color.RGBA{10, 10, 14, 255})
+		dot(p.At.Vec(), 5, m.sideCol(m.point(i).Team))
+		dot(p.At.Vec(), 1, color.RGBA{10, 10, 14, 255})
 	}
 	for pass := range 2 {
 		for i := range m.units {

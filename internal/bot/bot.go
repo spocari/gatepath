@@ -157,6 +157,15 @@ func (b *Brain) Think(w *sim.World) {
 		}
 	}
 
+	if p := b.stone(w, u, call, len(foes)); p != nil {
+		if p.Pos.Dist(me) > p.Radius*0.6 {
+			w.Order(b.Seat, nav.Order{Kind: nav.Point, At: p.Pos})
+		} else {
+			w.Order(b.Seat, nav.Order{Kind: nav.Stop})
+		}
+		return
+	}
+
 	// Otherwise push a lane: walk with its creeps, hit what they hit.
 	lane := b.lane(w, u)
 	front, ok := b.front(w, u, lane)
@@ -417,16 +426,29 @@ func (b *Brain) cast(w *sim.World, u *sim.Unit, slot int, at sim.Vec, on *sim.Un
 }
 
 // lane picks where to go: each to their own at first, the third where it is
-// needed, and all together once structures have fallen.
+// needed, and all together once structures have fallen. Team 1 counts the
+// lanes from the other end: that is the same choice turned half around.
 func (b *Brain) lane(w *sim.World, u *sim.Unit) int {
 	n := len(w.Map.Lanes)
+	l := b.pickLane(w, u, n)
+	if u.Team == 1 {
+		return n - 1 - l
+	}
+	return l
+}
+
+func (b *Brain) pickLane(w *sim.World, u *sim.Unit, n int) int {
 	i := b.Seat % w.Data.Rules.TeamSize
 	if w.Time > 420 {
 		// Together, where the enemy has least left.
 		left := make([]int, n)
 		for _, v := range w.Units {
 			if v.Alive && v.Team != u.Team && v.Kind.Structure() && v.Lane >= 0 {
-				left[v.Lane]++
+				l := v.Lane
+				if u.Team == 1 {
+					l = n - 1 - l
+				}
+				left[l]++
 			}
 		}
 		best := 0
@@ -440,7 +462,32 @@ func (b *Brain) lane(w *sim.World, u *sim.Unit) int {
 	if i < n {
 		return i
 	}
-	return (int(w.Time/75) + b.Seat) % n
+	return (int(w.Time/75) + i) % n
+}
+
+// stone is a point to go and take now, or nil. The third of a team, who has
+// no lane of its own, sees to them; the others take what lies by their way.
+func (b *Brain) stone(w *sim.World, u *sim.Unit, call *sim.Call, foes int) *sim.Point {
+	if call != nil || foes > 0 || len(w.Points) == 0 || u.HP < u.Stats.Health*0.5 {
+		return nil
+	}
+	far := 9.0
+	if b.Seat%w.Data.Rules.TeamSize >= len(w.Map.Lanes) {
+		far = 45
+	}
+	home := w.SpawnPoint(u.Team, b.Seat)
+	var best *sim.Point
+	for i := range w.Points {
+		p := &w.Points[i]
+		if p.Team == u.Team {
+			continue
+		}
+		// One nearer home comes first.
+		if d := p.Pos.Dist(u.Pos()) + p.Pos.Dist(home)*0.2; d < far+p.Pos.Dist(home)*0.2 && (best == nil || d < best.Pos.Dist(u.Pos())+best.Pos.Dist(home)*0.2) {
+			best = p
+		}
+	}
+	return best
 }
 
 // front is where the lane's foremost friendly creep is, or a little short

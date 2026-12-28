@@ -18,7 +18,11 @@ func world(t testing.TB, seats []sim.Seat, seed uint64) *sim.World {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, _, err := mapfile.Load(maps.FS, maps.Default)
+	id := maps.Default
+	if seed%2 == 0 { // every other seed
+		id = "highmoor"
+	}
+	m, _, err := mapfile.Load(maps.FS, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +89,11 @@ func digest(w *sim.World) uint64 {
 }
 
 func TestSameSeedSameMatch(t *testing.T) {
-	a, b := play(t, 7, 150, nil), play(t, 7, 150, nil)
-	if digest(a) != digest(b) {
-		t.Error("two runs with the same seed came apart")
+	for seed := uint64(7); seed <= 8; seed++ { // one on each map
+		a, b := play(t, seed, 150, nil), play(t, seed, 150, nil)
+		if digest(a) != digest(b) {
+			t.Error("two runs with the same seed came apart")
+		}
 	}
 }
 

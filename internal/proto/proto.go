@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 4
+const Version = 5
 
 // Message types.
 const (
@@ -210,6 +210,16 @@ type Field struct {
 	Radius float64
 }
 
+// Point is how a place to take stands.
+type Point struct {
+	Team  uint8 // whose it is, NoTeam for nobody's
+	By    uint8 // who is taking it, NoTeam for nobody
+	Share float64
+}
+
+// NoTeam is neither team.
+const NoTeam = 255
+
 // Self is what only the player's own client needs, much of it to predict
 // its hero.
 type Self struct {
@@ -233,6 +243,7 @@ type Snapshot struct {
 	Units   []Unit
 	Shots   []Shot
 	Fields  []Field
+	Points  []Point // in the map's order
 }
 
 // Event is a sim.Event on its way to a client.
@@ -463,6 +474,7 @@ func (s *Snapshot) code(c *coder) {
 	list(c, &s.Units, 512, func(u *Unit) { u.code(c) })
 	list(c, &s.Shots, 512, func(x *Shot) { x.code(c) })
 	list(c, &s.Fields, 256, func(f *Field) { f.code(c) })
+	list(c, &s.Points, 16, func(p *Point) { c.u8(&p.Team); c.u8(&p.By); c.fix8(&p.Share, 255) })
 }
 
 func (m *Events) code(c *coder) {

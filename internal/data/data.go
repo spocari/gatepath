@@ -56,7 +56,8 @@ type Rules struct {
 	RevealTime         float64 `json:"revealTime"`         // hurting someone shows you to them this long
 	AttackBuildingsGap float64 `json:"attackBuildingsGap"` // how big a structure is to walk up to
 
-	Pings Pings `json:"pings"`
+	Pings  Pings  `json:"pings"`
+	Points Points `json:"points"`
 
 	WaveFirst float64  `json:"waveFirst"`
 	WaveEvery float64  `json:"waveEvery"`
@@ -64,6 +65,13 @@ type Rules struct {
 	BigWave   []string `json:"bigWave"` // instead, every BigEvery waves
 	BigEvery  int      `json:"bigEvery"`
 	CreepGrow float64  `json:"creepGrow"` // share stronger each minute
+}
+
+// Points are the rules for places that teams take by standing on them.
+type Points struct {
+	Take float64 `json:"take"` // seconds for one hero alone
+	More float64 `json:"more"` // this much faster for each other one
+	Fade float64 `json:"fade"` // seconds a taking broken off takes to be forgotten
 }
 
 // Pings are the marks players put on the map for their team.
@@ -299,6 +307,9 @@ func (s *Set) Check() error {
 	}
 	if r.Pings.Burst < 1 || r.Pings.Every <= 0 {
 		return fmt.Errorf("rules: pings need a burst of 1 or more, and every above 0")
+	}
+	if r.Points.Take <= 0 || r.Points.Fade <= 0 {
+		return fmt.Errorf("rules: points need take and fade above 0")
 	}
 	if r.XPShared < 0 || r.XPShared > 1 {
 		return fmt.Errorf("rules: xpShared must be from 0 to 1")

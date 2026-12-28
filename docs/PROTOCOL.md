@@ -1,6 +1,6 @@
 # Protocol
 
-Version 4 (`proto.Version`). Raise it whenever an older client would misread
+Version 5 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -15,8 +15,9 @@ Client to lobby, `type` and what goes with it:
 |---|---|---|
 | `hello` | `session`, `name`, `version` | first. `session` is a random string the client keeps, so a reload finds its match |
 | `queue` | `anyone` | wait for a match; sent again while waiting it changes `anyone`, to meet players of any rating |
-| `bots` | | practice, bots in every other seat |
-| `create` | | a room on the lobby's servers |
+| `bots` | `map` | practice, bots in every other seat. Without `map`, or with one there isn't, any map |
+| `create` | `map` | a room on the lobby's servers |
+| `map` | `map` | in a room, from its leader: play there |
 | `join` | `code` | a room |
 | `team`, `start` | `team` | in a room; only its leader starts |
 | `hero` | `hero` | when picking: this one, and not ready |
@@ -41,7 +42,7 @@ the seconds until bots fill in.
 heroes there is a `pick`:
 
 ```json
-{"left": 24310, "team": 0, "seats": [{"name": "K", "team": 0, "hero": "wick", "you": true, "ready": true}, {"name": "Fern", "team": 1, "bot": true}]}
+{"left": 24310, "team": 0, "map": "highmoor", "seats": [{"name": "K", "team": 0, "hero": "wick", "you": true, "ready": true}, {"name": "Fern", "team": 1, "bot": true}]}
 ```
 
 `left` is in milliseconds. The other team's seats come without `hero`. With
@@ -117,6 +118,9 @@ it can't move, cooldowns), then every unit, projectile and area effect the
 **team** can see. Positions are in 1/256 tile. An ordinary one fits a
 datagram; longer ones are cut in parts of 1100 bytes, and one with a part
 missing is skipped.
+
+How the map's points stand comes last. Whose they are everybody is told; that
+somebody is taking one, only those who see it.
 
 What a team can't see isn't in there, nor in Events. `internal/match` has a
 test that holds every message against the true state.

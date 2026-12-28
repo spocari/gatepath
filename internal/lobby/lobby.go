@@ -19,10 +19,12 @@ import (
 	"gatepath/internal/account"
 	"gatepath/internal/data"
 	"gatepath/internal/host"
+	"gatepath/internal/mapfile"
 	"gatepath/internal/match"
 	"gatepath/internal/proto"
 	"gatepath/internal/rating"
 	"gatepath/internal/transport"
+	"gatepath/maps"
 )
 
 // Config sets a lobby up. What is left at zero gets defaults.
@@ -60,6 +62,7 @@ type Lobby struct {
 	remotes map[*host.Remote]bool
 
 	limits limits
+	maps   []string // ids of those there are
 }
 
 type player struct {
@@ -83,6 +86,7 @@ type room struct {
 	remote  *host.Remote // nil: Config.Host runs it
 	members []*player    // the first is the leader
 	busy    bool         // picking heroes
+	where   string       // the map, empty for any
 }
 
 type running struct {
@@ -131,7 +135,7 @@ func New(cfg Config) *Lobby {
 		cfg.Log = func(string) {}
 	}
 	l := &Lobby{cfg: cfg, players: map[*player]bool{}, rooms: map[string]*room{}, drafts: map[*draft]bool{}, picking: map[string]*draft{}, matches: map[string]*running{},
-		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, limits: newLimits()}
+		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, limits: newLimits(), maps: mapfile.List(maps.FS)}
 	l.ctx, l.stop = context.WithCancel(context.Background())
 	go func() {
 		t := time.NewTicker(time.Second)
@@ -277,7 +281,7 @@ func (l *Lobby) request(p *player, q Request) {
 	case "bots":
 		l.leave(p)
 		if l.byKey[p.key] == nil {
-			l.gather([]*player{p}, []int{0}, l.cfg.Host, false, nil)
+			l.gather([]*player{p}, []int{0}, l.cfg.Host, false, nil, l.known(q.Map))
 		}
 	case "create":
 		l.leave(p)
@@ -285,7 +289,7 @@ func (l *Lobby) request(p *player, q Request) {
 			p.err = "Too many rooms are open. Try again later."
 			return
 		}
-		r := &room{code: l.code()}
+		r := &room{code: l.code(), where: l.known(q.Map)}
 		l.rooms[r.code] = r
 		l.enter(p, r)
 	case "join":
@@ -306,6 +310,11 @@ func (l *Lobby) request(p *player, q Request) {
 			p.team = q.Team
 			l.updateRoom(r)
 		}
+	case "map":
+		if r := p.room; r != nil && r.members[0] == p && !r.busy {
+			r.where = l.known(q.Map)
+			l.updateRoom(r)
+		}
 	case "start":
 		r := p.room
 		if r == nil || r.members[0] != p || r.busy {
@@ -319,7 +328,7 @@ func (l *Lobby) request(p *player, q Request) {
 		if r.remote != nil {
 			h = r.remote
 		}
-		l.gather(slices.Clone(r.members), teams, h, false, r)
+		l.gather(slices.Clone(r.members), teams, h, false, r, r.where)
 	case "here":
 		if t := l.byKey[p.key]; t != nil {
 			t.holder = p
@@ -328,6 +337,14 @@ func (l *Lobby) request(p *player, q Request) {
 		l.leave(p)
 		delete(l.byKey, p.key)
 	}
+}
+
+// known is a map's id if there is such a map, else empty: any will do.
+func (l *Lobby) known(id string) string {
+	if slices.Contains(l.maps, id) {
+		return id
+	}
+	return ""
 }
 
 func (r *room) count(team int) (n int) {
@@ -402,7 +419,7 @@ func (l *Lobby) update(p *player) {
 	}
 	if r := p.room; r != nil {
 		s.State = "room"
-		s.Room = &Room{Code: r.code}
+		s.Room = &Room{Code: r.code, Map: r.where}
 		if r.remote != nil {
 			s.Room.Host = r.remote.Name
 		}
@@ -443,7 +460,7 @@ func (l *Lobby) matchUp() {
 			i := slices.Index(l.queue, p)
 			l.queue = slices.Delete(l.queue, i, i+1)
 		}
-		l.gather(ps, teams, l.cfg.Host, true, nil)
+		l.gather(ps, teams, l.cfg.Host, true, nil, "")
 	}
 	for _, p := range l.queue {
 		l.update(p)

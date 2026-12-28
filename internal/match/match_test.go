@@ -23,13 +23,15 @@ func seats() []SeatConfig {
 		{Team: 1, Hero: "cinder", Name: "Bo", Token: "b"}, {Team: 1, Hero: "wick"}, {Team: 1, Hero: "basalt"}}
 }
 
-func start(t *testing.T) (*Match, context.Context) {
+func start(t *testing.T) (*Match, context.Context) { return startOn(t, maps.Default) }
+
+func startOn(t *testing.T, id string) (*Match, context.Context) {
 	t.Helper()
 	set, err := data.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := New(Config{ID: "t", Map: maps.Default, Seed: 3, Seats: seats()}, set, maps.FS, func(string) {})
+	m, err := New(Config{ID: "t", Map: id, Seed: 3, Seats: seats()}, set, maps.FS, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,10 +81,16 @@ func TestRefusals(t *testing.T) {
 // also over a network that loses datagrams.
 func TestPrediction(t *testing.T) {
 	t.Parallel()
-	for name, loss := range map[string]float64{"clean": 0, "lossy": 0.2} {
+	for name, loss := range map[string]float64{"clean": 0, "lossy": 0.2, "hills": 0} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m, ctx := start(t)
+			to := nav.Vec{X: 8, Y: 60}
+			if name == "hills" { // down a ramp
+				m, ctx = startOn(t, "highmoor")
+				m.World().Heroes[0].Move.Place(nav.Vec{X: 22, Y: 95})
+				to = nav.Vec{X: 14, Y: 85}
+			}
 			a := join0(t, m, ctx, "a", func() bool { return loss > 0 && rand.Float64() < loss })
 			b := join0(t, m, ctx, "b", nil)
 			go m.Run(ctx)
@@ -91,7 +99,7 @@ func TestPrediction(t *testing.T) {
 			var prev nav.Vec
 			tick(4*time.Second, func() {
 				n++
-				o := nav.Order{Kind: nav.Point, At: nav.Vec{X: 8, Y: 60}}
+				o := nav.Order{Kind: nav.Point, At: to}
 				if n > 60 {
 					o = nav.Order{Kind: nav.Dir, At: nav.Vec{X: math.Sin(float64(n) / 20), Y: math.Cos(float64(n) / 20)}}
 				}
@@ -278,5 +286,30 @@ func TestPingsStayInTheTeam(t *testing.T) {
 	})
 	if pinged != 1 || answered != 2 {
 		t.Errorf("%d pings and %d answers", pinged, answered)
+	}
+}
+
+// Whose a point is both teams are told; that one is being taken, only the
+// team doing it, unless the other sees the place.
+func TestPointsKeepSecrets(t *testing.T) {
+	m, _ := startOn(t, "highmoor")
+	w := m.World()
+	p := &w.Points[0]
+	w.Heroes[0].Move.Place(p.Pos)
+	for range 30 {
+		w.Step()
+	}
+	if a := m.see(0).Points[0]; a.By != 0 || a.Share == 0 || a.Team != proto.NoTeam {
+		t.Errorf("the team at it is told %+v", a)
+	}
+	if w.TeamSees(1, p.Pos) {
+		t.Fatal("the other team sees the hill from its base")
+	}
+	if b := m.see(1).Points[0]; b.By != proto.NoTeam || b.Share != 0 {
+		t.Errorf("the other team is told %+v", b)
+	}
+	w.SetPoint(0, 0)
+	if b := m.see(1).Points[0]; b.Team != 0 {
+		t.Errorf("nobody told the other team whose it is: %+v", b)
 	}
 }

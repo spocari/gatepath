@@ -140,6 +140,7 @@ const (
 	EvSaved                     // Unit would have died, but for a rebirth
 	EvCall                      // Unit's player pinged CallKind Arg at Pos, on Src if that isn't 0
 	EvAnswer                    // Unit acts on a ping of CallKind Arg
+	EvPoint                     // point Arg went to team Value, -1 for nobody; Unit took it
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -157,7 +158,7 @@ type Event struct {
 // Global reports whether every player hears of the event wherever it was.
 func (e *Event) Global() bool {
 	switch e.Kind {
-	case EvGate, EvExposed, EvAnnounce, EvEnd:
+	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint:
 		return true
 	}
 	return false
@@ -178,6 +179,7 @@ type World struct {
 	Events []Event // of the last step
 	Heroes []*Unit // by seat; never removed
 	Calls  []Call  // fresh pings, oldest first
+	Points []Point // as the map has them
 
 	Exposed [2]bool // cores that can be hurt
 	Winner  int     // -1 while it goes on
@@ -238,6 +240,9 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 	build("core", 1, -1, -1, m.Core1)
 	for _, u := range w.Units {
 		w.sum(u)
+	}
+	for _, p := range m.Points {
+		w.Points = append(w.Points, Point{Point: p, Pos: p.At.Vec(), Team: -1, By: -1})
 	}
 	w.look()
 	return w, nil
@@ -315,6 +320,7 @@ func (w *World) Step() {
 	w.spread()
 	w.stepShots()
 	w.stepFields()
+	w.stepPoints()
 	if w.Tick%3 == 0 {
 		w.look()
 	}

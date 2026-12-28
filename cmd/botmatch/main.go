@@ -15,6 +15,7 @@ import (
 	"gatepath/internal/bot"
 	"gatepath/internal/data"
 	"gatepath/internal/mapfile"
+	"gatepath/internal/script"
 	"gatepath/internal/sim"
 	"gatepath/maps"
 )
@@ -28,7 +29,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	m, _, err := mapfile.Load(maps.FS, *name)
+	m, src, err := mapfile.Load(maps.FS, *name)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func main() {
 		slots <- true
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			out[i] = play(set, m, draw(set, *seed+uint64(i)), *seed+uint64(i))
+			out[i] = play(set, m, src, draw(set, *seed+uint64(i)), *seed+uint64(i))
 		}()
 	}
 	wg.Wait()
@@ -99,7 +100,7 @@ func draw(set *data.Set, seed uint64) (seats []sim.Seat) {
 	return seats
 }
 
-func play(set *data.Set, m *mapfile.Map, seats []sim.Seat, seed uint64) *sim.World {
+func play(set *data.Set, m *mapfile.Map, src string, seats []sim.Seat, seed uint64) *sim.World {
 	w, err := sim.New(set, m, seats, seed)
 	if err != nil {
 		log.Fatal(err)
@@ -108,13 +109,15 @@ func play(set *data.Set, m *mapfile.Map, seats []sim.Seat, seed uint64) *sim.Wor
 	for i := range bots {
 		bots[i].Seat = i
 	}
-	wave, next := 0, set.Rules.WaveFirst
+	e, err := script.New(w, m.Script, src, func(s string) { log.Print(s) })
+	if err != nil {
+		log.Fatal(err)
+	}
 	for w.Winner < 0 && w.Time < 3600 {
+		last := slices.Clone(w.Events)
 		w.BeginStep()
-		if w.Time >= next {
-			wave++
-			w.SpawnWave(wave)
-			next += set.Rules.WaveEvery
+		if err := e.Tick(last); err != nil {
+			log.Fatal(err)
 		}
 		for i := range bots {
 			bots[(i+w.Tick)%len(bots)].Think(w)

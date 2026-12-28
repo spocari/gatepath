@@ -169,20 +169,21 @@ func (g *Grid) canStep(team, x0, y0, x1, y1 int) bool {
 // they can walk. It is the same for all, so one path fits everyone.
 const Radius = 0.32
 
-// Fits reports whether a unit of team can stand at p, coming from a place
-// with height h.
-func (g *Grid) fits(team int, p Vec, h float64) bool {
+// Fits reports whether a unit of team can stand at p: the ground under all of
+// it is open and nowhere steps by more than StepUp. As a unit is wider than
+// one step of its walk, that also keeps it from walking over an edge.
+func (g *Grid) Fits(team int, p Vec) bool {
+	lo, hi := math.Inf(1), math.Inf(-1)
 	for _, c := range [4]Vec{{-Radius, -Radius}, {Radius, -Radius}, {-Radius, Radius}, {Radius, Radius}} {
 		x, y := int(math.Floor(p.X+c.X)), int(math.Floor(p.Y+c.Y))
-		if !g.open(team, x, y) || math.Abs(g.HeightAt(x, y)-h) > StepUp {
+		if !g.open(team, x, y) {
 			return false
 		}
+		h := g.HeightAt(x, y)
+		lo, hi = min(lo, h), max(hi, h)
 	}
-	return true
+	return hi-lo <= StepUp
 }
-
-// Fits reports whether a unit of team can stand at p.
-func (g *Grid) Fits(team int, p Vec) bool { return g.fits(team, p, g.At(p)) }
 
 // Slide moves a unit of team from p by d, sliding along what is in the way,
 // and returns where it ends up.
@@ -194,13 +195,12 @@ func (g *Grid) Slide(team int, p, d Vec) Vec {
 	}
 	d = d.Mul(1 / float64(n))
 	for range n {
-		h := g.At(p)
 		switch q := p.Add(d); {
-		case g.fits(team, q, h):
+		case g.Fits(team, q):
 			p = q
-		case g.fits(team, Vec{q.X, p.Y}, h):
+		case g.Fits(team, Vec{q.X, p.Y}):
 			p.X = q.X
-		case g.fits(team, Vec{p.X, q.Y}, h):
+		case g.Fits(team, Vec{p.X, q.Y}):
 			p.Y = q.Y
 		default:
 			return p
@@ -211,21 +211,19 @@ func (g *Grid) Slide(team int, p, d Vec) Vec {
 
 // Walkable reports whether a unit of team can walk the straight line a to b.
 func (g *Grid) Walkable(team int, a, b Vec) bool {
-	d := b.Sub(a)
-	n := int(math.Ceil(d.Len() / 0.2))
-	p := a
+	n := int(math.Ceil(b.Sub(a).Len() / 0.2))
 	for i := 1; i <= n; i++ {
-		q := a.Lerp(b, float64(i)/float64(n))
-		if !g.fits(team, q, g.At(p)) {
+		if !g.Fits(team, a.Lerp(b, float64(i)/float64(n))) {
 			return false
 		}
-		p = q
 	}
 	return true
 }
 
 // Nearest returns the closest place to p where a unit of team can stand, by
-// looking outwards in rings.
+// looking outwards in rings. Of places equally near, team 0 gets the lowest on
+// the map and team 1 the highest: that is each its own side of a gate's tower,
+// and the same turned half around.
 func (g *Grid) Nearest(team int, p Vec) Vec {
 	p.X = min(max(p.X, Radius), float64(g.W)-Radius)
 	p.Y = min(max(p.Y, Radius), float64(g.H)-Radius)
@@ -233,13 +231,18 @@ func (g *Grid) Nearest(team int, p Vec) Vec {
 		return p
 	}
 	cx, cy := int(math.Floor(p.X)), int(math.Floor(p.Y))
+	side := 2*team - 1
+	if side < 0 { // a place on a line between tiles belongs to the one this side of it
+		cx, cy = int(math.Ceil(p.X))-1, int(math.Ceil(p.Y))-1
+	}
 	for r := 0; r < max(g.W, g.H); r++ {
 		best, bd := Vec{}, math.Inf(1)
-		for y := cy - r; y <= cy+r; y++ {
-			for x := cx - r; x <= cx+r; x++ {
-				if max(abs(x-cx), abs(y-cy)) != r {
+		for dy := -r; dy <= r; dy++ {
+			for dx := -r; dx <= r; dx++ {
+				if max(abs(dx), abs(dy)) != r {
 					continue
 				}
+				x, y := cx+dx*side, cy+dy*side
 				q := Vec{float64(x) + 0.5, float64(y) + 0.5}
 				if d := q.Dist(p); d < bd && g.Fits(team, q) {
 					best, bd = q, d

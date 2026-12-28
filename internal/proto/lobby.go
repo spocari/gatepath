@@ -29,6 +29,7 @@ type LobbyRequest struct {
 	Hero    string `json:"hero,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Team    int    `json:"team,omitempty"`
+	Map     string `json:"map,omitempty"`    // for bots, create and map: a map's id, empty for any
 	Anyone  bool   `json:"anyone,omitempty"` // meet players of any rating
 	Ready   bool   `json:"ready,omitempty"`
 	Version int    `json:"version,omitempty"`
@@ -46,6 +47,7 @@ type LobbyMember struct {
 type LobbyRoom struct {
 	Code    string        `json:"code"`
 	Host    string        `json:"host,omitempty"` // whose machine runs it; empty for the lobby's own
+	Map     string        `json:"map,omitempty"`  // empty for any
 	Members []LobbyMember `json:"members"`
 }
 
@@ -54,6 +56,7 @@ type LobbyPick struct {
 	Left  int         `json:"left"`            // milliseconds until the match starts
 	Begun bool        `json:"begun,omitempty"` // it is starting: too late to change
 	Team  int         `json:"team"`            // the player's own
+	Map   string      `json:"map"`             // where it will be
 	Seats []LobbySeat `json:"seats"`           // team 0's, then team 1's
 }
 

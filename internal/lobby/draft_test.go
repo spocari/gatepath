@@ -1,6 +1,7 @@
 package lobby
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -59,6 +60,53 @@ func TestPickAnyHeroUnseenByTheOthers(t *testing.T) {
 	b.until("the match", inMatch)
 	if c := b.play(); c.Hero.ID != "wick" {
 		t.Errorf("plays %s", c.Hero.ID)
+	}
+}
+
+// Practice is on the map asked for; the queue plays them all.
+func TestMaps(t *testing.T) {
+	t.Parallel()
+	l, base := serve(t, Config{PickFor: 100 * time.Millisecond, BotsAfter: time.Millisecond})
+	if len(l.maps) < 2 {
+		t.Fatal(l.maps)
+	}
+	for _, id := range l.maps {
+		u := connect(t, base, id+sess)
+		u.ask(Request{Type: "bots", Map: id})
+		if s := u.until("picking", picking); s.Pick.Map != id {
+			t.Errorf("asked for %s, got %s", id, s.Pick.Map)
+		}
+		u.until("the match", inMatch)
+		if c := u.play(); c.Welcome.Map.ID != id {
+			t.Errorf("asked for %s, plays %s", id, c.Welcome.Map.ID)
+		}
+	}
+	// In a room the leader says.
+	a, b := connect(t, base, "roomA"+sess), connect(t, base, "roomB"+sess)
+	a.ask(Request{Type: "create", Map: "nowhere"})
+	s := a.until("a room", func(s Status) bool { return s.Room != nil })
+	if s.Room.Map != "" {
+		t.Errorf("made up a map: %q", s.Room.Map)
+	}
+	b.ask(Request{Type: "join", Code: s.Room.Code})
+	b.until("in it", func(s Status) bool { return s.Room != nil })
+	b.ask(Request{Type: "map", Map: l.maps[1]})
+	a.ask(Request{Type: "map", Map: l.maps[0]})
+	b.until("the leader's map", func(s Status) bool {
+		if s.Room.Map == l.maps[1] {
+			t.Error("not the leader's to say")
+		}
+		return s.Room.Map == l.maps[0]
+	})
+	seen := map[string]bool{}
+	for i := range 24 {
+		u := connect(t, base, fmt.Sprintf("queue%02d", i)+sess)
+		u.ask(Request{Type: "bots"})
+		seen[u.until("picking", picking).Pick.Map] = true
+		u.ask(Request{Type: "leave"})
+	}
+	if len(seen) != len(l.maps) {
+		t.Errorf("any map is only ever %v", seen)
 	}
 }
 

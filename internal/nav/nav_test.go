@@ -94,3 +94,28 @@ func TestSlideStaysOut(t *testing.T) {
 		}
 	}
 }
+
+// Coming up a ramp by its very edge doesn't leave anybody hanging there.
+func TestNobodySticksOnAnEdge(t *testing.T) {
+	g := grid(t,
+		"########",
+		"#000000#",
+		"#0a1110#",
+		"#001110#",
+		"#001110#",
+		"#000000#",
+		"########")
+	for x := 1.4; x < 6.6; x += 0.13 {
+		for y := 1.4; y < 5.6; y += 0.13 {
+			p := Vec{x, y}
+			if !g.Fits(0, p) {
+				continue
+			}
+			for _, d := range []Vec{{0.3, 0}, {-0.3, 0}, {0, 0.3}, {0, -0.3}, {0.2, 0.2}, {-0.2, 0.2}} {
+				if q := g.Slide(0, p, d); !g.Fits(0, q) || g.At(q)-g.At(p) > StepUp {
+					t.Fatalf("from %v by %v to %v, where it can't stand", p, d, q)
+				}
+			}
+		}
+	}
+}

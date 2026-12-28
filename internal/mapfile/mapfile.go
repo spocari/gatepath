@@ -39,6 +39,14 @@ type Defender struct {
 	At   XY  `json:"at"`
 }
 
+// Point is a place to take and hold. The map's script says what for.
+type Point struct {
+	Name   string  `json:"name"`
+	Text   string  `json:"text,omitempty"` // what holding it does, for players
+	At     XY      `json:"at"`
+	Radius float64 `json:"radius"`
+}
+
 // View says how the client looks at the map.
 type View struct {
 	Turns int  `json:"turns"` // quarter turns clockwise: 0 draws lanes up the screen, 1 across it
@@ -62,8 +70,20 @@ type Map struct {
 	Lanes     []Lane     `json:"lanes"`
 	Gatepaths []Gatepath `json:"gatepaths"`
 	Defenders []Defender `json:"defenders"`
+	Points    []Point    `json:"points,omitempty"`
 	Core      XY         `json:"core"`
 	Core1     XY         `json:"core1"`
+}
+
+// List names the maps of fsys, in alphabetical order.
+func List(fsys fs.FS) (ids []string) {
+	ds, _ := fs.ReadDir(fsys, ".")
+	for _, d := range ds {
+		if _, err := fs.Stat(fsys, path.Join(d.Name(), "map.json")); err == nil {
+			ids = append(ids, d.Name())
+		}
+	}
+	return ids
 }
 
 // Load reads the map in folder id of fsys and its script's text.
@@ -138,6 +158,11 @@ func (m *Map) expand() {
 	for _, d := range m.Defenders {
 		m.Defenders = append(m.Defenders, Defender{Team: 1, Lane: lane(d.Lane), At: turn(d.At)})
 	}
+	for _, p := range m.Points {
+		if o := turn(p.At); o.Vec().Dist(p.At.Vec()) > 0.1 { // not the one in the middle
+			m.Points = append(m.Points, Point{Name: p.Name, Text: p.Text, At: o, Radius: p.Radius})
+		}
+	}
 	m.Spawn1, m.Core1 = turn(m.Spawn), turn(m.Core)
 }
 
@@ -178,6 +203,14 @@ func (m *Map) Check() error {
 	for _, gp := range m.Gatepaths {
 		if gp.Lane < 0 || gp.Lane >= len(m.Lanes) || gp.Team < 0 || gp.Team > 1 || len(gp.Towers) == 0 {
 			return fmt.Errorf("gatepath %+v", gp)
+		}
+	}
+	if len(m.Points) > 16 {
+		return fmt.Errorf("%d points; the most is 16", len(m.Points))
+	}
+	for _, p := range m.Points {
+		if p.Radius <= 0 || p.Radius > 10 || !g.Fits(0, p.At.Vec()) {
+			return fmt.Errorf("point %q at %v, radius %g", p.Name, p.At, p.Radius)
 		}
 	}
 	for t := range 2 {

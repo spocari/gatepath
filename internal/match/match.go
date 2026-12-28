@@ -497,7 +497,23 @@ func (m *Match) see(team int) *proto.Snapshot {
 			s.Fields = append(s.Fields, proto.Field{ID: f.ID, Team: uint8(f.Team), Hero: hero(f.Src), Slot: f.Slot, Pos: f.Pos, Radius: f.Radius()})
 		}
 	}
+	for i := range w.Points {
+		p := &w.Points[i]
+		x := proto.Point{Team: noTeam(p.Team), By: proto.NoTeam}
+		// Whose it is everyone knows; that somebody is at it, only who sees it.
+		if p.By == team || p.By >= 0 && w.TeamSees(team, p.Pos) {
+			x.By, x.Share = uint8(p.By), p.Share
+		}
+		s.Points = append(s.Points, x)
+	}
 	return s
+}
+
+func noTeam(t int) uint8 {
+	if t < 0 {
+		return proto.NoTeam
+	}
+	return uint8(t)
 }
 
 func (m *Match) self(i int) proto.Self {

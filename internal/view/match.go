@@ -71,9 +71,11 @@ type matchScene struct {
 	overFor int
 	said    []saying
 	feed    []saying
-	wheel   *wheel // a ping being chosen
-	armed   int    // the ping button was pressed: ticks left to say where
-	marks   []mark // pings on the map
+	wheel   *wheel    // a ping being chosen
+	armed   int       // the ping button was pressed: ticks left to say where
+	marks   []mark    // pings on the map
+	tops    []float64 // how high each tile is drawn, as the camera sees the map
+	cover   []bool    // tiles that hide something behind them now
 	nods    []nod
 }
 
@@ -90,16 +92,18 @@ func newMatch(a *App, c *netclient.Client) *matchScene {
 		turns += 2
 	}
 	m.cam = camera{mw: float64(c.Grid.W), mh: float64(c.Grid.H), turns: turns & 3}
-	m.ground = terrain{g: c.Grid, cam: &m.cam}
-	var lanes [][]nav.Vec
-	for _, l := range c.Welcome.Map.Lanes {
-		var ps []nav.Vec
-		for _, p := range l.Path {
-			ps = append(ps, p.Vec())
-		}
-		lanes = append(lanes, ps)
+	m.cam.lift = func(p nav.Vec) float64 { return up(m.level(p)) }
+	for i := range c.Grid.Height {
+		m.cam.top = max(m.cam.top, m.cam.lift(nav.Vec{X: float64(i%c.Grid.W) + 0.5, Y: float64(i/c.Grid.W) + 0.5}))
 	}
-	m.ground.roads(lanes)
+	vw, vh := m.cam.size()
+	for y := range int(vh) {
+		for x := range int(vw) {
+			m.tops = append(m.tops, up(c.Grid.At(m.cam.unturn(nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5}))))
+		}
+	}
+	m.ground = terrain{g: c.Grid, cam: &m.cam}
+	m.ground.roads(laneVecs(c.Welcome.Map))
 	m.fog = fog{g: c.Grid, cam: &m.cam}
 	for _, s := range c.Welcome.Seats {
 		m.names[s.Unit] = s.Name
@@ -381,6 +385,8 @@ func (m *matchScene) event(e *proto.Event) {
 		snd.play("quest", 0.8*m.loud(e.Pos))
 	case sim.EvRespawn:
 		m.fx.ring(e.Pos, 1.5, usCol, 0.6, true)
+	case sim.EvPoint:
+		m.tookPoint(e)
 	case sim.EvCall:
 		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) {
 			m.pinged(s, sim.CallKind(e.Arg), e.Pos, e.Src)
@@ -760,10 +766,13 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 	}
 
 	var things []thing
+	m.cover = append(m.cover[:0], make([]bool, len(m.tops))...)
 	add := func(p nav.Vec, slack float64, f func(x, y float64)) {
 		v := cam.turn(p)
 		if in(v, slack) {
-			x, y := cam.view(v, up(m.level(p)))
+			high := up(m.level(p))
+			m.hidden(v, high)
+			x, y := cam.view(v, high)
 			things = append(things, thing{v.Y, func() { f(x, y) }})
 		}
 	}
@@ -796,6 +805,11 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 			})
 		}
 	}
+	for i, p := range c.Welcome.Map.Points {
+		add(p.At.Vec(), 3, func(x, y float64) {
+			m.a.models.work(dst, m.stoneModel(i), x, y, 0.4, 0.9, cam.tile)
+		})
+	}
 	for y := range c.Grid.H {
 		for x := range c.Grid.W {
 			i := y*c.Grid.W + x
@@ -826,7 +840,7 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 	}
 	m.drawFlat(dst)
 	for r := first; r < end; r++ {
-		if m.rises(r, int(vw)) {
+		if r >= 0 && m.rises(r, int(vw)) {
 			m.wallRow(dst, r)
 		}
 		for ; k < len(things) && things[k].y < float64(r+1); k++ {
@@ -880,11 +894,32 @@ func (m *matchScene) solid(x, y int) bool {
 	return !near(mp.Core.Vec()) && !near(mp.Core1.Vec())
 }
 
-// rises reports whether a row has a wall in it.
+// hidden marks the tiles in front of something that are so much higher that
+// they hide some of it.
+func (m *matchScene) hidden(v nav.Vec, high float64) {
+	w, _ := m.cam.size()
+	vw := int(w)
+	x, y := int(v.X), int(v.Y)
+	for k := 1; k <= 3; k++ {
+		for c := max(0, x-1); c <= min(vw-1, x+1); c++ {
+			if i := (y+k)*vw + c; y+k >= 0 && i < len(m.tops) && m.tops[i] > high+float64(k-1)*squash+0.05 {
+				m.cover[i] = true
+			}
+		}
+	}
+}
+
+// stands reports whether a tile, as the camera sees the map, is drawn again
+// over what is behind it, and how high it is.
+func (m *matchScene) stands(r, c, vw int) (float64, bool) {
+	i := r*vw + c
+	return m.tops[i], m.tops[i] == wallUp || m.cover[i]
+}
+
+// rises reports whether anything in a row stands up over what is behind.
 func (m *matchScene) rises(r, vw int) bool {
 	for c := range vw {
-		v := m.cam.unturn(nav.Vec{X: float64(c) + 0.5, Y: float64(r) + 0.5})
-		if m.c.Grid.At(v) == nav.Wall {
+		if _, ok := m.stands(r, c, vw); ok {
 			return true
 		}
 	}
@@ -895,12 +930,12 @@ func (m *matchScene) rises(r, vw int) bool {
 // behind.
 func (m *matchScene) wallRow(dst *ebiten.Image, r int) {
 	vw, _ := m.cam.size()
-	from := -1
+	from, high := -1, 0.0
 	flush := func(to int) {
 		if from < 0 {
 			return
 		}
-		x0, y0 := m.cam.view(nav.Vec{X: float64(from), Y: float64(r)}, wallUp)
+		x0, y0 := m.cam.view(nav.Vec{X: float64(from), Y: float64(r)}, high)
 		x1, y1 := m.cam.view(nav.Vec{X: float64(to), Y: float64(r + 1)}, 0)
 		clip := dst.Bounds()
 		clip.Min.X, clip.Max.X = max(clip.Min.X, int(math.Round(x0))), min(clip.Max.X, int(math.Round(x1)))
@@ -911,16 +946,15 @@ func (m *matchScene) wallRow(dst *ebiten.Image, r int) {
 		from = -1
 	}
 	for c := range int(vw) + 1 {
-		wall := false
+		h, ok := 0.0, false
 		if c < int(vw) {
-			v := m.cam.unturn(nav.Vec{X: float64(c) + 0.5, Y: float64(r) + 0.5})
-			wall = m.c.Grid.At(v) == nav.Wall
+			h, ok = m.stands(r, c, int(vw))
 		}
-		if wall && from < 0 {
-			from = c
-		}
-		if !wall {
+		if !ok || h != high {
 			flush(c)
+		}
+		if ok && from < 0 {
+			from, high = c, h
 		}
 	}
 }
@@ -961,6 +995,7 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		cam.circle(dst, disc, f.Pos, f.Radius, fade(col, 0.22+0.05*math.Sin(float64(m.ticks)/5)))
 		cam.circle(dst, ring, f.Pos, f.Radius, fade(edge, 0.8))
 	}
+	m.drawPointsFlat(dst)
 	m.fx.under(dst, cam)
 	m.drawPingsFlat(dst)
 	if m.order.Kind == nav.Attack {

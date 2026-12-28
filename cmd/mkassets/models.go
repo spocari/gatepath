@@ -265,6 +265,24 @@ func works() []stack {
 			g.box(d, 0, 0, 4, 56, 14, 17)
 		}))
 	}
+	// The stones of points to take, nobody's and each side's.
+	for _, s := range []struct {
+		suffix string
+		glow   rgb
+	}{{"", hex(0xe6dfcc)}, {"_us", sides[0].main}, {"_them", sides[1].main}} {
+		out = append(out, still("stone"+s.suffix, n, 46, func(g *grid) {
+			g.cone(dark, 0, 0, 15, 13, 0, 3)
+			g.cone(stone.mul(0.8), 0, 0, 9.5, 5.5, 3, 38)
+			g.cone(stone.mul(0.95), 0, 0, 5.5, 2, 38, 43)
+			for _, z := range []float64{11, 19, 27} {
+				g.cone(s.glow, 0, 0, 9.6-(z-3)*0.114, 9.4-(z-3)*0.114, z, z+3)
+			}
+			for i := range 5 {
+				t := float64(i)*math.Pi*2/5 + 0.4
+				g.box(dark.mul(1.35), 19*math.Cos(t), 19*math.Sin(t), 5, 5, 0, 7+float64(i%2)*3)
+			}
+		}))
+	}
 	out = append(out, still("rubble", n, 9, func(g *grid) {
 		for i := range 14 {
 			t, r := float64(i)*2.4, 4+float64(i*5%17)

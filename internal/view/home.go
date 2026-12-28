@@ -31,8 +31,9 @@ type home struct {
 	hero    string
 	err     string
 	errFor  int
-	custom  bool // the custom game page is showing
-	anyone  bool // meet players of any rank in the queue
+	custom  bool   // the custom game page is showing
+	anyone  bool   // meet players of any rank in the queue
+	where   string // map for practice and new rooms, empty for any
 	shown   string
 	bots    bool          // start practice at once
 	skill   int           // of the hero's five, the one being read about; -1 for none
@@ -104,6 +105,12 @@ func newHome(a *App) (*home, error) {
 	}
 	if h.hero == "" {
 		h.hero = load("hero")
+	}
+	if h.where = a.opt.Map; h.where == "" {
+		h.where = load("map")
+	}
+	if a.mapOf(h.where) == nil {
+		h.where = ""
 	}
 	if a.set.Hero(h.hero) < 0 {
 		h.hero = a.set.Heroes[0].ID
@@ -194,7 +201,7 @@ func (h *home) net() {
 			}(h.conn, h.msgs, h.ended)
 			h.hello()
 			if h.bots {
-				h.ask(proto.LobbyRequest{Type: "bots", Hero: h.hero})
+				h.ask(proto.LobbyRequest{Type: "bots", Hero: h.hero, Map: h.where})
 			}
 		default:
 		}
@@ -363,7 +370,14 @@ func (h *home) act(what string) {
 	case "queue":
 		h.ask(proto.LobbyRequest{Type: "queue", Anyone: h.anyone})
 	case "bots", "create":
-		h.ask(proto.LobbyRequest{Type: what})
+		h.ask(proto.LobbyRequest{Type: what, Map: h.where})
+	case "map":
+		if r := h.last.Room; r != nil {
+			h.ask(proto.LobbyRequest{Type: "map", Map: h.a.nextMap(r.Map)})
+			break
+		}
+		h.where = h.a.nextMap(h.where)
+		save("map", h.where)
 	case "ready":
 		h.ask(proto.LobbyRequest{Type: "ready", Ready: !h.ready()})
 	case "leave", "start":
@@ -401,7 +415,7 @@ func (h *home) build() {
 	h.doc.ByID("sign").Attrs["data-hint"] = hint
 	h.doc.ByID("err").Text = h.err
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w})
 	if string(key) == h.shown {
 		return
 	}
@@ -418,7 +432,13 @@ func (h *home) build() {
 	row := func(bs ...button) {
 		r := ui.New("div", "pair")
 		for _, b := range bs {
-			r.Append(a.button(b.icon, b.act, b.class, b.hint, (wide-6*(len(bs)-1))/len(bs)))
+			x := a.button(b.icon, b.act, b.class, b.hint, (wide-6*(len(bs)-1))/len(bs))
+			if b.act == "map" { // the map itself
+				x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
+					a.drawMap(dst, b.icon, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 40)
+				}
+			}
+			r.Append(x)
 		}
 		e.Append(r)
 	}
@@ -485,7 +505,7 @@ func (h *home) build() {
 		}
 	default:
 		row(play)
-		row(button{"robot", "bots", "", "Practice with bots"}, button{"people", "custom", "", "Custom game"}, whom, sound)
+		row(button{"robot", "bots", "", "Practice with bots"}, button{h.where, "map", "", "To practice on: " + a.mapName(h.where)}, button{"people", "custom", "", "Custom game"}, whom, sound)
 	}
 }
 
@@ -539,8 +559,15 @@ func (h *home) buildRoom(e *ui.Element, line func(int, string, ...sign), row fun
 		e.Append(box)
 	}
 	if leader {
-		row(button{"play", "start", "main", "Start"})
+		row(button{r.Map, "map", "", "Map: " + a.mapName(r.Map)}, button{"play", "start", "main", "Start"})
 	} else {
+		x := ui.New("div")
+		x.Attrs = map[string]string{"data-hint": "Map: " + a.mapName(r.Map)}
+		x.SetStyle("height", "46px")
+		x.Paint = func(dst *ebiten.Image, b image.Rectangle) {
+			a.drawMap(dst, r.Map, float64(b.Min.X+b.Max.X)/2, float64(b.Min.Y+b.Max.Y)/2, 44)
+		}
+		e.Append(x)
 		line(24, "The leader starts the match", sign{icon: "crown"}, sign{icon: "hourglass"})
 	}
 	row(button{"swap", "team", "", "Change team"}, button{"door", "leave", "", "Leave the room"})

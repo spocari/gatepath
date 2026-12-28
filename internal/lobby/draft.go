@@ -10,7 +10,6 @@ import (
 	"gatepath/internal/data"
 	"gatepath/internal/host"
 	"gatepath/internal/match"
-	"gatepath/maps"
 )
 
 // Before every match its players meet to pick their heroes. The match starts
@@ -29,6 +28,7 @@ type draft struct {
 	timer   *time.Timer
 	begun   bool // the match is being started
 	seed    uint64
+	where   string // the map
 }
 
 type member struct {
@@ -42,8 +42,9 @@ type member struct {
 	anyone    bool      // and whom they would meet there
 }
 
-// gather brings players together to pick heroes. l.mu is held.
-func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *room) {
+// gather brings players together to pick heroes for a match on a map, or on
+// any if where is empty. l.mu is held.
+func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *room, where string) {
 	own := 0
 	for d := range l.drafts {
 		if d.host == l.cfg.Host {
@@ -57,7 +58,10 @@ func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *r
 		}
 		return
 	}
-	d := &draft{host: h, counts: counts, room: r, ends: time.Now().Add(l.cfg.PickFor), seed: rand.Uint64()}
+	d := &draft{host: h, counts: counts, room: r, ends: time.Now().Add(l.cfg.PickFor), seed: rand.Uint64(), where: where}
+	if where == "" {
+		d.where = l.maps[rand.IntN(len(l.maps))]
+	}
 	for i, p := range ps {
 		if l.picking[p.key] != nil {
 			continue // the same player in two windows of one room
@@ -217,7 +221,7 @@ func (l *Lobby) seats(d *draft) []match.SeatConfig {
 // picks stays hidden until the match.
 func (l *Lobby) view(d *draft, key string) *Pick {
 	me := d.member(key)
-	v := &Pick{Team: me.team, Left: int(max(0, time.Until(d.ends)).Milliseconds()), Begun: d.begun}
+	v := &Pick{Team: me.team, Left: int(max(0, time.Until(d.ends)).Milliseconds()), Begun: d.begun, Map: d.where}
 	for _, s := range l.seats(d) {
 		x := Seat{Name: s.Name, Team: s.Team, Hero: s.Hero, Bot: s.Token == ""}
 		if i, err := strconv.Atoi(s.Token); err == nil {
@@ -278,7 +282,7 @@ func (l *Lobby) launch(d *draft) {
 	}
 	d.begun = true
 	d.timer.Stop()
-	cfg := match.Config{ID: host.Ticket(), Map: maps.Default, Seed: d.seed, Seats: l.seats(d)}
+	cfg := match.Config{ID: host.Ticket(), Map: d.where, Seed: d.seed, Seats: l.seats(d)}
 	tokens, seats := make([]string, len(d.members)), make([]int, len(d.members))
 	for i := range cfg.Seats {
 		if n, err := strconv.Atoi(cfg.Seats[i].Token); err == nil {

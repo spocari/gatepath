@@ -74,6 +74,8 @@
 		units(filter = {}) {
 			return host.units().filter((u) => Object.entries(filter).every(([k, v]) => u[k] === v));
 		},
+		get points() { return host.points(); },
+		setPoint(i, t) { host.setPoint(i, t === -1 ? -1 : team(t)); },
 		unit(id) { return host.unit(id); },
 		damage(id, amount) { host.damage(id, amount); },
 		heal(id, amount) { host.heal(id, amount); },
