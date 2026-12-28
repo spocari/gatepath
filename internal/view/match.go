@@ -78,9 +78,8 @@ type matchScene struct {
 }
 
 type saying struct {
-	text string
-	col  color.RGBA
-	left float64
+	signs []sign
+	left  float64
 }
 
 func newMatch(a *App, c *netclient.Client) *matchScene {
@@ -109,18 +108,28 @@ func newMatch(a *App, c *netclient.Client) *matchScene {
 	return m
 }
 
-func (m *matchScene) say(text string, col color.RGBA) {
-	m.said = append(m.said, saying{text, col, 3.2})
+// say puts signs in the middle of the screen for a while, news at its edge.
+func (m *matchScene) say(ss ...sign) {
+	m.said = append(m.said, saying{ss, 2.6})
 	if len(m.said) > 3 {
 		m.said = m.said[1:]
 	}
 }
 
-func (m *matchScene) news(text string, col color.RGBA) {
-	m.feed = append(m.feed, saying{text, col, 6})
+func (m *matchScene) news(ss ...sign) {
+	m.feed = append(m.feed, saying{ss, 6})
 	if len(m.feed) > 4 {
 		m.feed = m.feed[1:]
 	}
+}
+
+// emblem is a player's hero in the colour of their team.
+func (m *matchScene) emblem(s *proto.Seat) sign {
+	c := themCol
+	if s.Team == m.c.Team {
+		c = usCol
+	}
+	return sign{icon: m.a.icons.ofHero(&m.c.Set.Heroes[s.Hero]), col: &c}
 }
 
 // update runs at 60 a second; the match goes at its own tick rate, half
@@ -169,7 +178,7 @@ func (m *matchScene) tick() {
 		m.event(&e)
 	}
 	if c.Refused != "" {
-		m.say(refusals[c.Refused], painCol)
+		m.say(sign{icon: refusals[c.Refused], col: &painCol})
 		m.a.snd.play("no", 0.6)
 		c.Refused = ""
 	}
@@ -210,8 +219,8 @@ func (m *matchScene) tick() {
 	}
 }
 
-var refusals = map[string]string{"not ready": "Not ready yet", "no target": "No target", "out of range": "Out of range",
-	"can't act": "Can't do that now", "not learned": "Not learned yet"}
+// refusals are the icons for why a cast didn't happen.
+var refusals = map[string]string{"not ready": "clock", "no target": "target", "out of range": "reach", "can't act": "lock", "not learned": "lock"}
 
 func (m *matchScene) me() uint16 { return m.c.Welcome.Seats[m.c.Welcome.Seat].Unit }
 
@@ -238,12 +247,6 @@ func (m *matchScene) event(e *proto.Event) {
 			}
 		}
 		return nil
-	}
-	sideCol := func(team int) color.RGBA {
-		if team == m.c.Team {
-			return usCol
-		}
-		return themCol
 	}
 	switch sim.EventKind(e.Kind) {
 	case sim.EvHit:
@@ -300,19 +303,17 @@ func (m *matchScene) event(e *proto.Event) {
 		snd.play("blast", 0.6*m.loud(e.Pos))
 	case sim.EvDeath:
 		if s := seat(e.Unit); s != nil {
-			k := seat(e.Src)
-			switch {
-			case k != nil:
-				m.news(k.Name+" beat "+s.Name, sideCol(k.Team))
-			default:
-				m.news(s.Name+" fell", sideCol(1-s.Team))
+			if k := seat(e.Src); k != nil {
+				m.news(m.emblem(k), sign{icon: "sword"}, m.emblem(s))
+			} else {
+				m.news(sign{icon: "skull"}, m.emblem(s))
 			}
 			if e.Unit == me {
 				snd.play("death", 1)
 				m.order, m.aim = nav.Order{}, nil
 			} else if e.Src == me {
 				snd.play("kill", 1)
-				m.say("You beat "+s.Name, goldCol)
+				m.say(sign{icon: "skull", col: &goldCol}, m.emblem(s))
 			}
 		}
 		if e.Pos != (nav.Vec{}) {
@@ -333,21 +334,33 @@ func (m *matchScene) event(e *proto.Event) {
 	case sim.EvQuest:
 		if e.Unit == me {
 			if q := m.c.Upgrade(e.Text); q != nil {
-				m.say("Quest done: "+q.Name, goldCol)
+				base, _, cs := m.a.icons.about(m.c.Abil, q)
+				ss := []sign{{icon: "quest"}, {icon: "check"}, {icon: base}}
+				for _, c := range cs {
+					ss = append(ss, sign{icon: "b-" + c.kind}, sign{text: c.by})
+				}
+				m.say(ss...)
 			}
 			snd.play("quest", 1)
 		}
 	case sim.EvGate:
+		if g := m.c.Welcome.Map.Gatepaths; int(e.Arg) < len(g) {
+			c := goldCol
+			if g[e.Arg].Team == m.c.Team {
+				c = painCol
+			}
+			m.say(sign{icon: "gate", col: &c})
+		}
 		snd.play("gate", 0.8)
 	case sim.EvExposed:
 		if int(e.Arg) == m.c.Team {
-			m.say("Your core can be attacked", painCol)
+			m.say(sign{icon: "breach", col: &painCol})
 		} else {
-			m.say("Their core is open. Attack it", goldCol)
+			m.say(sign{icon: "sword", col: &goldCol}, sign{icon: "breach", col: &themCol})
 		}
 		snd.play("ult", 0.8)
 	case sim.EvAnnounce:
-		m.say(e.Text, color.RGBA{240, 236, 220, 255})
+		m.say(sign{text: e.Text}) // a map script's own words
 	case sim.EvEnd:
 		m.over = int(e.Arg)
 		if m.over == m.c.Team {

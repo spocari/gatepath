@@ -1,0 +1,82 @@
+package view
+
+import (
+	"strings"
+	"testing"
+
+	"gatepath/internal/data"
+)
+
+// Everything the data can put on screen has a picture.
+func TestIcons(t *testing.T) {
+	ic, err := loadIcons()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	need := func(what, icon string) {
+		if ic.src[icon] == nil {
+			t.Errorf("%s: no icon %q", what, icon)
+		}
+	}
+	for i := range set.Heroes {
+		h := &set.Heroes[i]
+		need(h.ID, h.ID)
+		need(h.ID, roles[h.Role])
+		k := data.NewKit(h)
+		for _, a := range h.Abilities {
+			need(h.ID, a.ID)
+		}
+		us := append([]data.Upgrade{h.Feature}, h.Ultimates[0].Final, h.Ultimates[1].Final)
+		for _, tier := range h.Tiers {
+			us = append(us, tier...)
+		}
+		for _, u := range h.Ultimates {
+			need(h.ID, u.ID)
+			k.Abilities[3] = u.Ability
+		}
+		for i := range us {
+			base, _, cs := ic.about(k, &us[i])
+			need(us[i].ID, base)
+			if len(cs) == 0 {
+				t.Errorf("%s: nothing says what it changes", us[i].ID)
+			}
+			for _, c := range cs {
+				need(us[i].ID, "b-"+c.kind)
+			}
+			if q := us[i].Quest; q != nil {
+				need(us[i].ID, counts[q.Count])
+			}
+		}
+	}
+	for _, n := range refusals {
+		need("refusal", n)
+	}
+}
+
+func TestChanges(t *testing.T) {
+	yes := true
+	for _, c := range []struct {
+		mods []data.Mod
+		want string
+	}{
+		{[]data.Mod{{Path: "cooldown", Add: -3}}, "cooldown -3s"},
+		{[]data.Mod{{Path: "cooldown", Mul: 0.75}}, "cooldown -25%"},
+		{[]data.Mod{{Path: "every", Mul: 0.8}}, "attackspeed +25%"},
+		{[]data.Mod{{Path: "caster.0.dur", Add: 2}, {Path: "caster.0.mitigate", Add: 0.1}}, "mitigate +10%, duration +2s"},
+		{[]data.Mod{{Path: "foe", Effect: &data.Effect{Burn: 20, Dur: 3}}}, "burn +20/s"},
+		{[]data.Mod{{Path: "armor", Add: 25}, {Path: "ward", Add: 25}}, "mitigate +25"},
+		{[]data.Mod{{Path: "pierce", Set: &yes}}, "pierce"},
+	} {
+		var got []string
+		for _, x := range changes(c.mods) {
+			got = append(got, strings.TrimSpace(x.kind+" "+x.by))
+		}
+		if s := strings.Join(got, ", "); s != c.want {
+			t.Errorf("got %q, want %q", s, c.want)
+		}
+	}
+}

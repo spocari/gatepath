@@ -33,6 +33,7 @@ type App struct {
 	scale       int
 	in          input
 	models      *models
+	icons       *icons
 	snd         *sounds
 	home        *home
 	match       *matchScene
@@ -52,6 +53,9 @@ func New(opt Options) (*App, error) {
 	}
 	a := &App{opt: opt, set: set, w: 390, h: 844}
 	if a.models, err = loadModels(); err != nil {
+		return nil, err
+	}
+	if a.icons, err = loadIcons(); err != nil {
 		return nil, err
 	}
 	if a.snd, err = loadSounds(); err != nil {

@@ -34,8 +34,8 @@ go -C tools/build mod tidy      # once
 go -C tools/build run . run     # builds all, then serves http://localhost:8080
 ```
 
-Open http://localhost:8080 and press **Practice with bots**. For a phone on
-the same network, open `http://<this computer's address>:8080`.
+Open http://localhost:8080 and press the robot to practice
+with bots. For a phone on the same network, open `http://<this computer's address>:8080`.
 
 | Task | |
 |---|---|
@@ -91,14 +91,16 @@ setup needed.
 | Walk | left thumb, anywhere; or tap the ground | right button |
 | Attack | the sword; or tap an enemy | right button on an enemy; A attacks along the way |
 | Spells | tap to cast, drag to aim, drag to Cancel | Q W E R at the cursor |
-| Improve | tap LEVEL UP | 1 2 3 |
-| Scores | tap II | Tab |
+| Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
+| Scores and menu | tap the menu | Tab, Esc |
+| What is this? | rest a finger on it | point at it |
 
 ## Change the game
 
 - Rules, creeps and towers: `internal/data/rules.json`, `units.json`.
 - Ratings, ranks and matchmaking: `internal/rating/ladder.json`.
 - Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`.
+- Icons: `internal/view/icons.txt`, drawn in text.
 - Maps: `maps/`.
 
 `go test ./internal/data ./internal/mapfile` says if something doesn't fit.

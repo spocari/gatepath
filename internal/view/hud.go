@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -12,6 +13,7 @@ import (
 
 	"gatepath/internal/data"
 	"gatepath/internal/nav"
+	"gatepath/internal/proto"
 	"gatepath/internal/sim"
 )
 
@@ -25,6 +27,7 @@ type hud struct {
 	board bool // the scoreboard is showing
 	picks int  // choices taken when the list was last built
 	list  string
+	sel   int // the choice being read about, -1 for none
 	mini  *ebiten.Image
 	drag  *pointer // on the minimap
 	sent  int      // ticks since a choice was sent
@@ -38,8 +41,8 @@ const hudMarkup = `
 </div>
 <div id="mini" data-act="mini"></div>
 <div id="net"></div>
-<div id="menu" class="small" data-act="menu">II</div>
-<div id="levelup" data-act="open">LEVEL UP</div>
+<div id="menu" class="small" data-act="menu" data-hint="Menu and scores"></div>
+<div id="levelup" data-act="open" data-hint="Level up"></div>
 <div id="picks"></div>
 <div id="attack" data-act="attack"></div>
 <div id="b0" class="ab" data-slot="0"></div>
@@ -48,8 +51,9 @@ const hudMarkup = `
 <div id="b3" class="ab" data-slot="3"></div>
 <div id="tip"></div>
 <div id="me"></div>
-<div id="drop">Cancel</div>
-<div id="board"></div>`
+<div id="drop"></div>
+<div id="board"></div>
+<div id="hint"></div>`
 
 const hudCSS = `
 #top { position: absolute; left: 50%; top: 6px; translate: -50% 0px; width: 172px; display: flex; gap: 4px; }
@@ -58,43 +62,46 @@ const hudCSS = `
 #them { color: #ff8a3c; }
 #clock { width: 76px; text-align: center; padding: 3px 0px; background: #10141ccc; color: #f0ecdc; }
 #mini { position: absolute; left: 6px; top: 6px; background: #0c0f14; border: 1px solid #39424f; }
-#net { position: absolute; right: 52px; top: 10px; width: 60px; text-align: right; color: #8b95a3; pointer-events: none; }
-.small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; text-align: center; padding: 8px 0px; background: #10141ccc; border: 1px solid #39424f; color: #c8d0da; }
-#levelup { position: absolute; left: 50%; translate: -50% 0px; width: 120px; height: 44px; padding: 15px 0px; text-align: center; background: #7a5a10; border: 2px solid #ffd666; color: #fff6d8; }
-#picks { position: absolute; left: 50%; top: 50%; translate: -50% -50%; background: #10141cee; border: 1px solid #ffd666; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.title { color: #ffd666; text-align: center; padding: 0px 0px 2px 0px; }
-.pick { background: #232c3a; border: 1px solid #46536a; padding: 7px 8px; }
-.pick:hover { background: #31405a; border: 1px solid #ffd666; }
+#net { position: absolute; right: 52px; top: 10px; width: 18px; height: 14px; }
+.small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; background: #10141ccc; border: 1px solid #39424f; }
+#levelup { position: absolute; }
+#picks { position: absolute; left: 50%; translate: -50% 0px; background: #10141cee; border: 1px solid #ffd666; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.cards { display: flex; gap: 6px; }
+.pick { background: #1a212c; border: 1px solid #46536a; height: 112px; }
+.pick:hover { background: #232c3a; border: 1px solid #ffd666; }
+.pick.on { background: #2a3140; border: 1px solid #ffd666; }
 .name { color: #f6efd9; pointer-events: none; }
 .text { color: #b7c1cf; pointer-events: none; }
-.later { text-align: center; color: #8b95a3; padding: 8px; }
+.desc { padding: 2px 4px; pointer-events: none; }
 .ab, #attack { position: absolute; }
 #tip { position: absolute; background: #10141cee; border: 1px solid #46536a; padding: 6px; width: 230px; pointer-events: none; }
 #me { position: absolute; pointer-events: none; }
-#drop { position: absolute; left: 50%; translate: -50% 0px; width: 110px; height: 44px; padding: 15px 0px; text-align: center; background: #5a1c1ccc; border: 1px solid #ff5c54; color: #ffd8d4; }
+#drop { position: absolute; left: 50%; translate: -50% 0px; width: 64px; height: 64px; background: #5a1c1ccc; border: 1px solid #ff5c54; }
 #board { position: absolute; left: 50%; top: 50%; translate: -50% -50%; background: #10141cf4; border: 1px solid #46536a; padding: 10px; display: flex; flex-direction: column; gap: 5px; }
 .row { display: flex; gap: 4px; padding: 3px 4px; background: #1a212c; }
 .row.me { background: #23402c; }
 .head { color: #8b95a3; display: flex; gap: 4px; padding: 0px 4px; }
-.n { width: 116px; }
-.v { width: 40px; text-align: right; }
+.n { width: 104px; }
+.v { width: 34px; text-align: right; }
 .wide { width: 62px; text-align: right; }
-.button { background: #2b4a7a; border: 1px solid #4aa3ff; padding: 15px 10px; text-align: center; color: #eaf2ff; }
-.button:hover { background: #38609c; }
-.quiet { background: #232c3a; border: 1px solid #46536a; }`
+.i { width: 20px; height: 14px; }` + actCSS
 
 func newHUD(m *matchScene) *hud {
 	doc, err := ui.NewDocument(hudMarkup, hudCSS)
 	if err != nil {
 		panic(err) // our own markup
 	}
-	h := &hud{m: m, doc: doc, picks: -1}
+	h := &hud{m: m, doc: doc, picks: -1, sel: -1}
 	for i := range 4 {
 		doc.ByID(fmt.Sprintf("b%d", i)).Paint = func(dst *ebiten.Image, r image.Rectangle) { h.paintAbility(dst, r, i) }
 	}
 	doc.ByID("attack").Paint = h.paintAttack
 	doc.ByID("mini").Paint = h.paintMini
 	doc.ByID("me").Paint = h.paintMe
+	doc.ByID("levelup").Paint = h.paintLevelUp
+	doc.ByID("net").Paint = h.paintNet
+	doc.ByID("menu").Paint = m.a.painted("menu", 1, nil)
+	doc.ByID("drop").Paint = m.a.painted("cross", 3, nil)
 	return h
 }
 
@@ -172,7 +179,12 @@ func (h *hud) update() {
 		// Beside the minimap, clear of the menu button.
 		h.doc.ByID("top").SetStyle("translate", "-46% 0px")
 	}
-	h.doc.ByID("levelup").SetStyle("top", px(ht*62/100))
+	if touch {
+		place(h.doc.ByID("levelup"), w/2, ht*64/100, 72)
+	} else {
+		place(h.doc.ByID("levelup"), w/2, ht-118, 60)
+	}
+	h.doc.ByID("picks").SetStyle("top", px(a.top+max(44, (ht-260)*38/100)))
 	h.doc.ByID("drop").SetStyle("top", px(a.top+ht*20/100))
 
 	c := m.c
@@ -188,8 +200,6 @@ func (h *hud) update() {
 		secs = int(s.Time)
 	}
 	h.doc.ByID("clock").Text = fmt.Sprintf("%d:%02d", secs/60, secs%60)
-	net := fmt.Sprintf("%.0f ms", c.Rtt*1000)
-	h.doc.ByID("net").Text = net
 
 	choices := c.Choices()
 	if len(c.Kit.Taken) != h.picks {
@@ -200,7 +210,7 @@ func (h *hud) update() {
 		h.open = false
 	}
 	waiting := len(choices) > 0 && h.sent > 45 && m.over < 0
-	show(h.doc.ByID("levelup"), waiting && !h.open && !h.board && m.aim == nil && (m.ticks/12%4 != 3))
+	show(h.doc.ByID("levelup"), waiting && !h.open && !h.board && m.aim == nil)
 	h.buildPicks(choices)
 	showFlex(h.doc.ByID("picks"), h.open && waiting)
 	if waiting && !touch {
@@ -218,13 +228,26 @@ func (h *hud) update() {
 		h.buildBoard()
 	}
 	h.tooltip()
+	a.hint(h.doc)
 	h.doc.Update(a.w, a.h, a.in.mx, a.in.my)
 }
 
+// buildPicks shows the choices as cards: the icon of what each changes, with
+// the change worked into it. Words come only for the one that is under the
+// mouse, or that a finger has tapped once; a second tap takes it.
 func (h *hud) buildPicks(cs []data.Upgrade) {
-	k := ""
+	a := h.m.a
+	if e := h.doc.Hover(); e != nil && !a.in.touch {
+		if k := e.Closest("data-pick"); k != nil {
+			h.sel = int(k.Attr("data-pick")[0] - '0')
+		}
+	}
+	if h.sel >= len(cs) {
+		h.sel = -1
+	}
+	k := fmt.Sprint(h.sel, a.in.touch, a.w)
 	for _, c := range cs {
-		k += c.ID + ","
+		k += "," + c.ID
 	}
 	if k == h.list {
 		return
@@ -232,46 +255,114 @@ func (h *hud) buildPicks(cs []data.Upgrade) {
 	h.list = k
 	e := h.doc.ByID("picks")
 	e.Clear()
-	e.SetStyle("width", px(min(h.m.a.w-24, 300)))
-	t := ui.New("div", "title")
-	t.Text = "Choose one"
-	if len(h.m.c.Kit.Picks) > 0 {
-		switch h.m.c.Kit.Picks[0].Kind {
-		case int(sim.PickUltimate):
-			t.Text = "Choose your ultimate"
-		case int(sim.PickFinal):
-			t.Text = "Last choice"
-		default:
-			t.Text = "Improve an ability"
+	const wide = 92
+	cards := ui.New("div", "cards")
+	for i := range cs {
+		b := ui.New("div", "pick")
+		b.SetClass("on", i == h.sel)
+		b.SetStyle("width", px(wide))
+		b.Attrs = map[string]string{"data-pick": fmt.Sprint(i)}
+		b.Paint = func(dst *ebiten.Image, r image.Rectangle) { h.paintPick(dst, r, i, &cs[i]) }
+		cards.Append(b)
+	}
+	e.Append(cards)
+	w := 3*wide + 12
+	e.SetStyle("width", px(w+18))
+	if len(cs) == 2 {
+		for _, b := range cards.Children {
+			b.SetStyle("width", px((w-6)/2))
 		}
 	}
-	e.Append(t)
-	for i, c := range cs {
-		b := ui.New("div", "pick")
-		b.Attrs = map[string]string{"data-pick": fmt.Sprint(i)}
+	if h.sel >= 0 {
+		c := cs[h.sel]
+		d := ui.New("div", "desc")
 		n, x := ui.New("div", "name"), ui.New("div", "text")
 		n.Text, x.Text = c.Name, c.Text
-		if !h.m.a.in.touch {
-			n.Text = fmt.Sprintf("%d  %s", i+1, c.Name)
-		}
-		b.Append(n, x)
+		d.Append(n, x)
 		if c.Quest != nil {
 			q := ui.New("div", "text")
 			q.SetStyle("color", "#ffd666")
 			q.Text = "Reward: " + c.Quest.Text
-			b.Append(q)
+			d.Append(q)
 		}
-		e.Append(b)
+		e.Append(d)
 	}
-	l := ui.New("div", "later")
-	l.Attrs = map[string]string{"data-act": "later"}
-	l.Text = "Later"
-	e.Append(l)
+	row := ui.New("div", "pair")
+	later := a.button("cross", "later", "", "Later", (w-6)/2)
+	if h.sel >= 0 && a.in.touch {
+		row.Append(later, a.button("check", "take", "main", "Take it", (w-6)/2))
+	} else {
+		later.SetStyle("width", px(w))
+		row.Append(later)
+	}
+	e.Append(row)
+}
+
+// paintPick draws a choice's card.
+func (h *hud) paintPick(dst *ebiten.Image, r image.Rectangle, i int, u *data.Upgrade) {
+	ic := h.m.a.icons
+	base, slot, cs := ic.about(h.m.c.Abil, u)
+	x, y := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y)+40
+	back := color.RGBA{70, 76, 90, 255} // the hero's own
+	if slot >= 0 {
+		back = slotCols[slot] // as on the ability's button
+	}
+	vector.FillCircle(dst, float32(x), float32(y), 33, shade(back, 0.55), true)
+	vector.StrokeCircle(dst, float32(x), float32(y), 33, 2, shade(back, 1.2), true)
+	ic.changed(dst, base, cs, x, y, 2)
+	if !h.m.a.in.touch {
+		label(dst, fmt.Sprint(i+1), float64(r.Min.X)+8, float64(r.Min.Y)+3, 1, color.NRGBA{255, 246, 220, 200})
+	}
+	// How much, for the first change or two.
+	var ss []sign
+	for _, c := range cs {
+		if c.by != "" && len(ss) < 2 {
+			ss = append(ss, sign{text: c.by})
+		}
+	}
+	at := float64(r.Min.Y) + 85
+	ic.signs(dst, ss, x, at, 1, 0)
+	if q := u.Quest; q != nil {
+		ic.draw(dst, "quest", float64(r.Max.X)-11, float64(r.Min.Y)+11, 1, look{})
+		ic.signs(dst, []sign{{icon: counts[q.Count]}, {text: fmt.Sprint(q.Goal)}}, x, at+16, 1, 0)
+	}
+}
+
+func (h *hud) paintLevelUp(dst *ebiten.Image, r image.Rectangle) {
+	x, y := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2
+	beat := (1 + math.Sin(float64(h.m.ticks)/7)) / 2
+	rad := float64(r.Dx())/2 - 6
+	vector.FillCircle(dst, float32(x), float32(y), float32(rad+5*beat), color.NRGBA{255, 214, 102, uint8(70 - 40*beat)}, true)
+	vector.FillCircle(dst, float32(x), float32(y), float32(rad), color.NRGBA{74, 54, 12, 240}, true)
+	vector.StrokeCircle(dst, float32(x), float32(y), float32(rad), 2, goldCol, true)
+	h.m.a.icons.draw(dst, "levelup", x, y-2*beat, 2, look{})
+	if n := len(h.m.c.Kit.Picks); n > 1 {
+		label(dst, fmt.Sprint(n), x+rad*0.75, y+rad*0.35, 1, color.NRGBA{255, 246, 220, 255})
+	}
+}
+
+// paintNet shows how good the connection is as bars.
+func (h *hud) paintNet(dst *ebiten.Image, r image.Rectangle) {
+	n, col := 3, color.RGBA{110, 220, 140, 255}
+	switch rtt := h.m.c.Rtt * 1000; {
+	case h.m.c.Err != nil || rtt > 220:
+		n, col = 1, painCol
+	case rtt > 110:
+		n, col = 2, goldCol
+	}
+	for i := range 3 {
+		c := color.RGBA{60, 68, 80, 255}
+		if i < n {
+			c = col
+		}
+		t := float32(4 + i*4)
+		vector.FillRect(dst, float32(r.Min.X+i*6), float32(r.Max.Y)-t, 4, t, c, false)
+	}
 }
 
 func (h *hud) take(i int) {
 	h.m.c.Pick(i)
-	h.open = false
+	h.open, h.sel = false, -1
 	h.sent = 0
 	h.m.a.snd.play("click", 0.8)
 }
@@ -286,18 +377,37 @@ func (h *hud) buildBoard() {
 		x.Text = text
 		return x
 	}
+	icon := func(class, name string, col *color.RGBA) *ui.Element {
+		x := ui.New("div", class)
+		x.Paint = m.a.painted(name, 1, col)
+		return x
+	}
 	wide := m.a.w >= 460
 	if m.over >= 0 {
-		t := cell("title", "Defeat")
+		name := "broken"
 		if m.over == c.Team {
-			t.Text = "Victory"
+			name = "trophy"
 		}
+		t := ui.New("div")
+		t.SetStyle("height", px(40))
+		t.Paint = m.a.painted(name, 2, nil)
 		e.Append(t)
 	}
+	head := func(class, hint string, names ...string) *ui.Element {
+		x := ui.New("div", class)
+		x.SetStyle("height", px(16))
+		x.Attrs = map[string]string{"data-hint": hint}
+		x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
+			for i, n := range names {
+				m.a.icons.draw(dst, n, float64(r.Max.X-9-20*(len(names)-1-i)), float64(r.Min.Y+r.Max.Y)/2, 1, look{})
+			}
+		}
+		return x
+	}
 	hd := ui.New("div", "head")
-	hd.Append(cell("n", "Player"), cell("v", "Lvl"), cell("wide", "K/D/A"))
+	hd.Append(cell("i", ""), cell("n", ""), cell("i", ""), head("v", "Level", "levelup"), head("wide", "Kills, deaths, assists", "sword", "skull", "people"))
 	if wide {
-		hd.Append(cell("wide", "Creeps"), cell("wide", "Damage"), cell("wide", "Healing"))
+		hd.Append(head("wide", "Creeps", "helmet"), head("wide", "Damage", "burst"), head("wide", "Healing", "cure"))
 	}
 	e.Append(hd)
 	for _, team := range []int{c.Team, 1 - c.Team} {
@@ -310,39 +420,38 @@ func (h *hud) buildBoard() {
 			if i == c.Welcome.Seat {
 				r.SetClass("me", true)
 			}
-			name := s.Name
-			if s.Bot || x.Gone {
-				name += " (bot)"
-			}
-			n := cell("n", ui.Truncate(name, 112))
+			em := m.emblem(&c.Welcome.Seats[i])
+			n := cell("n", ui.Truncate(s.Name, 100))
+			n.SetStyle("color", "#ffb27d")
 			if team == c.Team {
 				n.SetStyle("color", "#8cc4ff")
-			} else {
-				n.SetStyle("color", "#ffb27d")
 			}
-			r.Append(n, cell("v", fmt.Sprint(x.Level)), cell("wide", fmt.Sprintf("%d/%d/%d", x.Kills, x.Deaths, x.Assists)))
+			bot := cell("i", "")
+			if s.Bot || x.Gone {
+				bot = icon("i", "robot", nil)
+			}
+			r.Append(icon("i", em.icon, em.col), n, bot, cell("v", fmt.Sprint(x.Level)), cell("wide", fmt.Sprintf("%d/%d/%d", x.Kills, x.Deaths, x.Assists)))
 			if wide {
 				r.Append(cell("wide", fmt.Sprint(x.Creeps)), cell("wide", fmt.Sprint(x.Damage)), cell("wide", fmt.Sprint(x.Healing)))
 			}
 			e.Append(r)
 		}
 	}
-	act := func(text, what, class string) {
-		b := cell("button", text)
-		b.SetClass(class, class != "")
-		b.Attrs = map[string]string{"data-act": what}
-		e.Append(b)
+	w := 294
+	if wide {
+		w = 492
 	}
 	if m.over >= 0 {
-		act("Continue", "leave", "")
+		e.Append(m.a.button("check", "leave", "main", "Continue", w))
 	} else if h.board {
-		sound := "Sound: on"
+		sound := "sound"
 		if m.a.snd.muted {
-			sound = "Sound: off"
+			sound = "mute"
 		}
-		act("Back to the match", "board", "")
-		act(sound, "sound", "quiet")
-		act("Leave the match", "leave", "quiet")
+		row := ui.New("div", "pair")
+		row.Append(m.a.button("back", "board", "main", "Back to the match", (w-12)/3), m.a.button(sound, "sound", "", "Sound", (w-12)/3),
+			m.a.button("door", "leave", "", "Leave the match", (w-12)/3))
+		e.Append(row)
 	}
 }
 
@@ -449,16 +558,28 @@ func (h *hud) held() {
 		if !ok || !p.up || !image.Pt(p.x, p.y).In(e.Rect) {
 			continue
 		}
+		if held(p) {
+			continue // that was to read what it says
+		}
 		if k := e.Attr("data-pick"); k != "" {
-			h.take(int(k[0] - '0'))
+			if i := int(k[0] - '0'); m.a.in.touch && h.sel != i {
+				h.sel = i
+				m.a.snd.play("click", 0.6)
+			} else {
+				h.take(i)
+			}
 			continue
 		}
 		m.a.snd.play("click", 0.6)
 		switch e.Attr("data-act") {
 		case "open":
 			h.open = true
+		case "take":
+			if h.sel >= 0 {
+				h.take(h.sel)
+			}
 		case "later":
-			h.open = false
+			h.open, h.sel = false, -1
 			h.sent = -300 // don't nag for a while
 		case "board", "menu":
 			h.board = !h.board
@@ -482,27 +603,33 @@ func (h *hud) draw(dst *ebiten.Image) {
 	}
 	h.doc.Draw(dst)
 	h.doc.DrawTop(dst)
-	y := float64(m.a.top + 44)
+	ic := m.a.icons
+	mid := float64(m.a.w) / 2
+	out := func(left float64) float32 { return float32(1 - max(0, min(1, left))) }
+	y := float64(m.a.top + 78)
 	for _, s := range m.said {
-		label(dst, s.text, float64(m.a.w)/2, y+20, 1, fade(s.col, s.left))
-		y += 16
+		zoom := 2.0
+		if len(s.signs) == 1 && s.signs[0].icon == "" {
+			zoom = 1
+		}
+		ic.signs(dst, s.signs, mid, y, zoom, out(s.left))
+		y += 20 * zoom
 	}
 	for i, s := range m.feed {
-		w := float64(ui.TextWidth(s.text))
-		label(dst, s.text, float64(m.a.w)-w/2-8, float64(m.a.top+56+i*15), 1, fade(s.col, s.left))
+		ic.signs(dst, s.signs, float64(m.a.w)-36, float64(m.a.top+70+i*20), 1, out(s.left))
 	}
 	if l := m.c.Last(); l != nil && !l.Self.Alive && m.over < 0 {
-		label(dst, fmt.Sprintf("Back in %d", int(math.Ceil(l.Self.Respawn))), float64(m.a.w)/2, float64(m.a.h)*0.4, 2, color.NRGBA{255, 220, 210, 255})
+		ic.signs(dst, []sign{{icon: "hourglass"}, {text: fmt.Sprint(int(math.Ceil(l.Self.Respawn)))}}, mid, float64(m.a.h)*0.4, 3, 0)
 	}
 	if m.over >= 0 && m.overFor < 75 {
-		t, col := "DEFEAT", themCol
+		name := "broken"
 		if m.over == m.c.Team {
-			t, col = "VICTORY", goldCol
+			name = "trophy"
 		}
-		label(dst, t, float64(m.a.w)/2, float64(m.a.h)*0.16, 4, fade(col, 1))
+		ic.draw(dst, name, mid, float64(m.a.h)*0.24, 6, look{})
 	}
-	if m.c.Err != nil && m.over < 0 {
-		label(dst, "Connection lost. Reconnecting...", float64(m.a.w)/2, float64(m.a.h)*0.45, 1, color.NRGBA{255, 200, 190, 255})
+	if m.c.Err != nil && m.over < 0 && m.a.ticks/30%2 == 0 {
+		ic.draw(dst, "plug", mid, float64(m.a.h)*0.42, 3, look{})
 	}
 }
 
@@ -521,7 +648,8 @@ func (h *hud) paintAbility(dst *ebiten.Image, r image.Rectangle, slot int) {
 	if a.ID == "" {
 		vector.FillCircle(dst, cx, cy, rad, color.NRGBA{20, 24, 32, 170}, true)
 		vector.StrokeCircle(dst, cx, cy, rad, 1, color.NRGBA{90, 98, 112, 200}, true)
-		label(dst, fmt.Sprintf("Lv %d", m.c.Set.Rules.UltimateLevel), float64(cx), float64(cy)-6, 1, color.NRGBA{140, 150, 165, 255})
+		m.a.icons.draw(dst, "lock", float64(cx), float64(cy)-6, 1, look{})
+		label(dst, fmt.Sprint(m.c.Set.Rules.UltimateLevel), float64(cx), float64(cy)+6, 1, color.NRGBA{180, 190, 205, 255})
 		return
 	}
 	back := shade(col, 0.75)
@@ -529,7 +657,11 @@ func (h *hud) paintAbility(dst *ebiten.Image, r image.Rectangle, slot int) {
 		back = shade(col, 0.3)
 	}
 	vector.FillCircle(dst, cx, cy, rad, back, true)
-	icon(dst, a, cx, cy, rad*0.55, left > 0)
+	var l2 look
+	if left > 0 {
+		l2.faint = 0.6
+	}
+	m.a.icons.draw(dst, m.a.icons.ofAbility(a), float64(cx), float64(cy), 2, l2)
 	edge := shade(col, 1.5)
 	if m.aim != nil && m.aim.slot == slot {
 		edge = color.RGBA{255, 255, 255, 255}
@@ -541,6 +673,7 @@ func (h *hud) paintAbility(dst *ebiten.Image, r image.Rectangle, slot int) {
 		edge = shade(col, 0.6)
 	}
 	vector.StrokeCircle(dst, cx, cy, rad, 2, edge, true)
+	h.paintTaken(dst, slot, float64(cx), float64(cy), float64(rad))
 	if !m.a.in.touch {
 		label(dst, "QWER"[slot:slot+1], float64(r.Min.X)+6, float64(r.Max.Y)-13, 1, color.NRGBA{255, 246, 220, 255})
 	}
@@ -570,52 +703,34 @@ func sweep(dst *ebiten.Image, cx, cy, r float32, share float64, col color.NRGBA)
 	dst.DrawTriangles(v, ix, white, nil)
 }
 
-// icon draws what an ability does from its shape and effects, so new ones
-// need no artwork.
-func icon(dst *ebiten.Image, a *data.Ability, x, y, r float32, dim bool) {
-	c := color.NRGBA{255, 248, 230, 255}
-	if dim {
-		c.A = 90
+// paintTaken puts the badges of what an ability has been improved by along
+// its button's upper rim, newest last.
+func (h *hud) paintTaken(dst *ebiten.Image, slot int, x, y, rad float64) {
+	var kinds []string
+	for _, id := range h.m.c.Kit.Taken {
+		u := h.m.c.Upgrade(id)
+		if u == nil {
+			continue
+		}
+		mods := slices.Clone(u.Mods)
+		if u.Quest != nil && h.questDone(id) {
+			mods = append(mods, u.Quest.Mods...)
+		}
+		mods = slices.DeleteFunc(mods, func(m data.Mod) bool { return m.Slot != slot })
+		for _, c := range changes(mods) {
+			if !slices.Contains(kinds, c.kind) && len(kinds) < 4 {
+				kinds = append(kinds, c.kind)
+			}
+		}
 	}
-	line := func(x0, y0, x1, y1, w float32) { vector.StrokeLine(dst, x+x0*r, y+y0*r, x+x1*r, y+y1*r, w, c, true) }
-	switch a.Shape {
-	case "bolt":
-		line(-0.9, 0.9, 0.7, -0.7, 3)
-		line(0.8, -0.8, 0.1, -0.7, 3)
-		line(0.8, -0.8, 0.7, -0.1, 3)
-		if len(a.Friend) > 0 {
-			line(-0.9, -0.5, -0.1, -0.5, 3)
-			line(-0.5, -0.9, -0.5, -0.1, 3)
-		}
-	case "dash":
-		for _, k := range []float32{-0.7, 0, 0.7} {
-			line(k-0.3, -0.6, k+0.3, 0, 3)
-			line(k+0.3, 0, k-0.3, 0.6, 3)
-		}
-	case "area":
-		vector.StrokeCircle(dst, x, y, r*0.9, 2.5, c, true)
-		vector.FillCircle(dst, x, y, r*0.35, c, true)
-		if len(a.Friend) > 0 {
-			line(-0.6, 0, 0.6, 0, 3)
-			line(0, -0.6, 0, 0.6, 3)
-		}
-	case "around":
-		if a.Radius > 0 {
-			line(-0.8, -0.6, 0, -0.9, 3)
-			line(0, -0.9, 0.8, -0.6, 3)
-			line(-0.8, -0.6, -0.6, 0.4, 3)
-			line(0.8, -0.6, 0.6, 0.4, 3)
-			line(-0.6, 0.4, 0, 1, 3)
-			line(0.6, 0.4, 0, 1, 3)
-			return
-		}
-		line(0.2, -1, -0.5, 0.1, 3)
-		line(-0.5, 0.1, 0.5, -0.1, 3)
-		line(0.5, -0.1, -0.2, 1, 3)
-	case "unit":
-		vector.StrokeCircle(dst, x-r*0.4, y, r*0.45, 2.5, c, true)
-		vector.StrokeCircle(dst, x+r*0.4, y, r*0.45, 2.5, c, true)
+	for i, k := range kinds {
+		a := -math.Pi/2 + (float64(i)-float64(len(kinds)-1)/2)*0.62
+		h.m.a.icons.badge(dst, k, x+rad*math.Cos(a), y+rad*math.Sin(a), 1)
 	}
+}
+
+func (h *hud) questDone(id string) bool {
+	return slices.ContainsFunc(h.m.c.Kit.Quests, func(q proto.Quest) bool { return q.ID == id && q.Done })
 }
 
 func (h *hud) paintAttack(dst *ebiten.Image, r image.Rectangle) {
@@ -626,10 +741,7 @@ func (h *hud) paintAttack(dst *ebiten.Image, r image.Rectangle) {
 	}
 	vector.FillCircle(dst, cx, cy, rad, back, true)
 	vector.StrokeCircle(dst, cx, cy, rad, 2, color.NRGBA{255, 150, 130, 255}, true)
-	c := color.NRGBA{255, 244, 230, 255}
-	k := rad * 0.5
-	vector.StrokeLine(dst, cx-k, cy+k, cx+k, cy-k, 4, c, true)
-	vector.StrokeLine(dst, cx-k*0.9, cy+k*0.2, cx-k*0.2, cy+k*0.9, 4, c, true)
+	h.m.a.icons.draw(dst, "sword", float64(cx), float64(cy), 3, look{})
 }
 
 // paintMe draws the player's health and experience large.
@@ -653,10 +765,9 @@ func (h *hud) paintMe(dst *ebiten.Image, r image.Rectangle) {
 		if q.Done {
 			continue
 		}
-		if q2 := m.c.Upgrade(q.ID); q2 != nil {
-			t := fmt.Sprintf("%s %.0f/%.0f", q2.Name, q.Have, q.Goal)
-			tw := float64(ui.TextWidth(t))
-			label(dst, t, max(float64(x)+tw/2, float64(x+w/2)), float64(y)-15*float64(i+1), 1, color.NRGBA{255, 214, 102, 230})
+		if q2 := m.c.Upgrade(q.ID); q2 != nil && q2.Quest != nil {
+			m.a.icons.signs(dst, []sign{{icon: "quest"}, {icon: counts[q2.Quest.Count]}, {text: fmt.Sprintf("%.0f/%.0f", q.Have, q.Goal)}},
+				float64(x)+62, float64(y)-12-18*float64(i), 1, 0.1)
 		}
 	}
 }

@@ -89,7 +89,7 @@ One hero for each role ships:
 | Cinder | damage | Flare | Tinder | Updraft | Cinderfall, Overheat |
 | Wick | support | Glimmer | Kindred | Draft | Hearth, Snuff Out |
 
-A hero is a JSON file, a voxel model and nothing else. Abilities are built
+A hero is a JSON file, a voxel model and a few icons. Abilities are built
 from five shapes (bolt, area, around, unit, dash) and a list of effects
 (damage, heal, push, shield, stun, root, taunt, slow, haste, mitigate,
 vulnerable, healCut, vamp, spellVamp, attackSpeed, power, onHit, regen, burn,
@@ -317,6 +317,32 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
 - Every screen shows the same area of ground, so a large monitor sees no
   further than a phone. Portrait sees further along the lanes, landscape
   further across them.
+
+## Icons before words
+
+As K asked, the game is told in icons. Words are left where a picture can't
+do: names, numbers, room codes, errors, a map script's own lines and the
+sign-in form.
+
+- **What something is called** shows with the mouse on it, or with a finger
+  resting on it; letting go then doesn't press it.
+- **A level** brings a level-up button. It opens cards with an icon each and
+  the change in numbers under it. The words come for the card under the mouse,
+  or the one a finger has tapped once; a second tap, or the tick, takes it.
+- **An upgrade's icon is the ability's own, worked on**, on the ability's
+  colour. More range underlines it with a measure, a wider area rings it, less
+  cooldown runs a clock hand round it, passing through everyone puts an arrow
+  through it, more pulses repeat it, a new effect recolours it. Badges in the
+  corners name the change.
+- **An upgrade for the hero** starts from a sword, heart, armor or eye.
+- **A quest** has a gold mark, its reward as the icon, and what to do as an
+  icon and a number.
+- **An ability's button** wears the badges of what it has been improved by.
+
+All of that is worked out from the hero's JSON, so a new upgrade needs no
+artwork. A new ability or hero needs one icon, named after its id, in
+`internal/view/icons.txt`: 16 lines of 16 characters. Without one an ability
+borrows that of another that works like it, and a hero its role's.
 
 ## Limits today
 

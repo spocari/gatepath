@@ -19,3 +19,6 @@ true in the commit that changes them.
 - `assets/` is made by `cmd/mkassets`; change that, not the files. All art,
   sound, names and maps are original: keep it so.
 - gobl is GPL-3.0. Import it only in `tools/build`.
+- The screen speaks in icons, not words: give a new button an icon and a
+  `data-hint`, a new effect a badge (`b-…` in `internal/view/icons.txt`).
+  `TestIcons` finds what is missing.
