@@ -46,6 +46,7 @@ type Rules struct {
 	RespawnBase     float64 `json:"respawnBase"`
 	RespawnPerLevel float64 `json:"respawnPerLevel"`
 	RespawnMax      float64 `json:"respawnMax"`
+	RecallTime      float64 `json:"recallTime"` // seconds of standing still that bring a hero back to spawn
 	FountainRadius  float64 `json:"fountainRadius"`
 	FountainHeal    float64 `json:"fountainHeal"` // share of health a second
 
@@ -318,6 +319,9 @@ func (s *Set) Check() error {
 	}
 	if r.PickTime <= 0 || r.ShoveSpeed <= 0 {
 		return fmt.Errorf("rules: pickTime and shoveSpeed must be above 0")
+	}
+	if r.RecallTime <= 0 {
+		return fmt.Errorf("rules: recallTime must be above 0")
 	}
 	if r.Pings.Burst < 1 || r.Pings.Every <= 0 {
 		return fmt.Errorf("rules: pings need a burst of 1 or more, and every above 0")

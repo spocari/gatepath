@@ -524,7 +524,7 @@ func (m *Match) self(i int) proto.Self {
 	u := m.w.Heroes[i]
 	h := u.Hero
 	return proto.Self{Ack: m.seats[i].ack, Pos: u.Pos(), Speed: u.Speed(), Hold: u.Hold(), Alive: u.Alive, Respawn: h.Respawn,
-		Level: uint8(min(h.Level, 255)), XP: h.XP / m.w.Need(h.Level), Ready: h.Ready}
+		Level: uint8(min(h.Level, 255)), XP: h.XP / m.w.Need(h.Level), Home: m.w.Returning(u), Ready: h.Ready}
 }
 
 // heard is what a team is told of the last step's events.

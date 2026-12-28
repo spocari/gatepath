@@ -55,6 +55,7 @@ const hudMarkup = `
 <div id="b2" class="ab" data-slot="2"></div>
 <div id="b3" class="ab" data-slot="3"></div>
 <div id="ping" data-act="ping" data-hint="Ping"></div>
+<div id="recall" data-act="recall" data-hint="Return to spawn: stand still, unhurt"></div>
 <div id="tip"></div>
 <div id="me"></div>
 <div id="level" data-act="talents" data-hint="Talents"></div>
@@ -74,7 +75,7 @@ const hudCSS = `
 #net { position: absolute; right: 52px; top: 10px; width: 18px; height: 14px; }
 .small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; background: #10141ccc; border: 1px solid #39424f; }
 #levelup { position: absolute; }
-.ab, #attack, #ping { position: absolute; }
+.ab, #attack, #ping, #recall { position: absolute; }
 #tip { position: absolute; background: #10141cee; border: 1px solid #46536a; padding: 6px; width: 230px; pointer-events: none; }
 #me { position: absolute; pointer-events: none; }
 #drop { position: absolute; left: 50%; translate: -50% 0px; width: 64px; height: 64px; background: #5a1c1ccc; border: 1px solid #ff5c54; }
@@ -99,6 +100,7 @@ func newHUD(m *matchScene) *hud {
 	doc.ByID("attack").Paint = h.paintAttack
 	doc.ByID("mini").Paint = h.paintMini
 	doc.ByID("ping").Paint = h.paintPing
+	doc.ByID("recall").Paint = h.paintRecall
 	doc.ByID("me").Paint = h.paintMe
 	doc.ByID("level").Paint = h.paintLevel
 	doc.ByID("levelup").Paint = h.paintLevelUp
@@ -153,12 +155,18 @@ func (h *hud) update() {
 		}
 		show(h.doc.ByID("attack"), true)
 		place(h.doc.ByID("ping"), w-52, ht-196, 44)
+		place(h.doc.ByID("recall"), w-112, ht-164, 44)
 	} else {
 		show(h.doc.ByID("attack"), false)
 		for i := range 4 {
 			place(h.doc.ByID(fmt.Sprintf("b%d", i)), w/2-78+i*52, ht-32, 48)
 		}
 		place(h.doc.ByID("ping"), w/2-78+4*52, ht-28, 40)
+		if x := w/2 - 78 + 4*52 + 44; x+20 <= w {
+			place(h.doc.ByID("recall"), x, ht-28, 40)
+		} else {
+			place(h.doc.ByID("recall"), x-44, ht-72, 40)
+		}
 	}
 	me := h.doc.ByID("me")
 	mw := min(w-20, 230)
@@ -548,6 +556,8 @@ func (h *hud) held() {
 			continue
 		}
 		switch e.Attr("data-act") {
+		case "recall":
+			m.goHome()
 		case "open":
 			h.openTalents()
 		case "talents":

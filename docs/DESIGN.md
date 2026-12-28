@@ -154,6 +154,14 @@ caster to an ally or `swap` the two; a dash can `leave` something where it
 began; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
 
+### Return to spawn
+
+Any hero can go back to spawn from anywhere by standing still for 5 seconds
+(`recallTime` in `rules.json`). Being hurt breaks it off, through a shield too;
+so do walking, attacking, casting, a stun and a push. Then it starts over when
+the player asks again. There is no cooldown. Who sees the hero sees it going.
+Bots use it when they are hurt and nobody is near.
+
 ### Sight
 
 A team sees what its heroes, creeps and structures see. Walls block sight.

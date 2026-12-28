@@ -271,6 +271,21 @@ func (m *matchScene) drawWheel(dst *ebiten.Image) {
 }
 
 // paintPing draws the ping button.
+// paintRecall is the button for going back to spawn, filling up on the way.
+func (h *hud) paintRecall(dst *ebiten.Image, r image.Rectangle) {
+	m := h.m
+	x, y, rad := float32(r.Min.X+r.Max.X)/2, float32(r.Min.Y+r.Max.Y)/2, float32(r.Dx())/2-2
+	vector.FillCircle(dst, x, y, rad, color.NRGBA{16, 20, 28, 210}, true)
+	vector.StrokeCircle(dst, x, y, rad, 2, shade(homeCol, 0.6), true)
+	if t := m.returning(); t > 0 {
+		arc(dst, float64(x), float64(y), float64(rad), -math.Pi/2, -math.Pi/2+2*math.Pi*t, 3, homeCol)
+	}
+	m.a.icons.draw(dst, "recall", float64(x), float64(y), 1, look{})
+	if !m.a.in.touch {
+		label(dst, "B", float64(r.Min.X)+5, float64(r.Max.Y)-12, 1, color.NRGBA{255, 246, 220, 255})
+	}
+}
+
 func (h *hud) paintPing(dst *ebiten.Image, r image.Rectangle) {
 	x, y, rad := float32(r.Min.X+r.Max.X)/2, float32(r.Min.Y+r.Max.Y)/2, float32(r.Dx())/2-2
 	back, edge := color.NRGBA{16, 20, 28, 210}, shade(pings[sim.Look].col, 0.7)

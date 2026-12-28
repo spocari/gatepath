@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"math/rand/v2"
 	"slices"
 	"sort"
 	"strconv"
@@ -29,6 +30,7 @@ var (
 	basicCol = color.RGBA{255, 240, 220, 255}
 	painCol  = color.RGBA{255, 92, 84, 255}
 	goldCol  = color.RGBA{255, 214, 102, 255}
+	homeCol  = color.RGBA{150, 230, 255, 255} // of returning to spawn
 )
 
 // heroCol is the colour of a hero's magic.
@@ -68,6 +70,8 @@ type matchScene struct {
 	shake   float64
 	units   []proto.Unit
 	names   map[uint16]string
+	homing  uint16          // the last try to return to spawn
+	homeAt  int             // and the tick it began on
 	hauls   map[uint16]haul // who hangs on a hook
 	over    int             // winner, -1 before the end
 	overFor int
@@ -87,7 +91,7 @@ type saying struct {
 }
 
 func newMatch(a *App, c *netclient.Client) *matchScene {
-	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}, hauls: map[uint16]haul{}}
+	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}, hauls: map[uint16]haul{}, homing: uint16(rand.Uint32())}
 	v := c.Welcome.Map.View
 	turns := v.Turns
 	if v.Flip && c.Team == 1 {
@@ -179,6 +183,9 @@ func (m *matchScene) tick() {
 	}
 	if m.order.Kind == nav.Attack && m.unit(m.order.Target) == nil {
 		m.order = nav.Order{}
+	}
+	if m.order.Kind == nav.Home && m.ticks > m.homeAt+30 && m.returning() == 0 {
+		m.order = nav.Order{} // there, or broken off
 	}
 	c.Update(m.order)
 	for _, e := range c.Events() {
@@ -404,6 +411,14 @@ func (m *matchScene) event(e *proto.Event) {
 		snd.play("quest", 0.8*m.loud(e.Pos))
 	case sim.EvRespawn:
 		m.fx.ring(e.Pos, 1.5, usCol, 0.6, true)
+	case sim.EvRecall:
+		m.fx.ring(e.Pos, 1.4, homeCol, 0.6, e.Arg == 1)
+		if e.Arg == 1 {
+			m.fx.burst(e.Pos, 22, 3, homeCol)
+			snd.play("dash", 0.7*m.loud(e.Pos))
+		} else {
+			snd.play("cast", 0.4*m.loud(e.Pos))
+		}
 	case sim.EvPoint:
 		m.tookPoint(e)
 	case sim.EvCall:
@@ -511,9 +526,30 @@ func (m *matchScene) control() {
 		m.order = nav.Order{Kind: nav.AttackMove, At: m.cam.place(in.mx, in.my)}
 		m.fx.ring(m.order.At, 0.5, painCol, 0.3, false)
 	}
+	if key(ebiten.KeyB) {
+		m.goHome()
+	}
 	if key(ebiten.KeyS) {
 		m.order = nav.Order{Kind: nav.Stop}
 	}
+}
+
+// goHome starts a return to spawn. The server counts the seconds.
+func (m *matchScene) goHome() {
+	if !m.alive() || m.returning() > 0 {
+		return
+	}
+	m.homing++
+	m.homeAt = m.ticks
+	m.order = nav.Order{Kind: nav.Home, Target: m.homing}
+}
+
+// returning is how much of a return to spawn is done, 0 to 1.
+func (m *matchScene) returning() float64 {
+	if l := m.c.Last(); l != nil && l.Self.Alive {
+		return l.Self.Home
+	}
+	return 0
 }
 
 // under is the enemy at a point of the screen, or nil. Fingers are blunt,
@@ -1199,6 +1235,14 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 			vector.FillCircle(dst, float32(x+math.Cos(t)*cam.tile*0.4), float32(y-cam.tile*1.25+math.Sin(t)*4), 2, goldCol, false)
 		}
 	}
+	if u.Flags&sim.FlagRecall != 0 { // sparks going up around it
+		for i := range 7 {
+			t := math.Mod(float64(m.ticks)/45+float64(i)/7, 1)
+			a := float64(i)*2.4 + float64(m.ticks)/18
+			px, py := x+math.Cos(a)*cam.tile*0.6, y+math.Sin(a)*cam.tile*0.3-t*cam.tile*1.7
+			vector.FillRect(dst, float32(px)-1, float32(py)-2, 2, 5, fade(homeCol, 1-t), false)
+		}
+	}
 	if u.Flags&sim.FlagSleep != 0 {
 		for i := range 2 {
 			t := math.Mod(float64(m.ticks)/70+float64(i)*0.5, 1)
@@ -1299,6 +1343,10 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	}
 	if u.Kind != uint8(sim.Hero) {
 		return
+	}
+	if k := m.returning(); u.ID == m.me() && k > 0 { // how far its return to spawn is
+		rect(x-1, y+h+7, w+2, 5, color.RGBA{12, 12, 18, 230})
+		rect(x, y+h+8, w*k, 3, homeCol)
 	}
 	for hp := 250.0; hp < full; hp += 250 { // a notch each 250, to read at a glance
 		rect(x+w*hp/full, y, 1, h*0.6, color.RGBA{12, 12, 18, 200})

@@ -26,6 +26,8 @@ type HeroState struct {
 	dash         *dashing
 	casts        int
 	calls        float64 // pings it may make now
+	recall       float64 // seconds until it is back at spawn, 0 without a return under way
+	tried        uint16  // the last Home order acted on: one broken off doesn't start again
 }
 
 // Score is what the scoreboard shows.
@@ -108,6 +110,7 @@ func (w *World) stepHero(u *Unit) {
 	}
 	w.gain(u, w.Data.Rules.XPPassive*dt)
 	if !u.Alive {
+		h.recall = 0
 		h.Respawn -= dt
 		if h.Respawn <= 0 {
 			w.revive(u)
@@ -118,6 +121,9 @@ func (w *World) stepHero(u *Unit) {
 		w.heal(nil, u, u.Stats.Health*w.Data.Rules.FountainHeal*dt, true)
 	}
 	u.Walking = false
+	if h.Order.Kind != nav.Home || h.dash != nil || h.cast != nil || u.shove != (Vec{}) || u.eff.stun || u.eff.taunt != 0 {
+		h.recall = 0
+	}
 	if h.dash != nil {
 		u.shove = Vec{}
 		w.stepDash(u)
@@ -181,12 +187,51 @@ func (w *World) stepHero(u *Unit) {
 		} else {
 			w.walk(u, o.At, 0.05)
 		}
+	case nav.Home:
+		if w.stepRecall(u) {
+			return
+		}
+		fallthrough // broken off: like any hero without an order
 	case nav.Idle:
 		u.Move.Clear()
 		if v := w.nearest(u, 0); v != nil {
 			w.attack(u, v)
 		}
 	}
+}
+
+// stepRecall brings a hero ordered home nearer to it, and reports whether it
+// is busy with that. Moving, acting, being hurt or held breaks it off; then it
+// takes another order to start again.
+func (w *World) stepRecall(u *Unit) bool {
+	h, home := u.Hero, w.SpawnPoint(u.Team, u.Hero.Seat)
+	if h.Order.Target != h.tried {
+		h.tried = h.Order.Target
+		if u.Pos().Dist(home) > w.Data.Rules.FountainRadius {
+			h.recall = w.Data.Rules.RecallTime
+			w.emit(Event{Kind: EvRecall, Unit: u.ID, Pos: u.Pos()})
+		}
+	}
+	if h.recall <= 0 {
+		return false
+	}
+	u.Move.Clear()
+	if h.recall -= w.Dt; h.recall > 1e-9 {
+		return true
+	}
+	h.recall, h.Order = 0, nav.Order{}
+	w.emit(Event{Kind: EvRecall, Unit: u.ID, Arg: 1, Pos: u.Pos()})
+	u.Move.Place(home)
+	w.emit(Event{Kind: EvRecall, Unit: u.ID, Arg: 1, Pos: home})
+	return true
+}
+
+// Returning is how much of its return to spawn a hero has done, 0 without one.
+func (w *World) Returning(u *Unit) float64 {
+	if u.Hero == nil || u.Hero.recall <= 0 {
+		return 0
+	}
+	return max(0.004, 1-u.Hero.recall/w.Data.Rules.RecallTime)
 }
 
 // CanTarget reports whether u may attack v: an enemy that is alive, seen

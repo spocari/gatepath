@@ -19,6 +19,8 @@ type Brain struct {
 	home bool
 	call sim.Call // the ping it acts on; the last one, if it is over
 	till float64  // when it is done with it
+	back uint16   // counts its returns to spawn
+	tryT float64  // no other before this
 }
 
 // Think gives the seat's orders, a few times a second.
@@ -84,6 +86,9 @@ func (b *Brain) Think(w *sim.World) {
 			b.save(w, u, friends)
 			b.away(w, u, friends, spawn)
 			b.cast(w, u, 1, me, foe)
+		}
+		if b.recall(w, u, spawn, len(foes)+foeCreeps) {
+			return
 		}
 		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: spawn})
 		return
@@ -203,6 +208,26 @@ func (b *Brain) Think(w *sim.World) {
 		}
 	}
 	w.Order(b.Seat, nav.Order{Kind: nav.AttackMove, At: front})
+}
+
+// recall returns to spawn where nobody is around to stop it, and reports
+// whether it is at it.
+func (b *Brain) recall(w *sim.World, u *sim.Unit, spawn sim.Vec, near int) bool {
+	if w.Returning(u) > 0 {
+		return near == 0 // somebody comes: go on on foot
+	}
+	if near > 0 || w.Time < b.tryT || u.Pos().Dist(spawn) < u.Speed()*w.Data.Rules.RecallTime*1.5 {
+		return false
+	}
+	for _, v := range w.Units { // not under an enemy tower
+		if v.Alive && v.Team != u.Team && v.Kind.Structure() && v.Pos().Dist(u.Pos()) < v.Stats.Range+v.Size+1 {
+			return false
+		}
+	}
+	b.back++
+	b.tryT = w.Time + w.Data.Rules.RecallTime + 3
+	w.Order(b.Seat, nav.Order{Kind: nav.Home, Target: b.back})
+	return true
 }
 
 // heed is the ping to act on now, or nil. The newest by a team mate counts,

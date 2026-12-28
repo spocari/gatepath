@@ -17,6 +17,7 @@
 	"xpSplit": [1, 0.75, 0.67],
 	"abilityGrowth": 0.05,
 
+	"recallTime": 5,
 	"respawnBase": 6,
 	"respawnPerLevel": 1.5,
 	"respawnMax": 40,

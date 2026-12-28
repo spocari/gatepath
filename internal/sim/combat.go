@@ -113,6 +113,7 @@ const (
 	FlagThorns
 	FlagSaved // won't die yet
 	FlagSleep
+	FlagRecall // on its way back to spawn
 )
 
 // Flags sums up what the unit is under, for showing.
@@ -123,6 +124,7 @@ func (u *Unit) Flags() uint16 {
 			f |= bit
 		}
 	}
+	set(u.Hero != nil && u.Hero.recall > 0, FlagRecall)
 	for i := range u.Buffs {
 		b := &u.Buffs[i]
 		set(b.Stun || b.Taunt, FlagStun)
@@ -201,6 +203,9 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 		}
 	}
 	u.HP -= left
+	if u.Hero != nil {
+		u.Hero.recall = 0
+	}
 	if u.eff.sleep {
 		w.end(u, func(b *Buff) bool { return b.Sleep })
 	}

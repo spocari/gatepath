@@ -229,3 +229,17 @@ func TestHaspBotHooksWithSense(t *testing.T) {
 		t.Error("threw the hook at a creep")
 	}
 }
+
+// Hurt and alone, a bot returns to spawn rather than walk.
+func TestBotsReturnToSpawn(t *testing.T) {
+	w, run := team(t)
+	put(w, 1, west)
+	put(w, 2, west)
+	u := w.Heroes[1]
+	u.HP = u.Stats.Health * 0.2
+	began := false
+	run(w.Data.Rules.RecallTime+1, func() { began = began || w.Returning(u) > 0 })
+	if d := u.Pos().Dist(w.SpawnPoint(0, 1)); !began || d > 6 {
+		t.Errorf("began %v, %.0f from spawn", began, d)
+	}
+}

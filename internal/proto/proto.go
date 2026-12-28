@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 6
+const Version = 7
 
 // Message types.
 const (
@@ -231,6 +231,7 @@ type Self struct {
 	Respawn float64
 	Level   uint8
 	XP      float64 // 0..1 of the way to the next level
+	Home    float64 // 0..1 of a return to spawn, 0 without one
 	Ready   [4]float64
 }
 
@@ -387,7 +388,7 @@ func (o *SeqOrder) code(c *coder) {
 	switch o.Kind {
 	case nav.Dir, nav.Point, nav.AttackMove:
 		c.exact(&o.At)
-	case nav.Attack:
+	case nav.Attack, nav.Home:
 		c.u16(&o.Target)
 	}
 }
@@ -466,6 +467,7 @@ func (s *Snapshot) code(c *coder) {
 	c.fix16(&s.Self.Respawn, 100)
 	c.u8(&s.Self.Level)
 	c.fix16(&s.Self.XP, 60000)
+	c.fix8(&s.Self.Home, 255)
 	for i := range s.Self.Ready {
 		c.fix16(&s.Self.Ready[i], 100)
 	}

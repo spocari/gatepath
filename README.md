@@ -94,6 +94,7 @@ setup needed.
 | Attack | the sword; or tap an enemy | right button on an enemy; A attacks along the way |
 | Spells | tap to cast, drag to aim, drag to Cancel | Q W E R at the cursor |
 | Ping | ping button, then press a place and slide | hold G or the middle button at a place and slide |
+| Return to spawn | house button, then 5 seconds unhurt and still | B |
 | Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
 | Talents, taken and to come | tap your level | click your level |
 | Scores and menu | tap the menu | Tab, Esc |

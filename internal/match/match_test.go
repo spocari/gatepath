@@ -313,3 +313,30 @@ func TestPointsKeepSecrets(t *testing.T) {
 		t.Errorf("nobody told the other team whose it is: %+v", b)
 	}
 }
+
+// A return to spawn over a network that loses datagrams, as the client asks
+// for it.
+func TestRecallOverTheNetwork(t *testing.T) {
+	t.Parallel()
+	m, ctx := start(t)
+	a := join0(t, m, ctx, "a", func() bool { return rand.Float64() < 0.2 })
+	b := join0(t, m, ctx, "b", nil) // it begins with everybody there
+	w := m.World()
+	home := w.SpawnPoint(0, 0)
+	w.Heroes[0].Move.Place(nav.Vec{X: 8, Y: 60})
+	go m.Run(ctx)
+	seen := 0.0
+	tick(time.Duration((w.Data.Rules.RecallTime+0.8)*float64(time.Second)), func() {
+		a.Update(nav.Order{Kind: nav.Home, Target: 7})
+		b.Update(nav.Order{})
+		if l := a.Last(); l != nil {
+			seen = max(seen, l.Self.Home)
+		}
+	})
+	if a.Err != nil {
+		t.Fatal(a.Err)
+	}
+	if d := a.Me().Dist(home); d > 0.1 || seen < 0.9 {
+		t.Errorf("the client sees itself %.1f from spawn, and saw %.0f%% of the way", d, seen*100)
+	}
+}

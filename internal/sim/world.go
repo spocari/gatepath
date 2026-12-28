@@ -147,6 +147,7 @@ const (
 	EvCall                      // Unit's player pinged CallKind Arg at Pos, on Src if that isn't 0
 	EvAnswer                    // Unit acts on a ping of CallKind Arg
 	EvCaught                    // what Src shot was stopped at Pos
+	EvRecall                    // Unit began a return to spawn at Pos; with Arg 1 it left from there or came back there
 	EvPoint                     // point Arg went to team Value, -1 for nobody; Unit took it
 )
 
