@@ -9,21 +9,22 @@ import (
 
 // HeroState is what a hero has beyond other units.
 type HeroState struct {
-	Seat    int
-	Kit     *data.Kit
-	Level   int
-	XP      float64    // towards the next level
-	Ready   [4]float64 // seconds until each ability can be cast
-	Ult     int        // which ultimate was picked, -1 before
-	Picks   []Pick     // choices the player still has to make, oldest first
-	Taken   []string   // upgrades taken
-	Quests  []QuestState
-	Respawn float64 // seconds left dead
-	Order   nav.Order
-	Score   Score
-	cast    *casting
-	dash    *dashing
-	casts   int
+	Seat         int
+	Kit          *data.Kit
+	Level        int
+	XP           float64    // towards the next level
+	XPAll, XPOwn float64    // all it ever got, and the part for being in on kills
+	Ready        [4]float64 // seconds until each ability can be cast
+	Ult          int        // which ultimate was picked, -1 before
+	Picks        []Pick     // choices the player still has to make, oldest first
+	Taken        []string   // upgrades taken
+	Quests       []QuestState
+	Respawn      float64 // seconds left dead
+	Order        nav.Order
+	Score        Score
+	cast         *casting
+	dash         *dashing
+	casts        int
 }
 
 // Score is what the scoreboard shows.
@@ -247,6 +248,7 @@ func (w *World) Need(level int) float64 {
 // gain gives a hero experience.
 func (w *World) gain(u *Unit, xp float64) {
 	h := u.Hero
+	h.XPAll += xp
 	h.XP += xp
 	for h.XP >= w.Need(h.Level) {
 		h.XP -= w.Need(h.Level)
@@ -370,13 +372,14 @@ func (w *World) kill(src, u *Unit) {
 	foe := 1 - u.Team
 
 	xp := 0.0
+	in := map[*Unit]bool{} // enemy heroes in on it
 	if u.Kind == Hero {
 		h := u.Hero
 		h.Score.Deaths++
 		h.cast, h.dash = nil, nil
 		h.Order = nav.Order{}
 		h.Respawn = min(r.RespawnBase+r.RespawnPerLevel*float64(h.Level), r.RespawnMax)
-		xp = 60 + 22*float64(h.Level)
+		xp = r.XPHeroBase + r.XPHeroLevel*float64(h.Level)
 		// The kill goes to whoever struck last, or else hurt it last.
 		killer := id
 		if v := w.byID[id]; v == nil || v.Hero == nil {
@@ -389,12 +392,14 @@ func (w *World) kill(src, u *Unit) {
 			}
 		}
 		if k := w.byID[killer]; k != nil && k.Hero != nil {
+			in[k] = true
 			k.Hero.Score.Kills++
 			w.count(k, "kills", 1)
 			w.count(k, "takedowns", 1)
 		}
 		for _, b := range u.hurtBy {
 			if v := w.byID[b.by]; v != nil && b.by != killer && b.at > w.Time-8 {
+				in[v] = true
 				v.Hero.Score.Assists++
 				w.count(v, "takedowns", 1)
 			}
@@ -407,17 +412,22 @@ func (w *World) kill(src, u *Unit) {
 			w.count(src, "creeps", 1)
 		}
 	}
-	var near []*Unit
+	// Most of it goes to the whole team, near or far, dead or alive. The rest
+	// is for those who stood by or helped.
 	for _, v := range w.Heroes {
-		if v.Team == foe && v.Alive && v.Pos().Dist(u.Pos()) <= r.XPRadius {
-			near = append(near, v)
+		if v.Team == foe {
+			if v.Alive && v.Pos().Dist(u.Pos()) <= r.XPRadius {
+				in[v] = true
+			}
+			w.gain(v, xp*r.XPShared)
 		}
 	}
-	// Two sharing get three quarters each, three get two thirds, so staying
-	// together costs a little.
-	share := []float64{0, 1, 0.75, 0.67}[min(len(near), 3)]
-	for _, v := range near {
-		w.gain(v, xp*share)
+	for _, v := range w.Heroes {
+		if in[v] {
+			own := xp * (1 - r.XPShared) * r.XPSplit[min(len(in), len(r.XPSplit))-1]
+			v.Hero.XPOwn += own
+			w.gain(v, own)
+		}
 	}
 
 	switch u.Kind {

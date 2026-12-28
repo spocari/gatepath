@@ -68,7 +68,11 @@ Defaults:
 | After 12 | stats keep growing; no cap | `growth` |
 | Spells grow | 5% a level | `abilityGrowth` |
 | Level 2 takes | 110 experience, then 45 more for each level | `xpBase`, `xpStep` |
-| Enemy heroes within 10 tiles of a death get experience: all of it alone, 75% each for two, 67% each for three | | `xpRadius` |
+| Experience for a death that every ally gets, near or far, dead or alive | 75%, as K asked | `xpShared` |
+| Who gets the other 25% | living allies within 10 tiles, and whoever killed or helped kill a hero | `xpRadius` |
+| How much of it each gets when one, two or three do | 100%, 75%, 67% | `xpSplit` |
+| Experience for beating a hero | 30, plus 11 for each of its levels | `xpHeroBase`, `xpHeroLevel` |
+| Experience over time | 2 a second to everyone | `xpPassive` |
 | A quest helps a little at once and a lot when done | | `quest` |
 | Quests can count | damage, spellDamage, healing, blocked, kills, takedowns, creeps, basics, casts | `internal/sim` |
 | Basic damage is cut by armor, spell damage by ward | 100 / (100 + x) | `armor`, `ward` |

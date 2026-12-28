@@ -50,7 +50,7 @@ func main() {
 
 	wins, mins := [3]int{}, []float64{}
 	type sum struct {
-		k, d, a, lvl, dmg, heal float64
+		k, d, a, lvl, own, dmg, heal float64
 	}
 	sums := make([]sum, len(set.Heroes))
 	for _, w := range out {
@@ -62,6 +62,7 @@ func main() {
 			s.d += float64(h.Score.Deaths)
 			s.a += float64(h.Score.Assists)
 			s.lvl += float64(h.Level)
+			s.own += 100 * h.XPOwn / h.XPAll
 			s.dmg += h.Score.Damage
 			s.heal += h.Score.Healing
 		}
@@ -71,8 +72,8 @@ func main() {
 	fmt.Printf("minutes: shortest %.1f, middle %.1f, longest %.1f\n", mins[0], mins[len(mins)/2], mins[len(mins)-1])
 	each := float64(2 * *n)
 	for i, s := range sums {
-		fmt.Printf("%-8s level %.1f  kills %.1f  deaths %.1f  assists %.1f  damage %.0f  healing %.0f\n",
-			set.Heroes[i].Name, s.lvl/each, s.k/each, s.d/each, s.a/each, s.dmg/each, s.heal/each)
+		fmt.Printf("%-8s level %.1f  own xp %.0f%%  kills %.1f  deaths %.1f  assists %.1f  damage %.0f  healing %.0f\n",
+			set.Heroes[i].Name, s.lvl/each, s.own/each, s.k/each, s.d/each, s.a/each, s.dmg/each, s.heal/each)
 	}
 }
 

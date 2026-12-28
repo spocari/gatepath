@@ -9,7 +9,11 @@
 	"xpBase": 110,
 	"xpStep": 45,
 	"xpPassive": 2,
+	"xpHeroBase": 30,
+	"xpHeroLevel": 11,
+	"xpShared": 0.75,
 	"xpRadius": 10,
+	"xpSplit": [1, 0.75, 0.67],
 	"abilityGrowth": 0.05,
 
 	"respawnBase": 6,

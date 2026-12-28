@@ -29,8 +29,15 @@ type Rules struct {
 	XPBase        float64 `json:"xpBase"`        // for level 2
 	XPStep        float64 `json:"xpStep"`        // more for each level after
 	XPPassive     float64 `json:"xpPassive"`     // a second, to every hero
-	XPRadius      float64 `json:"xpRadius"`      // how near a death gives experience
-	AbilityGrowth float64 `json:"abilityGrowth"` // more damage, healing and shield per level
+	XPHeroBase    float64 `json:"xpHeroBase"`    // for beating a hero, plus XPHeroLevel for each of its levels
+	XPHeroLevel   float64 `json:"xpHeroLevel"`
+	// A death's experience: this share goes to every hero of the other team,
+	// wherever they are; the rest to each who is within XPRadius or helped
+	// beat a hero, times the number in XPSplit for how many they are.
+	XPShared      float64   `json:"xpShared"`
+	XPRadius      float64   `json:"xpRadius"`
+	XPSplit       []float64 `json:"xpSplit"`
+	AbilityGrowth float64   `json:"abilityGrowth"` // more damage, healing and shield per level
 
 	RespawnBase     float64 `json:"respawnBase"`
 	RespawnPerLevel float64 `json:"respawnPerLevel"`
@@ -255,6 +262,12 @@ func (s *Set) Check() error {
 	r := &s.Rules
 	if r.TickRate <= 0 || r.SnapshotRate <= 0 || r.TickRate%r.SnapshotRate != 0 {
 		return fmt.Errorf("rules: tickRate must be a multiple of snapshotRate")
+	}
+	if r.XPShared < 0 || r.XPShared > 1 {
+		return fmt.Errorf("rules: xpShared must be from 0 to 1")
+	}
+	if len(r.XPSplit) == 0 {
+		return fmt.Errorf("rules: xpSplit is empty")
 	}
 	for _, id := range append(append([]string{}, r.Wave...), r.BigWave...) {
 		if i := s.Unit(id); i < 0 || s.Units[i].Kind != "creep" {

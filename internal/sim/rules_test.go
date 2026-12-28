@@ -152,6 +152,33 @@ func TestLevels(t *testing.T) {
 	}
 }
 
+func TestTeamExperience(t *testing.T) {
+	w := arena(t, []string{"cinder", "basalt", "wick"}, []string{"wick"})
+	r := &w.Data.Rules
+	a, b, c, v := w.Heroes[0], w.Heroes[1], w.Heroes[2], w.Heroes[3]
+	a.Move.Place(Vec{X: 8, Y: 40})
+	v.Move.Place(Vec{X: 8, Y: 41})
+	b.Move.Place(Vec{X: 8, Y: 41 + r.XPRadius + 5}) // too far, but it helps
+	c.Move.Place(Vec{X: 24, Y: 70})
+	w.damage(b, v, 1, basic)
+	w.damage(a, v, 1e6, basic)
+	xp := r.XPHeroBase + r.XPHeroLevel
+	own := xp * (1 - r.XPShared) * r.XPSplit[1]
+	for i, want := range []float64{xp*r.XPShared + own, xp*r.XPShared + own, xp * r.XPShared} {
+		if got := w.Heroes[i].Hero.XPAll; math.Abs(got-want) > 1e-9 {
+			t.Errorf("hero %d got %v, not %v", i, got, want)
+		}
+	}
+	// The dead get the team's part too.
+	w.damage(v, c, 1e6, basic)
+	was := c.Hero.XPAll
+	id := w.SpawnCreep("blade", 1, 0, 0)
+	w.damage(a, w.Unit(id), 1e6, basic)
+	if got, want := c.Hero.XPAll-was, w.Data.Units[w.Data.Unit("blade")].XP*r.XPShared; math.Abs(got-want) > 1e-9 {
+		t.Errorf("a dead hero got %v, not %v", got, want)
+	}
+}
+
 func TestQuest(t *testing.T) {
 	w := arena(t, []string{"cinder"}, []string{"basalt"})
 	u, v := w.Heroes[0], w.Heroes[1]
