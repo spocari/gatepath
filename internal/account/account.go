@@ -54,6 +54,14 @@ type account struct {
 	Recover  []byte           `json:"recover"`
 	Sessions map[string]int64 `json:"sessions,omitempty"` // hash of a session, and when it was last seen
 	Made     int64            `json:"made"`
+	circle
+}
+
+// circle is who an account knows, all by id. See friends.go.
+type circle struct {
+	Friends []string `json:"friends,omitempty"`
+	Asks    []string `json:"asks,omitempty"`  // they asked and wait for an answer
+	Asked   []string `json:"asked,omitempty"` // the other end of that
 }
 
 // Store holds the accounts. It can be used from several goroutines.
@@ -64,13 +72,24 @@ type Store struct {
 
 	mu     sync.Mutex
 	byName map[string]*account // name in lower case
+	byID   map[string]*account
 	bySess map[string]*account
+}
+
+// add and drop keep the two ways to find an account in step.
+func (s *Store) add(a *account) {
+	s.byName[strings.ToLower(a.Name)], s.byID[a.ID] = a, a
+}
+
+func (s *Store) drop(a *account) {
+	delete(s.byName, strings.ToLower(a.Name))
+	delete(s.byID, a.ID)
 }
 
 // Open reads the accounts from a file, which need not exist yet. An empty
 // path makes a store that is never written down.
 func Open(path string) (*Store, error) {
-	s := &Store{path: path, now: time.Now, slots: make(chan bool, 2), byName: map[string]*account{}, bySess: map[string]*account{}}
+	s := &Store{path: path, now: time.Now, slots: make(chan bool, 2), byName: map[string]*account{}, byID: map[string]*account{}, bySess: map[string]*account{}}
 	if path == "" {
 		return s, nil
 	}
@@ -79,7 +98,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	for _, a := range all {
-		s.byName[strings.ToLower(a.Name)] = a
+		s.add(a)
 		if a.Sessions == nil {
 			a.Sessions = map[string]int64{}
 		}
@@ -244,11 +263,11 @@ func (s *Store) Register(ctx context.Context, session, name, pass string) (id, c
 	if s.byName[strings.ToLower(name)] != nil { // somebody was quicker
 		return "", "", errTaken
 	}
-	s.byName[strings.ToLower(name)] = a
+	s.add(a)
 	s.tie(a, session)
 	if err := s.save(); err != nil {
 		// Not kept, so not made.
-		delete(s.byName, strings.ToLower(name))
+		s.drop(a)
 		delete(s.bySess, sessionKey(session))
 		return "", "", err
 	}

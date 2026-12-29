@@ -11,5 +11,9 @@ type (
 	Pick    = proto.LobbyPick
 	Seat    = proto.LobbySeat
 	Ticket  = proto.LobbyTicket
+	Friend  = proto.LobbyFriend
+	Party   = proto.LobbyParty
 	Status  = proto.LobbyStatus
+
+	PartyMember = proto.LobbyPartyMember
 )

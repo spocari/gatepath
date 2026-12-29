@@ -77,6 +77,9 @@ type limits struct {
 	tries buckets // sign-ins and recoveries from an address
 	wrong buckets // wrong passwords and codes for a name, wherever from
 	made  buckets // new accounts from an address
+
+	friends buckets // requests and answers of a player's; also stops trying names
+	invites buckets // to a player's party
 }
 
 func newLimits() limits {
@@ -84,6 +87,9 @@ func newLimits() limits {
 		tries: buckets{burst: 20, every: 15 * time.Second},
 		wrong: buckets{burst: 10, every: time.Minute},
 		made:  buckets{burst: 5, every: 10 * time.Minute},
+
+		friends: buckets{burst: 60, every: 20 * time.Second},
+		invites: buckets{burst: 10, every: 10 * time.Second},
 	}
 }
 
@@ -224,6 +230,32 @@ func (l *Lobby) keyOf(session string) string {
 
 // identify settles who a player is and what they are called. l.mu is held.
 func (l *Lobby) identify(p *player) {
+	was := p.key
+	l.whoIs(p)
+	if p.key != was {
+		l.gone(p, was)
+		if l.here[p.key] = append(l.here[p.key], p); len(l.here[p.key]) == 1 && p.account {
+			l.tellFriends(p.key)
+			if pt := l.parties[p.key]; pt != nil {
+				l.updateParty(pt)
+			}
+		}
+	}
+}
+
+// gone takes a connection off those of a player.
+func (l *Lobby) gone(p *player, key string) {
+	i := slices.Index(l.here[key], p)
+	if i < 0 {
+		return
+	}
+	if l.here[key] = slices.Delete(l.here[key], i, i+1); len(l.here[key]) == 0 {
+		delete(l.here, key)
+		l.tellFriends(key)
+	}
+}
+
+func (l *Lobby) whoIs(p *player) {
 	id, name, ok := l.cfg.Accounts.Who(p.session)
 	if ok {
 		p.key, p.name, p.account = id, name, true
@@ -246,7 +278,11 @@ func (l *Lobby) changed(session string) {
 			if slices.Contains(l.queue, p) {
 				l.leave(p)
 			}
+			was := p.key
 			l.identify(p)
+			if p.key != was && len(l.here[was]) == 0 {
+				l.quit(was, "") // signed out for good, not just away
+			}
 			if p.room != nil {
 				l.updateRoom(p.room)
 			} else {

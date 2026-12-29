@@ -1,6 +1,6 @@
 # Protocol
 
-Version 8 (`proto.Version`). Raise it whenever an older client would misread
+Version 10 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -25,6 +25,17 @@ Client to lobby, `type` and what goes with it:
 | `here` | | go on with a match whose ticket says `elsewhere`: the player is on it in another window or on another device |
 | `leave` | | the queue, room or match. When picking it calls the match off |
 
+| `friend` | `name` | ask the account of that name to be friends, or say yes to one that asked |
+| `unfriend` | `name` | no longer friends; or no to a request; or take one's own back |
+| `invite` | `name` | a friend who is online, to the party. Without one that makes one |
+| `accept`, `decline` | `name` | an invitation from that friend |
+| `quit` | | the party |
+| `remove` | `name` | from the party, by its leader |
+
+The leader of a party takes all of it along with `queue`, `bots`, `create`,
+`join` and, out of a room, `leave`. The others are refused the first three;
+`join` takes only themselves. Anyone's `leave` takes the party out of the queue.
+
 Any of them may carry `hero`, which is what the player starts picking with.
 
 The lobby answers with its whole view of the client each time that changes:
@@ -35,8 +46,20 @@ The lobby answers with its whole view of the client each time that changes:
 
 `rating`, `rank`, `games` and `change` (what the last match that counted did)
 are always there. In the queue so are `queued`, `waited`, `reach` (how far from
-their rating the player is matched just now; absent for anywhere) and `botsIn`,
-the seconds until bots fill in.
+`around` the player is matched just now; absent for anywhere) and `botsIn`,
+the seconds until bots fill in. `around` is the player's rating, or that of the
+strongest in their party.
+
+Signed in, there may also be `friends`, `party` and `invites`, the names of
+friends who want the player in their party:
+
+```json
+{"friends": [{"name": "Kim", "asks": true}, {"name": "Ann", "online": true, "playing": true}, {"name": "Bob", "asked": true}],
+ "party": {"members": [{"name": "Kay", "leader": true, "you": true}, {"name": "Ann", "away": true}], "invited": ["Bob"]}}
+```
+
+`asks` is a request to the player, `asked` one of theirs. Whether somebody is
+`online` is said of friends only. A member who is `away` has lost their connection.
 
 `state` is `idle`, `queue`, `room`, `pick` or `match`. While players pick their
 heroes there is a `pick`:

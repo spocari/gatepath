@@ -86,6 +86,15 @@ func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *r
 		}
 	})
 	l.updateAll(d)
+	l.tellTheirFriends(d)
+}
+
+// tellTheirFriends lets the friends of a draft's members know that these are
+// playing now, or no longer.
+func (l *Lobby) tellTheirFriends(d *draft) {
+	for _, m := range d.members {
+		l.tellFriends(m.key)
+	}
 }
 
 func (d *draft) member(key string) *member {
@@ -126,8 +135,8 @@ func (l *Lobby) drafting(p *player, q Request) bool {
 }
 
 // cancel calls a match off because somebody left. Those from the queue go
-// back to it with the time they have already waited, those from a room to
-// the room.
+// back to it with the time they have already waited, except a party that has
+// lost somebody; those from a room go to the room.
 func (l *Lobby) cancel(d *draft, left *member) {
 	l.scatter(d)
 	for _, m := range d.members {
@@ -139,7 +148,9 @@ func (l *Lobby) cancel(d *draft, left *member) {
 			switch {
 			case d.room != nil:
 				p.err = left.name + " went back to the room."
-			case d.counts:
+			case !d.counts || !l.together(d, m.key, left):
+				p.err = left.name + " left."
+			default:
 				p.err = left.name + " left. Looking for others."
 				if p.room == nil && !slices.Contains(l.queue, p) {
 					p.since, p.anyone = m.since, m.anyone
@@ -150,6 +161,7 @@ func (l *Lobby) cancel(d *draft, left *member) {
 	}
 	slices.SortStableFunc(l.queue, func(a, b *player) int { return a.since.Compare(b.since) })
 	l.updateAll(d)
+	l.tellTheirFriends(d)
 }
 
 // updateAll updates everyone a draft was about.
@@ -304,6 +316,7 @@ func (l *Lobby) launch(d *draft) {
 				}
 			}
 			l.updateAll(d)
+			l.tellTheirFriends(d)
 			return
 		}
 		m := &running{id: cfg.ID, run: run, custom: d.room != nil, began: time.Now()}

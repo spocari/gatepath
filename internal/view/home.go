@@ -43,6 +43,9 @@ type home struct {
 	ticked  int           // the last second of picking that hasn't been heard yet
 	howto   bool          // how to host is showing
 	asked   bool          // for the address of a lobby
+	friends bool          // the friends page is showing,
+	page    int           // this part of it
+	sure    string        // the friend a second press takes away
 
 	pickEnds time.Time
 }
@@ -87,7 +90,7 @@ const homeCSS = `
 .seat { display: flex; gap: 6px; height: 20px; }
 .pic { width: 20px; height: 18px; }
 #err { color: #ff8f86; text-align: center; }
-#foot { height: 20px; }` + actCSS + pickCSS
+#foot { height: 20px; }` + actCSS + pickCSS + friendsCSS
 
 func newHome(a *App) (*home, error) {
 	doc, err := ui.NewDocument(homeMarkup, homeCSS)
@@ -223,7 +226,7 @@ func (h *home) moveTo(s string) {
 			}
 		}(h.dialing)
 	}
-	h.conn, h.dialing, h.wait, h.err, h.custom = nil, nil, 0, "", false
+	h.conn, h.dialing, h.wait, h.err, h.custom, h.friends = nil, nil, 0, "", false, false
 	h.last = proto.LobbyStatus{}
 	h.a.ticket, h.a.away = proto.LobbyTicket{}, ""
 	h.a.opt.Lobby = addr
@@ -233,7 +236,7 @@ func (h *home) moveTo(s string) {
 // nested says whether a page is open that one can go back from without
 // leaving a queue or a room.
 func (h *home) nested() bool {
-	return h.custom && h.conn != nil && h.last.Room == nil && h.last.State == "idle"
+	return (h.custom || h.friends) && h.conn != nil && h.last.Room == nil && h.last.State == "idle"
 }
 
 // net keeps the connection to the lobby up, also during a match.
@@ -307,6 +310,12 @@ func (h *home) status(s proto.LobbyStatus) {
 	if s.State == "queue" && h.last.State != "queue" || s.State == "match" && h.last.State != "match" {
 		h.err = ""
 	}
+	if s.Account == "" {
+		h.friends = false
+	}
+	if len(s.Invites) > len(h.last.Invites) {
+		h.a.snd.play("quest", 0.7)
+	}
 	began := s.State == "pick" && h.last.State != "pick"
 	h.last = s
 	if s.Pick != nil {
@@ -347,6 +356,9 @@ func (h *home) width() int {
 
 func (h *home) flat() bool { return h.a.h-h.a.top-h.a.bottom < 460 && h.a.w >= 500 }
 
+// low says whether a page this high needs the title's room as well.
+func (h *home) low(high int) bool { return h.a.h-h.a.top-h.a.bottom < high }
+
 type button struct{ icon, act, class, hint string }
 
 func (h *home) update() {
@@ -361,7 +373,11 @@ func (h *home) update() {
 		h.act("lobby")
 	}
 	if a.in.back && h.nested() {
-		h.custom = false
+		if h.friends {
+			h.friends = false
+		} else {
+			h.custom = false
+		}
 	}
 	h.build()
 	w := h.width()
@@ -370,8 +386,11 @@ func (h *home) update() {
 	h.doc.ByID("name").SetStyle("width", px(w-6-52))
 	h.doc.ByID("sign").SetStyle("width", px(52))
 	picking, high := h.last.Pick != nil, 340
-	if picking || h.last.Room != nil {
+	if picking || h.last.Room != nil || h.friends {
 		high = 470
+	}
+	if p := h.last.Party; p != nil && h.last.Room == nil {
+		high += 42 * (len(p.Members) + len(p.Invited))
 	}
 	room := a.h - a.top - a.bottom
 	page.SetStyle("top", px(a.top+max(4, (room-high)/3)))
@@ -383,7 +402,7 @@ func (h *home) update() {
 	showFlex(h.doc.ByID("seats"), picking)
 	showFlex(h.doc.ByID("heroes"), picking)
 	show(h.doc.ByID("about"), picking)
-	if room < high { // a low window, or a phone on its side
+	if h.low(high) { // a low window, or a phone on its side
 		show(h.doc.ByID("title"), false)
 		show(h.doc.ByID("foot"), false)
 	}
@@ -428,6 +447,9 @@ func (h *home) update() {
 }
 
 func (h *home) act(what string) {
+	if h.friendly(what) {
+		return
+	}
 	switch what {
 	case "account":
 		h.a.in.cancel()
@@ -506,7 +528,7 @@ func (h *home) build() {
 	h.doc.ByID("sign").Attrs["data-hint"] = hint
 	h.doc.ByID("err").Text = h.err
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w, a.opt.Lobby})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w, a.h, a.opt.Lobby, s.Around, s.Friends, s.Party, s.Invites, h.friends, h.page, h.sure})
 	if string(key) == h.shown {
 		return
 	}
@@ -527,6 +549,12 @@ func (h *home) build() {
 			if b.act == "lobby" && b.class == "" { // the one in use
 				x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
 					a.icons.signs(dst, []sign{{icon: "swap"}, {text: strings.TrimPrefix(a.opt.Lobby, "http://")}}, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, 0)
+				}
+			}
+			if n := h.requests(); b.act == "friends" && b.icon == "party" && n > 0 { // and how many wait there
+				x.SetClass("done", true)
+				x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
+					a.icons.signs(dst, []sign{{icon: "party"}, {text: fmt.Sprint(n), col: &goldCol}}, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, 0)
 				}
 			}
 			if b.act == "map" { // the map itself
@@ -557,6 +585,10 @@ func (h *home) build() {
 		whom.icon, whom.hint = "anyone", "Players of any rank"
 	}
 	play := button{"play", "queue", "main", "Play 3v3"}
+	friends := button{"party", "friends", "", "Friends"}
+	if s.Account == "" {
+		friends.hint = "Sign in to have friends"
+	}
 	switch {
 	case h.conn == nil:
 		if !a.opt.ChooseLobby {
@@ -595,13 +627,23 @@ func (h *home) build() {
 		line(26, "Players looking", ss...)
 		reach := []sign{{icon: "anyone"}}
 		if s.Reach > 0 {
-			reach = []sign{{icon: "alike"}, {text: fmt.Sprintf("%d - %d", max(0, s.Rating-s.Reach), s.Rating+s.Reach)}}
+			reach = []sign{{icon: "alike"}, {text: fmt.Sprintf("%d - %d", max(0, s.Around-s.Reach), s.Around+s.Reach)}}
 		}
 		line(24, "Ratings looked for", reach...)
 		line(24, "Bots join after", sign{icon: "robot"}, sign{text: fmt.Sprintf("%d:%02d", s.BotsIn/60, s.BotsIn%60)})
-		row(whom, button{"cross", "leave", "", "Stop looking"})
+		stop := button{"cross", "leave", "", "Stop looking"}
+		if h.leads() {
+			row(whom, stop)
+		} else {
+			row(stop)
+		}
+		h.buildParty(e)
 	case s.Room != nil:
 		h.buildRoom(e, line, row)
+	case h.friends:
+		h.buildFriends(e, line, row)
+	case h.custom && !h.leads():
+		row(button{"back", "custom", "", "Back"}, button{"key", "join", "main", "Join with a code"})
 	case h.custom:
 		row(button{"plus", "create", "main", "Create a room"}, button{"key", "join", "main", "Join with a code"})
 		row(button{"back", "custom", "", "Back"}, button{"computer", "howto", "", "Host on your own computer"})
@@ -611,9 +653,17 @@ func (h *home) build() {
 		if h.howto {
 			text("text", "Start the match program there with -host, and join with the code it shows.")
 		}
+	case !h.leads():
+		h.buildParty(e)
+		line(34, "The party's leader starts", sign{icon: "crown"}, sign{icon: "hourglass"})
+		row(friends, button{"people", "custom", "", "Custom game"}, sound)
 	default:
+		h.buildParty(e)
 		row(play)
-		row(button{"robot", "bots", "", "Practice with bots"}, button{h.where, "map", "", "To practice on: " + a.mapName(h.where)}, button{"people", "custom", "", "Custom game"}, whom, sound)
+		row(friends, button{"robot", "bots", "", "Practice with bots"}, button{h.where, "map", "", "To practice on: " + a.mapName(h.where)}, button{"people", "custom", "", "Custom game"}, whom, sound)
+	}
+	if h.conn != nil && s.Pick == nil && s.State != "match" {
+		h.buildInvites(e)
 	}
 }
 

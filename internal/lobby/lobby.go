@@ -60,6 +60,9 @@ type Lobby struct {
 	matches map[string]*running
 	byKey   map[string]*ticket // matches people are in, by player.key
 	remotes map[*host.Remote]bool
+	here    map[string][]*player // connections by player.key, the latest last
+	parties map[string]*party    // by each member's player.key
+	invited map[string][]*invite // by the player.key of who is invited
 
 	limits limits
 	maps   []string // ids of those there are
@@ -135,7 +138,7 @@ func New(cfg Config) *Lobby {
 		cfg.Log = func(string) {}
 	}
 	l := &Lobby{cfg: cfg, players: map[*player]bool{}, rooms: map[string]*room{}, drafts: map[*draft]bool{}, picking: map[string]*draft{}, matches: map[string]*running{},
-		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, limits: newLimits(), maps: mapfile.List(maps.FS)}
+		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, here: map[string][]*player{}, parties: map[string]*party{}, invited: map[string][]*invite{}, limits: newLimits(), maps: mapfile.List(maps.FS)}
 	l.ctx, l.stop = context.WithCancel(context.Background())
 	go func() {
 		t := time.NewTicker(time.Second)
@@ -145,6 +148,7 @@ func New(cfg Config) *Lobby {
 			case <-t.C:
 				l.mu.Lock()
 				l.watchDrafts()
+				l.watchParties()
 				l.matchUp()
 				l.mu.Unlock()
 			case <-l.ctx.Done():
@@ -198,6 +202,10 @@ func (l *Lobby) serveClient(w http.ResponseWriter, r *http.Request) {
 		l.mu.Lock()
 		l.leave(p)
 		delete(l.players, p)
+		l.gone(p, p.key)
+		if pt := l.parties[p.key]; pt != nil {
+			l.updateParty(pt) // they show as away
+		}
 		l.mu.Unlock()
 		c.Close("")
 	}()
@@ -243,7 +251,7 @@ func (l *Lobby) request(p *player, q Request) {
 	if q.Hero != "" && l.cfg.Set.Hero(q.Hero) >= 0 {
 		p.hero = q.Hero
 	}
-	if l.drafting(p, q) {
+	if l.drafting(p, q) || l.befriend(p, q) {
 		return
 	}
 	switch q.Type {
@@ -260,12 +268,22 @@ func (l *Lobby) request(p *player, q Request) {
 			l.updateRoom(p.room)
 		}
 	case "queue":
-		p.anyone = q.Anyone
+		if w := l.waiting(p); w != nil && !l.follows(p.key) {
+			for _, o := range l.queue {
+				if pt := l.parties[p.key]; o == w || pt != nil && pt.mate(o.key) >= 0 {
+					o.anyone = q.Anyone
+				}
+			}
+			return
+		}
 		if l.byKey[p.key] != nil {
 			return // still in a match
 		}
-		if !slices.Contains(l.queue, p) {
-			l.leave(p)
+		ps, now := l.bring(p), time.Now()
+		for _, p := range ps { // all of them first: one who goes takes the party out
+			l.free(p)
+		}
+		for _, p := range ps {
 			// The same player in another tab or browser gives way, or they could meet
 			// themselves.
 			for _, o := range slices.Clone(l.queue) {
@@ -275,23 +293,36 @@ func (l *Lobby) request(p *player, q Request) {
 					l.update(o)
 				}
 			}
-			p.since = time.Now()
+			p.since, p.anyone = now, q.Anyone
 			l.queue = append(l.queue, p) // the clock sees to the rest
+			l.update(p)
 		}
 	case "bots":
-		l.leave(p)
-		if l.byKey[p.key] == nil {
-			l.gather([]*player{p}, []int{0}, l.cfg.Host, false, nil, l.known(q.Map))
+		if l.byKey[p.key] != nil {
+			l.leave(p)
+			return
+		}
+		if ps := l.bring(p); ps != nil {
+			for _, o := range ps {
+				l.free(o)
+			}
+			l.gather(ps, make([]int, len(ps)), l.cfg.Host, false, nil, l.known(q.Map))
 		}
 	case "create":
-		l.leave(p)
 		if len(l.rooms) >= 1000 {
 			p.err = "Too many rooms are open. Try again later."
 			return
 		}
+		ps := l.bring(p)
+		if ps == nil {
+			return
+		}
 		r := &room{code: l.code(), where: l.known(q.Map)}
 		l.rooms[r.code] = r
-		l.enter(p, r)
+		for _, o := range ps {
+			l.free(o)
+			l.enter(o, r, 0)
+		}
 	case "join":
 		r := l.rooms[strings.ToUpper(strings.TrimSpace(q.Code))]
 		switch {
@@ -299,11 +330,8 @@ func (l *Lobby) request(p *player, q Request) {
 			p.err = "No room has that code."
 		case r.busy:
 			p.err = "That room's match is about to start."
-		case len(r.members) >= 2*l.cfg.Set.Rules.TeamSize:
-			p.err = "That room is full."
 		default:
-			l.leave(p)
-			l.enter(p, r)
+			l.join(p, r)
 		}
 	case "team":
 		if r := p.room; r != nil && (q.Team == 0 || q.Team == 1) && r.count(q.Team) < l.cfg.Set.Rules.TeamSize {
@@ -334,8 +362,59 @@ func (l *Lobby) request(p *player, q Request) {
 			t.holder = p
 		}
 	case "leave":
-		l.leave(p)
-		delete(l.byKey, p.key)
+		if l.byKey[p.key] != nil {
+			l.leave(p)
+			delete(l.byKey, p.key)
+			l.tellFriends(p.key)
+			return
+		}
+		r, pt := p.room, l.parties[p.key]
+		l.free(p)
+		if r != nil && !r.busy && pt != nil && !l.follows(p.key) { // the rest of the party comes along
+			for _, m := range slices.Clone(r.members) {
+				if pt.mate(m.key) >= 0 {
+					l.leave(m)
+					m.err = p.name + " left the room."
+					l.update(m)
+				}
+			}
+		}
+	}
+}
+
+// join puts a player in a room, and the party they lead with them: on one
+// team if either has places for all of it. Others of a party can go on their
+// own, to follow the rest.
+func (l *Lobby) join(p *player, r *room) {
+	ps := []*player{p}
+	if !l.follows(p.key) {
+		if ps = l.bring(p); ps == nil {
+			return
+		}
+	}
+	// Those who are there already stay where they are.
+	ps = slices.DeleteFunc(ps, func(o *player) bool {
+		return slices.ContainsFunc(r.members, func(m *player) bool { return m == o || l.parties[o.key] != nil && m.key == o.key })
+	})
+	size := l.cfg.Set.Rules.TeamSize
+	if len(r.members)+len(ps) > 2*size {
+		p.err = "That room is full."
+		if len(ps) > 1 && len(r.members) < 2*size {
+			p.err = "That room hasn't got places for your party."
+		}
+		return
+	}
+	team := r.smaller()
+	if r.count(team)+len(ps) > size { // then neither has places for all
+		team = -1
+	}
+	for _, o := range ps {
+		l.free(o)
+		if team < 0 {
+			l.enter(o, r, r.smaller())
+		} else {
+			l.enter(o, r, team)
+		}
 	}
 }
 
@@ -356,21 +435,27 @@ func (r *room) count(team int) (n int) {
 	return n
 }
 
-// enter puts a player in a room, on the smaller team.
-func (l *Lobby) enter(p *player, r *room) {
-	p.team = 0
+// smaller is the team with fewer people on it.
+func (r *room) smaller() int {
 	if r.count(1) < r.count(0) {
-		p.team = 1
+		return 1
 	}
+	return 0
+}
+
+// enter puts a player in a room, on a team with a place left.
+func (l *Lobby) enter(p *player, r *room, team int) {
+	p.team = team
 	p.room = r
 	r.members = append(r.members, p)
 	l.updateRoom(r)
 }
 
-// leave takes a player out of the queue or room it is in.
+// leave takes a player out of the queue, with their party, or out of the
+// room it is in.
 func (l *Lobby) leave(p *player) {
-	if i := slices.Index(l.queue, p); i >= 0 {
-		l.queue = slices.Delete(l.queue, i, i+1)
+	if slices.Contains(l.queue, p) {
+		l.stopLooking(p.key, p.name+" left. The party stopped looking for a match.")
 	}
 	r := p.room
 	if r == nil {
@@ -412,6 +497,10 @@ func (l *Lobby) update(p *player) {
 	if p.key != "" {
 		if p.account {
 			s.Account = p.name
+			s.Friends, s.Party = l.friends(p.key), l.partyOf(p.key)
+			for _, v := range l.invited[p.key] {
+				s.Invites = append(s.Invites, v.byName)
+			}
 		}
 		x := l.rating(p)
 		s.Rating, s.Rank = int(math.Round(x.Rating)), l.cfg.Ladder.Rank(x.Rating)
@@ -427,12 +516,12 @@ func (l *Lobby) update(p *player) {
 			s.Room.Members = append(s.Room.Members, Member{Name: m.name, Team: m.team, Leader: i == 0, You: m == p})
 		}
 	}
-	if slices.Contains(l.queue, p) {
-		waited := time.Since(p.since)
+	if w := l.waiting(p); w != nil {
+		waited := time.Since(w.since)
 		s.State, s.Queued, s.Waited = "queue", len(l.queue), int(waited.Seconds())
 		s.BotsIn = int(math.Ceil(max(0, (l.cfg.BotsAfter - waited).Seconds())))
-		if !p.anyone {
-			s.Reach = int(l.reach(p))
+		if !w.anyone {
+			s.Reach, s.Around = int(l.reach(w)), int(math.Round(l.strongest(w.key)))
 		}
 	}
 	if t := l.byKey[p.key]; t != nil {
@@ -462,8 +551,12 @@ func (l *Lobby) matchUp() {
 		}
 		l.gather(ps, teams, l.cfg.Host, true, nil, "")
 	}
-	for _, p := range l.queue {
-		l.update(p)
+	for _, p := range slices.Clone(l.queue) {
+		if l.parties[p.key] != nil {
+			l.updateKey(p.key)
+		} else {
+			l.update(p)
+		}
 	}
 }
 
@@ -478,6 +571,7 @@ func (l *Lobby) watch(m *running) {
 	for k, t := range l.byKey {
 		if t.run == m {
 			delete(l.byKey, k)
+			l.tellFriends(k)
 		}
 	}
 	for p := range l.players {

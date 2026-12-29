@@ -21,6 +21,19 @@ import (
 //	here                      go on with a match that is on elsewhere
 //	leave                     the queue, room or match; when picking, calls the match off
 //
+// Those signed in to an account have friends too, known by Name:
+//
+//	friend   Name             ask somebody to be friends, or say yes to them
+//	unfriend Name             no longer, or no, or never mind
+//	invite   Name             a friend, to the party; that makes one if need be
+//	accept   Name             join the party that friend invited to
+//	decline  Name
+//	quit                      the party
+//	remove   Name             from the party, its leader only
+//
+// The leader of a party takes all of it along with queue, bots, create, join
+// and leave; the others can't queue, bots or create.
+//
 // Any of them may carry Hero, the one to start picking with.
 type LobbyRequest struct {
 	Type    string `json:"type"`
@@ -49,6 +62,29 @@ type LobbyRoom struct {
 	Host    string        `json:"host,omitempty"` // whose machine runs it; empty for the lobby's own
 	Map     string        `json:"map,omitempty"`  // empty for any
 	Members []LobbyMember `json:"members"`
+}
+
+// LobbyFriend is somebody the player knows, or a request between them.
+type LobbyFriend struct {
+	Name    string `json:"name"`
+	Asks    bool   `json:"asks,omitempty"`    // they want to be friends
+	Asked   bool   `json:"asked,omitempty"`   // the player asked them
+	Online  bool   `json:"online,omitempty"`  // only ever said of friends
+	Playing bool   `json:"playing,omitempty"` // online, and in a match
+}
+
+// LobbyParty is friends who play on one team.
+type LobbyParty struct {
+	Members []LobbyPartyMember `json:"members"`
+	Invited []string           `json:"invited,omitempty"` // those who haven't answered
+}
+
+// LobbyPartyMember is somebody in a party.
+type LobbyPartyMember struct {
+	Name   string `json:"name"`
+	Leader bool   `json:"leader,omitempty"`
+	You    bool   `json:"you,omitempty"`
+	Away   bool   `json:"away,omitempty"` // their connection broke
 }
 
 // LobbyPick is the players of the next match picking their heroes.
@@ -88,7 +124,8 @@ type LobbyStatus struct {
 	Online int    `json:"online"`           // people connected
 	Queued int    `json:"queued,omitempty"` // people waiting
 	Waited int    `json:"waited,omitempty"` // seconds in the queue
-	Reach  int    `json:"reach,omitempty"`  // how far from Rating the queue looks now; 0 anywhere
+	Reach  int    `json:"reach,omitempty"`  // how far from Around the queue looks now; 0 anywhere
+	Around int    `json:"around,omitempty"` // Rating, or that of the strongest in the party
 	BotsIn int    `json:"botsIn,omitempty"` // seconds until bots take the empty seats
 	// Account is the name of the account signed in, empty for a guest.
 	Account string       `json:"account,omitempty"`
@@ -100,6 +137,10 @@ type LobbyStatus struct {
 	Pick    *LobbyPick   `json:"pick,omitempty"`
 	Ticket  *LobbyTicket `json:"ticket,omitempty"`
 	Error   string       `json:"error,omitempty"`
+
+	Friends []LobbyFriend `json:"friends,omitempty"` // requests and those online first
+	Party   *LobbyParty   `json:"party,omitempty"`
+	Invites []string      `json:"invites,omitempty"` // friends who want the player in their party
 }
 
 // AccountRequest is the body of a POST to /account/register, login, logout

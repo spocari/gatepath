@@ -293,8 +293,8 @@ Bots don't ping themselves.
 | `internal/transport` | WebTransport, WebSocket, in memory |
 | `internal/match` | seats, joining, who may see what, bots stepping in |
 | `internal/host` | runs matches in the lobby, in a process, or on a player's machine |
-| `internal/lobby` | queue, rooms, picking heroes, relaying |
-| `internal/account` | names, passwords, who is signed in |
+| `internal/lobby` | queue, rooms, parties, picking heroes, relaying |
+| `internal/account` | names, passwords, who is signed in, friends |
 | `internal/rating` | ratings, ranks, how far the queue looks |
 | `internal/netclient` | prediction and interpolation |
 | `internal/view` | drawing, sound, touch, menus |
@@ -331,8 +331,10 @@ and players can opt out with **Any rank**. The rest are defaults, all in
 - Two players meet once each is within the **other's** reach. So opting out
   widens a player's own search, but never forces them on someone who hasn't
   opted out and hasn't waited long enough.
+- A party is matched as one player with the rating of its strongest member, so
+  that a strong player can't reach beginners through a friend who is one.
 - The six are split into the fairest teams: equal numbers, then equal
-  ratings. Heroes come later, so the queue knows nothing of roles.
+  ratings, and no party on both. Heroes come later, so the queue knows nothing of roles.
 - Only matches from the queue count. Practice, custom and self-hosted games
   don't, and neither does a match with people on one side only.
 - Each bot seat makes a match count for a sixth less.
@@ -357,7 +359,8 @@ The rest are defaults:
   Which hero of a role they like differs from match to match.
 - **Doing nothing** plays the hero last played.
 - **Leaving calls the match off.** People from the queue go back to it with the
-  time they had waited, people from a room to the room. There is no penalty
+  time they had waited, people from a room to the room. A party that has lost
+  somebody doesn't look on without them. There is no penalty
   yet. Someone whose connection breaks has 8 seconds to come back.
 
 The time is `pickTime` in `internal/data/rules.json`, or `lobby -pick-for 20s`.
@@ -472,6 +475,34 @@ on that player's machine.
 - The relayed bytes pass through the lobby and use its bandwidth: some
   50 KB/s for a full match.
 
+### Friends and parties
+
+As K asked: players can be friends, and friends can make a party to join as a
+team. How that works is a default:
+
+- **Friends need accounts.** A guest is somebody else in the next browser, so
+  the button brings guests to the sign-in form.
+- **One asks by name, the other says yes.** Only then does either see whether
+  the other is online or in a match. A request that is turned down just goes
+  away. An account has room for 50 friends, those it has asked included, and 50
+  requests to it. They are kept in `accounts.json`.
+- **A party is made by inviting a friend** who is online and not in a match. It
+  holds a team, 3. Anyone in it may invite friends of their own, so not all
+  need to know each other. An invitation stands for 2 minutes.
+- **The leader says where to**: the queue, practice or a custom room. All of
+  the party goes, on one team, bots in what seats are left. In a room anyone
+  may still change teams. Only the leader can take somebody out; if the leader
+  goes, the next one leads.
+- **Together or not at all.** If one leaves the queue, all do. Three pairs are
+  six people but no two teams, so the queue doesn't put them together.
+- **It outlasts a match and a reload.** Somebody whose connection broke keeps
+  their place for a minute.
+- Matches of parties move ratings like any other from the queue.
+- Limits: 60 requests or answers, then one every 20 seconds; 10 invitations,
+  then one every 10 seconds.
+
+It is in `internal/account/friends.go` and `internal/lobby/party.go`.
+
 ### Dropped players
 
 A bot takes a hero over as soon as its connection drops, and gives it back
@@ -565,14 +596,16 @@ browsers and two Java classes do it for Android.
   classes. It hasn't run on a phone yet.
 - Two maps, nine heroes, one song.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
+- Friends are added by typing their name, not from a match one has just played.
+  Nobody can be blocked, only turned down.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes on
   Twin Roads and 13 on High Moor; a few stall for 40 or more, and one in some
   hundreds isn't over after an hour. In 840 matches, half on each map, each
   hero won between 46% and 55%, and the sides 421 and 419; that was before
   pickups. How heroes fare
   between people is not known yet.
-- The lobby keeps everything in memory: restarting it forgets rooms and the
-  queue (ratings and accounts are kept), and it can't be spread over several machines.
+- The lobby keeps everything in memory: restarting it forgets rooms, parties
+  and the queue (ratings, accounts and friends are kept), and it can't be spread over several machines.
 
 ## Open choices
 

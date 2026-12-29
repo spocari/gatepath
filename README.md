@@ -17,6 +17,8 @@ the core. "Gatepath" is a working title.
   where it can and WebSocket where it can't.
 - Players are rated, and matched with others near their rating. Accounts carry
   a rating between devices; guests can play too.
+- Players with accounts can be friends, and up to three friends can form a party
+  to play on one team.
 - Players can host custom games on their own machine, relayed by the lobby.
 - Two maps, each with a script; three heroes for each role; bots.
 - Pickups appear on the map every 75 seconds: a turret, a golem, a healing ward,
@@ -76,7 +78,7 @@ plain http everyone plays over WebSocket. Match servers take a free UDP port
 each: leave the ports open to them, or give `-udp ""` to send everyone
 through the lobby. Behind a proxy that does TLS, leave `-cert` out and add `-proxy`.
 
-Players' ratings and accounts are kept in `ratings.json` and `accounts.json` in
+Players' ratings, and accounts with their friends, are kept in `ratings.json` and `accounts.json` in
 the folder the lobby runs in; `-ratings` and `-accounts` name other files. Back
 both up. Use https once people have accounts. `-bots-after 5s` skips the
 three-minute wait for people while testing.
@@ -128,6 +130,13 @@ bin/match -host https://play.example.com -name "Your name"
 
 It prints a room code; players enter it under **Custom game**. No router
 setup needed.
+
+### Play with friends
+
+All need an account: press the person next to your name. Then press the two
+people with a heart, then the one with a plus, and type your friend's name. Once
+they have said yes, the button beside their name asks them into your party, and
+whoever began it starts the match for all of you.
 
 ## Controls
 
