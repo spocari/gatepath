@@ -21,7 +21,9 @@
 	"recallTime": 5,
 	"respawnBase": 6,
 	"respawnPerLevel": 1.5,
-	"respawnMax": 40,
+	"respawnPerMinute": 6,
+	"respawnGrowsFrom": 7,
+	"respawnMax": 120,
 	"fountainRadius": 4,
 	"fountainHeal": 0.12,
 

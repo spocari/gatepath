@@ -44,12 +44,14 @@ type Rules struct {
 	XPSplit       []float64 `json:"xpSplit"`
 	AbilityGrowth float64   `json:"abilityGrowth"` // more damage, healing and shield per level
 
-	RespawnBase     float64 `json:"respawnBase"`
-	RespawnPerLevel float64 `json:"respawnPerLevel"`
-	RespawnMax      float64 `json:"respawnMax"`
-	RecallTime      float64 `json:"recallTime"` // seconds of standing still that bring a hero back to spawn
-	FountainRadius  float64 `json:"fountainRadius"`
-	FountainHeal    float64 `json:"fountainHeal"` // share of health a second
+	RespawnBase      float64 `json:"respawnBase"`
+	RespawnPerLevel  float64 `json:"respawnPerLevel"`
+	RespawnPerMinute float64 `json:"respawnPerMinute"` // of the match, after the first RespawnGrowsFrom
+	RespawnGrowsFrom float64 `json:"respawnGrowsFrom"` // minutes
+	RespawnMax       float64 `json:"respawnMax"`
+	RecallTime       float64 `json:"recallTime"` // seconds of standing still that bring a hero back to spawn
+	FountainRadius   float64 `json:"fountainRadius"`
+	FountainHeal     float64 `json:"fountainHeal"` // share of health a second
 
 	TowersToOpenGate   int     `json:"towersToOpenGate"`  // fallen towers that open a gatepath
 	DefendersToOpen    int     `json:"defendersToOpen"`   // fallen core defenders that expose the core

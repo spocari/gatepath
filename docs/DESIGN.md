@@ -49,7 +49,7 @@ Three maps ship, and all keep these rules:
 | Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other | nearly straight, alike |
 | Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge | the hollow, with ramps down to it |
 | Points to take | none | the Crown on the hill, a Cairn on either side of it | the Nightstone in the hollow |
-| Between bots a match lasts | 10 minutes | 13 minutes | 18 minutes |
+| Between bots a match lasts | 11 minutes | 14 minutes | 15 minutes |
 
 **High ground** is hidden from below and sees down. Nobody walks up or down a
 cliff: ramps are the ways. Leaps go over, and so does whoever hangs on a hook;
@@ -72,7 +72,7 @@ chance. It is a creep like others, only larger: it can be fought, slowed and
 stunned. Its numbers are in `units.json`, its choice in
 `maps/moonhollow/map.js`. Over 240 matches between bots, the team that
 got the first one won 78%. With a Nightshift that did no harm it was 62%, as the
-better team tends to take the stone.
+better team tends to take the stone. That was before respawns grew with time.
 
 **Night** is a matter of looks: nobody sees less far.
 
@@ -121,7 +121,7 @@ Defaults:
 | A quest helps a little at once and a lot when done | | `quest` |
 | Quests can count | damage, spellDamage, healing, blocked, kills, takedowns, creeps, basics, casts | `internal/sim` |
 | Basic damage is cut by armor, spell damage by ward | 100 / (100 + x) | `armor`, `ward` |
-| Back after dying | 6 s, plus 1.5 s a level, 40 s at most | `respawn*` |
+| Back after dying | 6 s, plus 1.5 s a level, plus 1 s for each 10 s the match has lasted beyond 7 minutes, as K asked; 120 s at most | `respawn*` |
 | No items and no gold | | |
 | No mana: cooldowns only | | |
 | The same hero can be picked twice in a team | | lobby |
@@ -617,11 +617,12 @@ browsers and two Java classes do it for Android.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.
   Nobody can be blocked, only turned down.
-- Bots play fair but plainly. Between bots a match lasts about 10 minutes on
-  Twin Roads, 13 on High Moor and 18 on Moon Hollow; a few stall for 40 or more, and one in some
-  hundreds isn't over after an hour. In 840 matches, half on Twin Roads and half on High Moor, each
+- Bots play fair but plainly. Between bots a match lasts about 11 minutes on
+  Twin Roads, 14 on High Moor and 15 on Moon Hollow. Of 720, 86 took over 20
+  minutes and 7 over 30; with the time dead not growing with the match's, it was
+  161 and 60. In 840 matches, half on Twin Roads and half on High Moor, each
   hero won between 46% and 55%, and the sides 421 and 419; that was before
-  pickups. How heroes fare
+  pickups and longer respawns. How heroes fare
   between people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms, parties
   and the queue (ratings, accounts and friends are kept), and it can't be spread over several machines.
@@ -635,7 +636,7 @@ Each works as described above until you say otherwise.
 3. **Leaping shut gates.** Allowed for leaping heroes.
 4. **Pick restrictions.** None: any hero, any number of times. And nothing
    happens to those who leave while picking.
-5. **Match length.** About 10 to 18 minutes, tuned for phones.
+5. **Match length.** About 11 to 15 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
 7. **A licence for this repository.** None is set, so nobody else may use it.

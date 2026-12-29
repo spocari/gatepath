@@ -435,7 +435,7 @@ func (w *World) kill(src, u *Unit) {
 		h.cast, h.dash = nil, nil
 		h.Held, h.take = -1, 0
 		h.Order = nav.Order{}
-		h.Respawn = min(r.RespawnBase+r.RespawnPerLevel*float64(h.Level), r.RespawnMax)
+		h.Respawn = min(r.RespawnBase+r.RespawnPerLevel*float64(h.Level)+r.RespawnPerMinute*max(0, w.Time/60-r.RespawnGrowsFrom), r.RespawnMax)
 		xp = r.XPHeroBase + r.XPHeroLevel*float64(h.Level)
 		// The kill goes to whoever struck last, or else hurt it last.
 		killer := id

@@ -296,6 +296,29 @@ func TestBasicAttackAndDeath(t *testing.T) {
 	}
 }
 
+// From some time on, the later in the match, the longer a hero is gone, up to
+// a limit.
+func TestRespawnGrows(t *testing.T) {
+	last := 0.0
+	for _, min := range []float64{0, 5, 11, 15} {
+		w := arena(t, []string{"cinder"}, []string{"wick"})
+		w.Time = min * 60
+		v := w.Heroes[1]
+		w.ScriptDamage(v.ID, 1e6)
+		r := &w.Data.Rules
+		if got, want := v.Hero.Respawn, r.RespawnBase+r.RespawnPerLevel*float64(v.Hero.Level)+r.RespawnPerMinute*max(0, min-r.RespawnGrowsFrom); v.Alive || math.Abs(got-want) > 0.1 || got < last || min > 10 && got == last {
+			t.Errorf("after %g minutes gone for %g s, want %g", min, got, want)
+		}
+		last = v.Hero.Respawn
+	}
+	w := arena(t, []string{"cinder"}, []string{"wick"})
+	w.Time = 3 * 3600
+	v := w.Heroes[1]
+	if w.ScriptDamage(v.ID, 1e6); v.Hero.Respawn != w.Data.Rules.RespawnMax {
+		t.Errorf("after 3 hours gone for %g s", v.Hero.Respawn)
+	}
+}
+
 func TestSkillshotStopsAtFirst(t *testing.T) {
 	w := arena(t, []string{"cinder"}, []string{"basalt", "wick"})
 	u, a, b := w.Heroes[0], w.Heroes[1], w.Heroes[2]
