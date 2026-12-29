@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 10
+const Version = 11
 
 // Message types.
 const (
@@ -215,6 +215,7 @@ type Point struct {
 	Team  uint8 // whose it is, NoTeam for nobody's
 	By    uint8 // who is taking it, NoTeam for nobody
 	Share float64
+	Opens uint16 // the second of the match it can be taken from
 }
 
 // NoPickup is none of them.
@@ -486,7 +487,7 @@ func (s *Snapshot) code(c *coder) {
 	list(c, &s.Units, 512, func(u *Unit) { u.code(c) })
 	list(c, &s.Shots, 512, func(x *Shot) { x.code(c) })
 	list(c, &s.Fields, 256, func(f *Field) { f.code(c) })
-	list(c, &s.Points, 16, func(p *Point) { c.u8(&p.Team); c.u8(&p.By); c.fix8(&p.Share, 255) })
+	list(c, &s.Points, 16, func(p *Point) { c.u8(&p.Team); c.u8(&p.By); c.fix8(&p.Share, 255); c.u16(&p.Opens) })
 	list(c, &s.Spots, 16, func(p *uint8) { c.u8(p) })
 }
 

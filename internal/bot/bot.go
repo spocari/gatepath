@@ -567,6 +567,7 @@ func (b *Brain) pickLane(w *sim.World, u *sim.Unit, n int) int {
 
 // stone is a point to go and take now, or nil. The third of a team, who has
 // no lane of its own, sees to them; the others take what lies by their way.
+// One that can be had only once is worth everybody's while.
 func (b *Brain) stone(w *sim.World, u *sim.Unit, call *sim.Call, foes int) *sim.Point {
 	if call != nil || foes > 0 || len(w.Points) == 0 || u.HP < u.Stats.Health*0.5 {
 		return nil
@@ -579,8 +580,12 @@ func (b *Brain) stone(w *sim.World, u *sim.Unit, call *sim.Call, foes int) *sim.
 	var best *sim.Point
 	for i := range w.Points {
 		p := &w.Points[i]
-		if p.Team == u.Team {
+		if p.Team == u.Team || !w.Open(p) {
 			continue
+		}
+		far := far
+		if p.Again > 0 { // worth it for everybody
+			far = 45
 		}
 		// One nearer home comes first.
 		if d := p.Pos.Dist(u.Pos()) + p.Pos.Dist(home)*0.2; d < far+p.Pos.Dist(home)*0.2 && (best == nil || d < best.Pos.Dist(u.Pos())+best.Pos.Dist(home)*0.2) {

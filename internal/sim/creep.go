@@ -23,6 +23,26 @@ func (w *World) SpawnCreep(id string, team, lane, i int) uint16 {
 	return u.ID
 }
 
+// JoinLane puts a creep down somewhere on the map instead, to go on from
+// there along the part of the lane that is nearest.
+func (w *World) JoinLane(id string, team, lane int, at Vec) uint16 {
+	u := w.byID[w.SpawnCreep(id, team, lane, 0)]
+	if u == nil {
+		return 0
+	}
+	u.Move.Place(w.Grid.Nearest(team, at))
+	near := math.Inf(1)
+	for i := 1; i < len(w.Map.Lanes[lane].Path); i++ {
+		a, b := w.lanePoint(team, lane, i-1), w.lanePoint(team, lane, i)
+		ab := b.Sub(a)
+		t := max(0, min(1, at.Sub(a).Dot(ab)/max(ab.Dot(ab), 1e-9)))
+		if d := a.Lerp(b, t).Dist(at); d < near-1e-6 {
+			near, u.way = d, i
+		}
+	}
+	return u.ID
+}
+
 // muster puts a new unit of type t on the ground near a place, as strong as
 // they are by now, or returns nil if there are too many units.
 func (w *World) muster(t, team int, at Vec) *Unit {

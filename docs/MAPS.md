@@ -39,7 +39,12 @@ ones, which lets a self-hosted game change them without a rebuild.
 - **gatepaths**: `gate` is the first and last tile, `x0, y0, x1, y1`. Give
   any number of towers; `towersToOpenGate` of them must fall.
 - **points**: places a team takes by standing in the ring, 16 at most. What
-  holding one does is up to the script; `text` tells players.
+  holding one does is up to the script; `text` tells players. A point may have
+  its own rules: `from`, the second of the match it opens at; `take`, how many
+  seconds taking it lasts, however many heroes stand there; `again`, for how many
+  seconds it is shut once taken, after which it is nobody's. Players see all
+  three count down.
+- **night**: `true` draws the map by night. Heroes see as far as by day.
 - **pickups**: spots where pickups appear, 16 at most. What appears and when is
   in `pickups.json` and `rules.json`. Keep them out of reach of the lanes:
   creeps that strike a hero break the taking off.
@@ -83,11 +88,12 @@ match.on("gate", (e) => {
 | `match.on(event, fn)` | see below |
 | `match.wave(n)` | the usual wave number n, in every lane, for both teams |
 | `match.spawn(unit, team, lane, count)` | creeps from `units.json`; returns their ids |
+| `match.spawnAt(unit, team, lane, x, y)` | one creep, which starts at a place and joins its lane from there; returns its id in a list |
 | `match.units(filter)`, `match.unit(id)` | `{id, kind, type, team, lane, x, y, level, alive, health, maxHealth}`; `match.units({kind: "hero", team: 0})` |
 | `match.damage(id, n)`, `match.heal(id, n)` | |
 | `match.effect(id, {haste: 0.3, dur: 5})` | any effect a hero's ability can have |
 | `match.openGate(i)` | |
-| `match.points` | `{index, name, team, x, y}` each, as they stand now; `team` is -1 for nobody's |
+| `match.points` | `{index, name, team, x, y, from}` each, as they stand now; `team` is -1 for nobody's |
 | `match.setPoint(i, team)` | give a point to a team, or with -1 to nobody |
 | `match.announce(text)` | a line on everyone's screen, 80 letters at most |
 | `match.win(team)` | ends the match |
@@ -106,7 +112,7 @@ Events, and what the function gets in its one argument `e`:
 | `exposed` | team `e.arg`'s core can be hurt |
 | `pickups` | pickup `e.arg` appeared at every spot |
 | `pickup` | `e.unit` took pickup `e.arg` |
-| `point` | point `e.arg` went to team `e.value`; `e.unit` took it |
+| `point` | point `e.arg` went to team `e.value`, or with -1 to nobody, as when it opens again; `e.unit` took it |
 
 A script has 2 seconds to load and one for each tick. One that takes longer
 is stopped for good, and the usual waves take over. A mistake in one function

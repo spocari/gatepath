@@ -10,15 +10,26 @@ type Point struct {
 	Team  int     // whose it is, -1 nobody's
 	By    int     // who is taking it, -1 nobody
 	Share float64 // how much of the taking is done, 0 to 1
+	Opens float64 // the time in the match it can be taken from
 }
+
+// Open reports whether the point can be taken now.
+func (w *World) Open(p *Point) bool { return w.Time >= p.Opens }
 
 // stepPoints counts who stands where. A team alone on a point that isn't its
 // own takes it, faster with more heroes. With both there nothing moves, and
-// once left a taking fades. Someone hiding doesn't count.
+// once left a taking fades. Someone hiding doesn't count. One with a time of
+// its own takes that long for however many.
 func (w *World) stepPoints() {
 	r := &w.Data.Rules.Points
 	for i := range w.Points {
 		p := &w.Points[i]
+		if !w.Open(p) {
+			continue
+		}
+		if p.Again > 0 && p.Team >= 0 { // to be had again
+			w.setPoint(i, -1, 0)
+		}
 		var on [2]int
 		var by [2]uint16
 		for _, u := range w.Heroes {
@@ -41,7 +52,11 @@ func (w *World) stepPoints() {
 			continue
 		}
 		p.By = t
-		if p.Share += w.Dt / r.Take * (1 + r.More*float64(on[t]-1)); p.Share >= 1 {
+		step := w.Dt / r.Take * (1 + r.More*float64(on[t]-1))
+		if p.Take > 0 {
+			step = w.Dt / p.Take
+		}
+		if p.Share += step; p.Share >= 1-1e-9 {
 			w.setPoint(i, t, by[t])
 		}
 	}
@@ -58,6 +73,11 @@ func (w *World) setPoint(i, team int, by uint16) {
 	p := &w.Points[i]
 	was := p.Team
 	p.Team, p.By, p.Share = team, -1, 0
+	if p.Again > 0 && team >= 0 {
+		p.Opens = w.Time + p.Again
+	} else {
+		p.Opens = min(p.Opens, max(p.From, w.Time))
+	}
 	if was != team {
 		w.emit(Event{Kind: EvPoint, Unit: by, Arg: uint8(i), Value: float64(team), Pos: p.Pos})
 	}

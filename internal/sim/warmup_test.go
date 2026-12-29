@@ -18,7 +18,7 @@ func TestWarmUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"twinroads", "highmoor"} {
+	for _, id := range mapfile.List(maps.FS) {
 		m, _, err := mapfile.Load(maps.FS, id)
 		if err != nil {
 			t.Fatal(err)

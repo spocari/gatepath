@@ -207,7 +207,7 @@ func (e *Engine) host(ctx context.Context) ekuma.Value {
 		l := []any{}
 		for i := range w.Points {
 			p := &w.Points[i]
-			l = append(l, map[string]any{"index": i, "name": p.Name, "team": p.Team, "x": p.Pos.X, "y": p.Pos.Y})
+			l = append(l, map[string]any{"index": i, "name": p.Name, "team": p.Team, "x": p.Pos.X, "y": p.Pos.Y, "from": p.From})
 		}
 		return l
 	})
@@ -236,6 +236,9 @@ func (e *Engine) host(ctx context.Context) ekuma.Value {
 	fn("wave", func(a args) any { w.SpawnWave(int(a.num(0))); return nil })
 	fn("spawn", func(a args) any {
 		return int(w.SpawnCreep(a.str(0), int(a.num(1)), int(a.num(2)), int(a.num(3))))
+	})
+	fn("spawnAt", func(a args) any {
+		return int(w.JoinLane(a.str(0), int(a.num(1)), int(a.num(2)), sim.Vec{X: a.num(3), Y: a.num(4)}))
 	})
 	fn("damage", func(a args) any { w.ScriptDamage(a.id(0), a.num(1)); return nil })
 	fn("heal", func(a args) any { w.ScriptHeal(a.id(0), a.num(1)); return nil })

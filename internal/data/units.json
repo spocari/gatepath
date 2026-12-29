@@ -16,5 +16,7 @@
 	{"id": "turret", "kind": "turret", "model": "turret", "size": 0.5, "xp": 15,
 		"health": 650, "armor": 20, "damage": 42, "range": 6, "every": 0.9, "windup": 0.15, "shot": 14, "sight": 7},
 	{"id": "golem", "kind": "creep", "model": "golem", "size": 0.5, "xp": 20,
-		"health": 900, "armor": 30, "ward": 20, "damage": 42, "range": 1, "every": 1.2, "windup": 0.35, "speed": 4.2, "sight": 7}
+		"health": 900, "armor": 30, "ward": 20, "damage": 42, "range": 1, "every": 1.2, "windup": 0.35, "speed": 4.2, "sight": 7},
+	{"id": "nightshift", "kind": "creep", "model": "nightshift", "size": 1, "xp": 150,
+		"health": 2000, "armor": 40, "ward": 30, "damage": 90, "range": 1.2, "every": 1.8, "windup": 0.5, "speed": 2.4, "sight": 8}
 ]

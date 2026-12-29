@@ -45,6 +45,12 @@ type Point struct {
 	Text   string  `json:"text,omitempty"` // what holding it does, for players
 	At     XY      `json:"at"`
 	Radius float64 `json:"radius"`
+
+	From float64 `json:"from,omitempty"` // seconds into the match before it can be taken
+	Take float64 `json:"take,omitempty"` // seconds it takes, however many stand there; 0 is as the rules say
+	// Again is for how many seconds nobody can take it once a team has. Then
+	// it is nobody's. With 0 the other team can take it at once.
+	Again float64 `json:"again,omitempty"`
 }
 
 // View says how the client looks at the map.
@@ -59,6 +65,7 @@ type Map struct {
 	Name    string `json:"name"`
 	Text    string `json:"text,omitempty"`
 	Script  string `json:"script,omitempty"` // file next to map.json
+	Night   bool   `json:"night,omitempty"`  // it is drawn dark; nothing else changes
 	Comment string `json:"comment,omitempty"`
 	// Rotate says the file has only team 0's half: rows from the middle of
 	// the map down, and team 0's things. Expand makes the rest.
@@ -161,7 +168,8 @@ func (m *Map) expand() {
 	}
 	for _, p := range m.Points {
 		if o := turn(p.At); o.Vec().Dist(p.At.Vec()) > 0.1 { // not the one in the middle
-			m.Points = append(m.Points, Point{Name: p.Name, Text: p.Text, At: o, Radius: p.Radius})
+			p.At = o
+			m.Points = append(m.Points, p)
 		}
 	}
 	for _, p := range m.Pickups {
@@ -217,6 +225,9 @@ func (m *Map) Check() error {
 	for _, p := range m.Points {
 		if p.Radius <= 0 || p.Radius > 10 || !g.Fits(0, p.At.Vec()) {
 			return fmt.Errorf("point %q at %v, radius %g", p.Name, p.At, p.Radius)
+		}
+		if min(p.From, p.Take, p.Again) < 0 || max(p.From, p.Take, p.Again) > 3600 {
+			return fmt.Errorf("point %q: from %g, take %g and again %g must be from 0 to 3600", p.Name, p.From, p.Take, p.Again)
 		}
 	}
 	if len(m.Pickups) > 16 {

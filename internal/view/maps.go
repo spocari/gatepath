@@ -98,7 +98,11 @@ func (a *App) drawMap(dst *ebiten.Image, id string, x, y float64, high int) {
 		img = ebiten.NewImage(g.W, g.H)
 		pix := make([]byte, 0, g.W*g.H*4)
 		for i, h := range g.Height {
-			c := shade(chartCol(h, t.path[i]), 1.9)
+			c := chartCol(h, t.path[i])
+			if m.Night {
+				c = dark(c)
+			}
+			c = shade(c, 1.9)
 			pix = append(pix, c.R, c.G, c.B, 255)
 		}
 		img.WritePixels(pix)
@@ -141,19 +145,52 @@ func (m *matchScene) point(i int) proto.Point {
 	if l := m.c.Last(); l != nil && i < len(l.Points) {
 		return l.Points[i]
 	}
-	return proto.Point{Team: proto.NoTeam, By: proto.NoTeam}
+	return proto.Point{Team: proto.NoTeam, By: proto.NoTeam, Opens: uint16(m.c.Welcome.Map.Points[i].From)}
 }
 
 func (m *matchScene) drawPointsFlat(dst *ebiten.Image) {
 	for i, p := range m.c.Welcome.Map.Points {
 		s := m.point(i)
 		at, col := p.At.Vec(), m.sideCol(s.Team)
+		if !m.opened(i) { // nothing to be had there now
+			m.cam.circle(dst, ring, at, p.Radius, fade(col, 0.3))
+			continue
+		}
 		m.cam.circle(dst, disc, at, p.Radius, fade(col, 0.14))
 		m.cam.circle(dst, ring, at, p.Radius, fade(col, 0.85))
 		if s.By != proto.NoTeam && s.Share > 0 { // filling up
 			by := m.sideCol(s.By)
 			m.cam.circle(dst, disc, at, p.Radius*s.Share, fade(by, 0.4))
 			m.cam.circle(dst, ring, at, p.Radius*s.Share, fade(by, 0.9))
+		}
+	}
+}
+
+// opened reports whether a point can be taken now.
+func (m *matchScene) opened(i int) bool { return m.c.Scores.Time >= float64(m.point(i).Opens) }
+
+// countdown is what a point has people wait for, if it has a time of its
+// own: its opening, or the end of the taking. No signs for nothing.
+func (m *matchScene) countdown(i int) []sign {
+	p, s := &m.c.Welcome.Map.Points[i], m.point(i)
+	switch left := float64(s.Opens) - m.c.Scores.Time; {
+	case left > 0:
+		n := int(math.Ceil(left))
+		return []sign{{icon: "clock"}, {text: fmt.Sprintf("%d:%02d", n/60, n%60)}}
+	case p.Take > 0 && s.By != proto.NoTeam && s.Share > 0:
+		col := m.sideCol(s.By)
+		return []sign{{icon: "hourglass"}, {text: fmt.Sprint(int(math.Ceil(p.Take * (1 - s.Share)))), col: &col}}
+	}
+	return nil
+}
+
+// drawCountdowns puts them over the stones.
+func (m *matchScene) drawCountdowns(dst *ebiten.Image) {
+	for i := range m.c.Welcome.Map.Points {
+		at := m.c.Welcome.Map.Points[i].At.Vec()
+		if ss := m.countdown(i); ss != nil && at.Dist(m.c.MeDrawn()) < 14 {
+			x, y := m.cam.screen(at, 2.3)
+			m.a.icons.signs(dst, ss, x, y, 1, 0)
 		}
 	}
 }
@@ -191,20 +228,28 @@ func (h *hud) newPoints() {
 		return
 	}
 	showFlex(e, true)
-	e.SetStyle("width", px(26*len(ps)))
+	wide := 0
 	for _, i := range h.m.pointOrder() {
 		x := ui.New("div", "point")
 		x.Attrs = map[string]string{"data-hint": ps[i].Name + ": " + ps[i].Text}
+		each := 26
+		if max(ps[i].From, ps[i].Take, ps[i].Again) > 0 { // room for its countdown
+			each = 84
+		}
+		x.SetStyle("width", px(each))
+		wide += each
 		x.Paint = func(dst *ebiten.Image, r image.Rectangle) {
 			s := h.m.point(i)
 			col := h.m.sideCol(s.Team)
 			if s.By != proto.NoTeam && h.m.ticks/8%2 == 0 { // somebody is at it
 				col = h.m.sideCol(s.By)
 			}
-			h.m.a.icons.draw(dst, "stone", float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, look{col: &col})
+			ss := append([]sign{{icon: "stone", col: &col}}, h.m.countdown(i)...)
+			h.m.a.icons.signs(dst, ss, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, 0)
 		}
 		e.Append(x)
 	}
+	e.SetStyle("width", px(wide))
 }
 
 // tookPoint tells of a point that changed hands.
@@ -216,9 +261,11 @@ func (m *matchScene) tookPoint(e *proto.Event) {
 	col := m.sideCol(team)
 	m.fx.ring(e.Pos, 3, col, 0.9, true)
 	m.fx.burst(e.Pos, 20, 3, col)
+	if e.Value < 0 {
+		return
+	}
 	m.news(sign{icon: "stone", col: &col}, sign{text: fmt.Sprint(m.held(team)), col: &col})
 	switch {
-	case e.Value < 0:
 	case int(team) == m.c.Team:
 		m.a.snd.play("quest", 0.7)
 	default:

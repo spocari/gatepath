@@ -261,7 +261,7 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 		w.sum(u)
 	}
 	for _, p := range m.Points {
-		w.Points = append(w.Points, Point{Point: p, Pos: p.At.Vec(), Team: -1, By: -1})
+		w.Points = append(w.Points, Point{Point: p, Pos: p.At.Vec(), Team: -1, By: -1, Opens: p.From})
 	}
 	for _, p := range m.Pickups {
 		w.Spots = append(w.Spots, Spot{Pos: p.Vec(), Kind: -1, Known: [2]int{-1, -1}})

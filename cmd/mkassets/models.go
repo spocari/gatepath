@@ -382,6 +382,45 @@ func works() []stack {
 			g.box(d, 0, 0, 4, 56, 14, 17)
 		}))
 	}
+	// The Nightshift, drawn as finely as a building for being nearly as big: a
+	// miner of stone, with a lamp on its helmet and a pick.
+	for _, s := range sides {
+		a, d := s.main, s.deep
+		out = append(out, animated("nightshift"+s.suffix, n, 48, func(g *grid, p pose) {
+			b := 1.6 * p.bob
+			night, seam, helm, wood := hex(0x3d3a5c), hex(0x9a7cf0), hex(0xe8c04a), hex(0x8a5a34)
+			lamp := hex(0xfff6c8)
+			for _, k := range []float64{-1, 1} { // boots and legs
+				g.box(night.mul(0.7), -5*k*p.stride, 6*k, 10, 8, 0, 5)
+				g.box(d, -5*k*p.stride-1, 6*k, 8, 7, 5, 13)
+			}
+			g.ball(night, 0, 0, 21+b, 10.5, 13.5, 11)
+			g.box(d, 0, 0, 17, 20, 12+b, 17+b) // overalls, in its team's colour
+			g.box(a, 9.5, 0, 2.4, 12, 15+b, 24+b)
+			for _, y := range []float64{-5, 5} {
+				g.box(a, 0, y, 21, 2.6, 22+b, 31+b)
+			}
+			for i := range 5 { // seams that glow
+				t := float64(i)*1.3 + 0.4
+				g.box(seam, -9.4*math.Cos(t*0.5), 11*math.Sin(t), 3, 2, 19+b+float64(i%3)*3, 22+b+float64(i%3)*3)
+			}
+			g.ball(night.mul(1.2), 3, 0, 34+b, 6.4, 6.8, 6)
+			g.box(seam, 9, -2.6, 1.6, 2, 33+b, 35+b)
+			g.box(seam, 9, 2.6, 1.6, 2, 33+b, 35+b)
+			g.cone(helm.mul(0.8), 3, 0, 9, 8.4, 37+b, 39+b)
+			g.ball(helm, 3, 0, 39+b, 7, 7, 5.5)
+			g.ball(lamp, 9.4, 0, 41+b, 2.6, 2.6, 2.6)
+			// Arms, and the pick, over the shoulder and then down.
+			g.ball(night.mul(1.1), 2+5*p.stride, 15.5, 20+b, 5, 4.6, 8)
+			x, z := 2+9*p.strike-5*p.stride, 20+b+6*p.strike
+			g.ball(night.mul(1.1), x, -15.5, z, 5.4, 4.6, 7.5)
+			g.box(wood, x+4, -17, 2.4, 2.4, z-8, z+16-8*p.strike)
+			g.fill(stone.mul(1.1), func(px, py, pz float64) bool {
+				px, pz = px-x-4, pz-z-15+8*p.strike
+				return math.Abs(py+17) < 1.8 && math.Abs(px) < 11 && math.Abs(pz+px*px*0.045) < 1.8
+			})
+		}))
+	}
 	// The stones of points to take, nobody's and each side's.
 	for _, s := range []struct {
 		suffix string

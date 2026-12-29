@@ -503,7 +503,7 @@ func (m *Match) see(team int) *proto.Snapshot {
 	}
 	for i := range w.Points {
 		p := &w.Points[i]
-		x := proto.Point{Team: noTeam(p.Team), By: proto.NoTeam}
+		x := proto.Point{Team: noTeam(p.Team), By: proto.NoTeam, Opens: uint16(min(math.Ceil(p.Opens), math.MaxUint16))}
 		// Whose it is everyone knows; that somebody is at it, only who sees it.
 		if p.By == team || p.By >= 0 && w.TeamSees(team, p.Pos) {
 			x.By, x.Share = uint8(p.By), p.Share

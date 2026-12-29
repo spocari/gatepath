@@ -17,6 +17,7 @@ type models struct {
 	loose        map[string]*ebistack.Sprite
 	still        map[string]*ebiten.Image // models that never move, drawn once
 	tile         float64
+	dim          ebiten.ColorScale // what works are drawn in: as they are, or by night
 	scrap        *ebiten.Image
 }
 
@@ -143,5 +144,6 @@ func (m *models) work(dst *ebiten.Image, model string, x, y, angle, size, tile f
 	}
 	var op ebiten.DrawImageOptions
 	op.GeoM.Translate(float64(int(x-float64(w)/2)), float64(int(y-foot)))
+	op.ColorScale = m.dim
 	dst.DrawImage(img, &op)
 }

@@ -108,9 +108,10 @@ func newMatch(a *App, c *netclient.Client) *matchScene {
 			m.tops = append(m.tops, up(c.Grid.At(m.cam.unturn(nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5}))))
 		}
 	}
-	m.ground = terrain{g: c.Grid, cam: &m.cam}
+	night := c.Welcome.Map.Night
+	m.ground = terrain{g: c.Grid, cam: &m.cam, night: night}
 	m.ground.roads(laneVecs(c.Welcome.Map))
-	m.fog = fog{g: c.Grid, cam: &m.cam}
+	m.fog = fog{g: c.Grid, cam: &m.cam, night: night}
 	for _, s := range c.Welcome.Seats {
 		m.names[s.Unit] = s.Name
 	}
@@ -970,7 +971,11 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 				if (x*3+y*5)%4 == 0 {
 					name = "rock"
 				}
+				if m.ground.night {
+					m.a.models.dim.Scale(0.42, 0.5, 0.8, 1)
+				}
 				m.a.models.work(dst, name, sx, sy, float64((x*5+y*3)%7), 0.75, cam.tile)
+				m.a.models.dim.Reset()
 			})
 		}
 	}
@@ -1002,6 +1007,7 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 			m.drawBar(dst, u)
 		}
 	}
+	m.drawCountdowns(dst)
 	m.drawPings(dst)
 	m.hud.draw(dst)
 	m.drawWheel(dst)
@@ -1107,6 +1113,9 @@ func (m *matchScene) wallRow(dst *ebiten.Image, r int) {
 // drawFlat draws what lies on the ground.
 func (m *matchScene) drawFlat(dst *ebiten.Image) {
 	c, cam := m.c, &m.cam
+	if m.ground.night {
+		m.drawLights(dst)
+	}
 	for _, p := range []nav.Vec{c.Welcome.Map.Spawn.Vec(), c.Welcome.Map.Spawn1.Vec()} {
 		cam.circle(dst, ring, p, c.Set.Rules.FountainRadius, color.NRGBA{160, 230, 255, 70})
 	}
@@ -1153,6 +1162,55 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		}
 	}
 	m.drawAim(dst)
+}
+
+// drawLights lights the night up around whatever shines in it.
+func (m *matchScene) drawLights(dst *ebiten.Image) {
+	near := func(p nav.Vec, r float64) bool {
+		x, y := m.cam.screen(p, 0)
+		r *= m.cam.tile
+		return x > -r && y > -r && x < float64(m.a.w)+r && y < float64(m.a.h)+r
+	}
+	for i, p := range m.c.Welcome.Map.Points {
+		if at := p.At.Vec(); near(at, 7) {
+			k := 0.2
+			if m.opened(i) { // awake
+				k = 0.45 + 0.1*math.Sin(float64(m.ticks)/14)
+			}
+			m.cam.light(dst, at, 7, fade(m.sideCol(m.point(i).Team), k))
+		}
+	}
+	for i := range m.units {
+		u := &m.units[i]
+		r, k, col := 0.0, 0.3, usCol
+		if int(u.Team) != m.c.Team {
+			col = themCol
+		}
+		switch {
+		case u.Flags&sim.FlagHide != 0: // no light on who hides
+			continue
+		case u.Kind == uint8(sim.Hero):
+			r, col = 3.2, color.RGBA{190, 205, 255, 255}
+		case u.Kind == uint8(sim.Tower) || u.Kind == uint8(sim.Turret):
+			r = 4
+		case u.Kind >= uint8(sim.Defender):
+			r = 6
+		case m.big(u):
+			r, k, col = 5, 0.5, goldCol
+		default:
+			continue
+		}
+		if near(u.Pos, r) {
+			m.cam.light(dst, u.Pos, r, fade(col, k))
+		}
+	}
+}
+
+// bigSize is from what size on a creep is one to watch out for.
+const bigSize = 0.9
+
+func (m *matchScene) big(u *proto.Unit) bool {
+	return u.Kind == uint8(sim.Creep) && m.c.Set.Units[u.Type].Size >= bigSize
 }
 
 // trap is the ability behind a field that is a trap still waiting, or nil.
@@ -1364,7 +1422,9 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	case sim.Hero:
 		w, h, high = t*1.6, 6, 1.75
 	case sim.Creep:
-		if u.HP >= u.Max {
+		if m.big(u) {
+			w, h, high = t*2.2, 5, 2.5
+		} else if u.HP >= u.Max {
 			return
 		}
 	case sim.Tower:

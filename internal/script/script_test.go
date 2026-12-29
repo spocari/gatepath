@@ -179,3 +179,72 @@ func TestHighMoor(t *testing.T) {
 		t.Errorf("speeds %g and %g, %g before", a, b, slow)
 	}
 }
+
+// Whoever holds Moon Hollow's stone gets one Nightshift, in the lane where
+// they do best.
+func TestMoonHollow(t *testing.T) {
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, src, err := mapfile.Load(maps.FS, "moonhollow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Whoever has lost a tower in a lane, the other is the stronger there.
+	for k := range 8 {
+		team, lane, loser := k&1, k>>1&1, k>>2
+		want := lane
+		if loser != team {
+			want = 1 - lane
+		}
+		w, err := sim.New(set, m, []sim.Seat{{Team: 0}, {Team: 1}}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Begin()
+		e, err := New(w, "map.js", src, func(s string) { t.Error(s) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		hurt := false
+		for _, u := range w.Units {
+			if !hurt && u.Kind == sim.Tower && u.Team == loser && u.Lane == lane {
+				w.ScriptDamage(u.ID, 1e6)
+				hurt = true
+			}
+		}
+		stone := &w.Points[0]
+		w.Time = stone.From - 1
+		run(t, w, e, 2)
+		var got []*sim.Unit
+		said := 0
+		for range 32 {
+			u := w.Heroes[team]
+			u.HP = u.Stats.Health
+			u.Move.Place(stone.Pos)
+			for _, ev := range run(t, w, e, 1) {
+				if ev.Kind == sim.EvAnnounce {
+					said++
+				}
+			}
+		}
+		for _, u := range w.Units {
+			if u.Kind == sim.Creep && set.Units[u.Type].ID == "nightshift" {
+				got = append(got, u)
+			}
+		}
+		if len(got) != 1 || got[0].Team != team || got[0].Lane != want || said != 1 {
+			t.Errorf("team %d took it, %d weak in lane %d: %d of them, %d lines, %+v", team, loser, lane, len(got), said, got)
+		}
+		w.Heroes[team].Move.Place(w.SpawnPoint(team, team))
+		w.Time = stone.Opens - 1
+		woke := false
+		for _, ev := range run(t, w, e, 3) {
+			woke = woke || ev.Kind == sim.EvAnnounce && ev.Text == "The Nightstone wakes"
+		}
+		if !woke || stone.Team != -1 {
+			t.Errorf("it didn't wake again: %+v", stone)
+		}
+	}
+}

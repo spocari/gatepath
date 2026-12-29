@@ -836,6 +836,9 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 			for x := range iw {
 				p := m.cam.unturn(nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5})
 				k := chartCol(c.Grid.At(p), m.ground.path[int(p.Y)*c.Grid.W+int(p.X)])
+				if m.ground.night {
+					k = dark(k)
+				}
 				o := (y*iw + x) * 4
 				pix[o], pix[o+1], pix[o+2], pix[o+3] = k.R, k.G, k.B, 255
 			}
@@ -884,6 +887,9 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 				size = 5
 			case u.Kind == uint8(sim.Tower):
 				size = 3
+			case c.Set.Units[u.Type].Size >= bigSize:
+				size = 5
+				dot(u.Pos, 7, goldCol)
 			default:
 				col = shade(col, 0.8)
 			}

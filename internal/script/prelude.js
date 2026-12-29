@@ -71,6 +71,11 @@
 			}
 			return ids;
 		},
+		spawnAt(unit, t, lane, x, y) {
+			const id = host.spawnAt(String(unit), team(t), lane, x, y);
+			if (!id) throw new RangeError("can't spawn " + unit + " in lane " + lane);
+			return [id];
+		},
 		units(filter = {}) {
 			return host.units().filter((u) => Object.entries(filter).every(([k, v]) => u[k] === v));
 		},

@@ -31,6 +31,14 @@ type terrain struct {
 	rows []*ebiten.Image
 	tile float64
 	turn int
+
+	night bool
+}
+
+// dark is a colour of the ground by night.
+func dark(c color.RGBA) color.RGBA {
+	f := func(x uint8, k, plus float64) uint8 { return uint8(min(255, float64(x)*k+plus)) }
+	return color.RGBA{f(c.R, 0.42, 4), f(c.G, 0.5, 8), f(c.B, 0.62, 34), c.A}
 }
 
 func (t *terrain) roads(lanes [][]nav.Vec) {
@@ -76,6 +84,9 @@ func (t *terrain) build() {
 	s := t.tile
 	deep := s * squash
 	grass, road, stone := color.RGBA{88, 112, 74, 255}, color.RGBA{156, 136, 104, 255}, color.RGBA{112, 108, 118, 255}
+	if t.night {
+		grass, road, stone = dark(grass), dark(road), dark(stone)
+	}
 	for r := range t.rows {
 		img := ebiten.NewImage(int(math.Ceil(vw*s)), int(math.Ceil((head+wallUp+1)*s)))
 		base := head * s // screen y of the row's back edge at height 0
@@ -200,6 +211,8 @@ type fog struct {
 	img *ebiten.Image
 	pix []byte
 	of  []int32 // the tile seen at each pixel
+
+	night bool
 }
 
 // fogFine is how many of the fog's pixels go to a tile's depth: edges of
@@ -259,7 +272,12 @@ func (f *fog) update(eyes []eye) {
 		}
 	}
 	for i, t := range f.of {
-		f.pix[i*4+3] = byte((1 - f.lit[t]) * 125)
+		out := 1 - f.lit[t]
+		if f.night { // darker, and blue: as WritePixels wants it, alpha worked in
+			f.pix[i*4+1], f.pix[i*4+2] = byte(out*3), byte(out*16)
+			out *= 1.2
+		}
+		f.pix[i*4+3] = byte(out * 125)
 	}
 	f.img.WritePixels(f.pix)
 }
@@ -283,6 +301,33 @@ var disc, ring = func() (*ebiten.Image, *ebiten.Image) {
 	vector.StrokeCircle(b, 64, 64, 61.5, 3, color.White, true)
 	return a, b
 }()
+
+// glow is light on the ground, which fades towards its edge.
+var glow = func() *ebiten.Image {
+	const n = 128
+	pix := make([]byte, 0, n*n*4)
+	for y := range n {
+		for x := range n {
+			v := max(0, 1-math.Hypot(float64(x)-63.5, float64(y)-63.5)/64)
+			b := byte(255 * v * v)
+			pix = append(pix, b, b, b, b)
+		}
+	}
+	m := ebiten.NewImage(n, n)
+	m.WritePixels(pix)
+	return m
+}()
+
+// light adds light to what is drawn so far.
+func (c *camera) light(dst *ebiten.Image, p nav.Vec, r float64, col color.Color) {
+	x, y := c.screen(p, 0)
+	op := ebiten.DrawImageOptions{Filter: ebiten.FilterLinear, Blend: ebiten.BlendLighter}
+	op.GeoM.Translate(-64, -64)
+	op.GeoM.Scale(r*c.tile/64, r*c.tile*squash/64)
+	op.GeoM.Translate(x, y)
+	op.ColorScale.ScaleWithColor(col)
+	dst.DrawImage(glow, &op)
+}
 
 func (c *camera) circle(dst, shape *ebiten.Image, p nav.Vec, r float64, col color.Color) {
 	x, y := c.screen(p, 0)

@@ -20,7 +20,11 @@ From the brief:
 - Once a team has lost at least one core defender, its core can be hurt.
 - Lanes run up a portrait screen.
 - One map to begin with; maps can be scripted. K then asked for a second one,
-  larger and more complex.
+  larger and more complex, and for a third by night: a point opens 3 minutes in,
+  and the team that holds it for 30 seconds gets a large monster, the
+  Nightshift. It first pushed the lane its team was stronger in; K then had it
+  push the one the opponent is stronger in, to press an advantage less, and the
+  point open again after 3 minutes.
 
 Defaults:
 
@@ -36,16 +40,16 @@ Defaults:
 | Creep waves | every 25 s: 3 blades, 2 slings; every third with a ram | `wave`, `bigWave` |
 | Creeps get stronger | 10% a minute | `creepGrow` |
 
-Two maps ship, and both keep these rules:
+Three maps ship, and all keep these rules:
 
-| | Twin Roads | High Moor |
-|---|---|---|
-| Size in tiles | 32 by 80 | 44 by 104 |
-| Ground | flat | three levels, with ramps |
-| Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other |
-| Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge |
-| Points to take | none | the Crown on the hill, a Cairn on either side of it |
-| Between bots a match lasts | 10 minutes | 13 minutes |
+| | Twin Roads | High Moor | Moon Hollow |
+|---|---|---|---|
+| Size in tiles | 32 by 80 | 44 by 104 | 36 by 88 |
+| Ground | flat | three levels, with ramps | flat, with a hollow in the middle |
+| Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other | nearly straight, alike |
+| Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge | the hollow, with ramps down to it |
+| Points to take | none | the Crown on the hill, a Cairn on either side of it | the Nightstone in the hollow |
+| Between bots a match lasts | 10 minutes | 13 minutes | 18 minutes |
 
 **High ground** is hidden from below and sees down. Nobody walks up or down a
 cliff: ramps are the ways. Leaps go over, and so does whoever hangs on a hook;
@@ -57,6 +61,20 @@ stays its team's until the other takes it. On High Moor a Cairn gives every
 hero of its team 5 health a second and 5% speed. The Crown sends a ram with
 each wave, down one lane and then the other. The rules for taking are `points`
 in `rules.json`; what they give is in `maps/highmoor/map.js`.
+
+**The Nightstone** on Moon Hollow has rules of its own. It opens at 3:00 and
+takes 30 s, however many stand there. While both teams are there the time
+stands still; when nobody is, it runs back within seconds. Once taken it is
+shut for 3 minutes, and then anybody's again. The Nightshift rises from it and
+joins the lane where the enemy is doing best: the health of the enemy's creeps,
+towers and defender there, less that of its own team's. Lanes that are equal are chosen between by
+chance. It is a creep like others, only larger: it can be fought, slowed and
+stunned. Its numbers are in `units.json`, its choice in
+`maps/moonhollow/map.js`. Over 240 matches between bots, the team that
+got the first one won 78%. With a Nightshift that did no harm it was 62%, as the
+better team tends to take the stone.
+
+**Night** is a matter of looks: nobody sees less far.
 
 **Which map** is played: the queue picks one by chance for each match. For
 practice and custom games the player, or the room's leader, chooses, or leaves
@@ -211,7 +229,8 @@ breaks off. The rest are defaults:
 The numbers are `pickups` in `rules.json`; the pickups are in `pickups.json`,
 each an ability of the shape area or around that may also summon or bring home.
 At most 8. Where they lie is up to the map: Twin Roads has two spots between
-the lanes, High Moor two at the foot of its hill.
+the lanes, High Moor two at the foot of its hill, Moon Hollow one above and one below
+its hollow.
 
 ### Return to spawn
 
@@ -594,13 +613,13 @@ browsers and two Java classes do it for Android.
 - The Android app has been compiled and tried only in parts: its Go code
   against a simulated phone, its Java code against stand-ins for Android's
   classes. It hasn't run on a phone yet.
-- Two maps, nine heroes, one song.
+- Three maps, nine heroes, one song.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.
   Nobody can be blocked, only turned down.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes on
-  Twin Roads and 13 on High Moor; a few stall for 40 or more, and one in some
-  hundreds isn't over after an hour. In 840 matches, half on each map, each
+  Twin Roads, 13 on High Moor and 18 on Moon Hollow; a few stall for 40 or more, and one in some
+  hundreds isn't over after an hour. In 840 matches, half on Twin Roads and half on High Moor, each
   hero won between 46% and 55%, and the sides 421 and 419; that was before
   pickups. How heroes fare
   between people is not known yet.
@@ -616,7 +635,7 @@ Each works as described above until you say otherwise.
 3. **Leaping shut gates.** Allowed for leaping heroes.
 4. **Pick restrictions.** None: any hero, any number of times. And nothing
    happens to those who leave while picking.
-5. **Match length.** About 10 to 13 minutes, tuned for phones.
+5. **Match length.** About 10 to 18 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
 7. **A licence for this repository.** None is set, so nobody else may use it.
