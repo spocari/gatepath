@@ -19,6 +19,8 @@ the core. "Gatepath" is a working title.
   a rating between devices; guests can play too.
 - Players can host custom games on their own machine, relayed by the lobby.
 - Two maps, each with a script; three heroes for each role; bots.
+- Pickups appear on the map every 75 seconds: a turret, a golem, a healing ward,
+  an escape, stronger spells or faster attacks. Stand still on one to take it.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.
 - Heroes are picked in a lobby of 30 seconds before each match.
 
@@ -133,6 +135,8 @@ setup needed.
 | Walk | left thumb, anywhere; or tap the ground | right button |
 | Attack | the sword; or tap an enemy | right button on an enemy; A attacks along the way |
 | Spells | tap to cast, drag to aim, drag to Cancel | Q W E R at the cursor |
+| Take a pickup | stand still on it, 2.5 seconds unhurt | the same |
+| Use a pickup | its gold button: tap, or drag to aim | F at the cursor |
 | Ping | ping button, then press a place and slide | hold G or the middle button at a place and slide |
 | Return to spawn | house button, then 5 seconds unhurt and still | B |
 | Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
@@ -144,6 +148,7 @@ setup needed.
 ## Change the game
 
 - Rules, creeps and towers: `internal/data/rules.json`, `units.json`.
+- Pickups: `internal/data/pickups.json`; when they appear is `pickups` in `rules.json`.
 - Ratings, ranks and matchmaking: `internal/rating/ladder.json`.
 - Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`.
 - Icons: `internal/view/icons.txt`, drawn in text.

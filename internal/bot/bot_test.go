@@ -243,3 +243,28 @@ func TestBotsReturnToSpawn(t *testing.T) {
 		t.Errorf("began %v, %.0f from spawn", began, d)
 	}
 }
+
+// A bot takes a pickup that lies near, and uses it once there is reason to.
+func TestBotsUsePickups(t *testing.T) {
+	w, run := team(t)
+	s := &w.Spots[0]
+	s.Kind, s.Known = 0, [2]int{0, 0} // a turret
+	put(w, 2, s.Pos.Add(sim.Vec{Y: 6}))
+	u := w.Heroes[2]
+	run(8, nil)
+	if u.Hero.Held != 0 || s.Kind != -1 {
+		t.Fatalf("holds %d, on the ground is %d", u.Hero.Held, s.Kind)
+	}
+	put(w, 3, u.Pos().Add(sim.Vec{Y: -4}))
+	turrets := 0
+	run(3, func() {
+		for _, v := range w.Units {
+			if v.Kind == sim.Turret && v.Owner == u.ID {
+				turrets++
+			}
+		}
+	})
+	if turrets == 0 || u.Hero.Held != -1 {
+		t.Errorf("not used: holds %d", u.Hero.Held)
+	}
+}

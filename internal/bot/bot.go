@@ -80,6 +80,7 @@ func (b *Brain) Think(w *sim.World) {
 	if health > 0.9 {
 		b.home = false
 	}
+	b.use(w, u, friends, foe, health)
 	if b.home {
 		b.support(w, u, friends)
 		if len(foes) > 0 {
@@ -97,7 +98,7 @@ func (b *Brain) Think(w *sim.World) {
 
 	danger := func(p sim.Vec) *sim.Unit { // an enemy tower that would shoot at p
 		for _, v := range w.Units {
-			if v.Alive && v.Team != u.Team && (v.Kind == sim.Tower || v.Kind == sim.Defender) &&
+			if v.Alive && v.Team != u.Team && v.Seen[u.Team] && (v.Kind == sim.Tower || v.Kind == sim.Defender || v.Kind == sim.Turret) &&
 				v.Pos().Dist(p) < v.Stats.Range+v.Size+0.4 {
 				return v
 			}
@@ -166,6 +167,15 @@ func (b *Brain) Think(w *sim.World) {
 		}
 	}
 
+	if at, ok := b.pickup(w, u, call, len(foes)+foeCreeps); ok && danger(at) == nil {
+		if at.Dist(me) > w.Data.Rules.Pickups.Radius*0.6 {
+			w.Order(b.Seat, nav.Order{Kind: nav.Point, At: at})
+		} else {
+			w.Order(b.Seat, nav.Order{Kind: nav.Stop})
+		}
+		return
+	}
+
 	if p := b.stone(w, u, call, len(foes)); p != nil {
 		if p.Pos.Dist(me) > p.Radius*0.6 {
 			w.Order(b.Seat, nav.Order{Kind: nav.Point, At: p.Pos})
@@ -191,7 +201,7 @@ func (b *Brain) Think(w *sim.World) {
 	}
 	if creeps > 1 || bold {
 		for _, v := range w.Units {
-			if v.Alive && v.Team != u.Team && v.Kind.Structure() && w.Vulnerable(v) && v.Pos().Dist(me) < u.Stats.Range+4 && foeCreeps < 3 {
+			if v.Alive && v.Team != u.Team && v.Kind.Structure() && w.CanTarget(u, v) && v.Pos().Dist(me) < u.Stats.Range+4 && foeCreeps < 3 {
 				w.Order(b.Seat, nav.Order{Kind: nav.Attack, Target: v.ID})
 				return
 			}
@@ -220,7 +230,7 @@ func (b *Brain) recall(w *sim.World, u *sim.Unit, spawn sim.Vec, near int) bool 
 		return false
 	}
 	for _, v := range w.Units { // not under an enemy tower
-		if v.Alive && v.Team != u.Team && v.Kind.Structure() && v.Pos().Dist(u.Pos()) < v.Stats.Range+v.Size+1 {
+		if v.Alive && v.Team != u.Team && v.Seen[u.Team] && v.Kind.Structure() && v.Pos().Dist(u.Pos()) < v.Stats.Range+v.Size+1 {
 			return false
 		}
 	}
@@ -289,7 +299,7 @@ func (b *Brain) behind(w *sim.World, u *sim.Unit) sim.Vec {
 	best, near := home, math.Inf(1)
 	for _, v := range w.Units {
 		d := v.Pos().Dist(u.Pos())
-		if v.Alive && v.Team == u.Team && v.Kind.Structure() && d < near && v.Pos().Dist(home)+2 < u.Pos().Dist(home) {
+		if v.Alive && v.Team == u.Team && v.Kind.Structure() && v.Kind != sim.Turret && d < near && v.Pos().Dist(home)+2 < u.Pos().Dist(home) {
 			best, near = v.Pos(), d
 		}
 	}
@@ -574,6 +584,63 @@ func (b *Brain) stone(w *sim.World, u *sim.Unit, call *sim.Call, foes int) *sim.
 		}
 	}
 	return best
+}
+
+// pickup is a spot to go and take what its team takes to lie there. As with
+// points, the third of a team goes far for one and the others don't.
+func (b *Brain) pickup(w *sim.World, u *sim.Unit, call *sim.Call, foes int) (at sim.Vec, ok bool) {
+	if call != nil || foes > 0 || u.Hero.Held >= 0 {
+		return at, false
+	}
+	far := 10.0
+	if b.Seat%w.Data.Rules.TeamSize >= len(w.Map.Lanes) {
+		far = 45
+	}
+	for i := range w.Spots {
+		s := &w.Spots[i]
+		if d := s.Pos.Dist(u.Pos()); s.Known[u.Team] >= 0 && d < far {
+			at, far, ok = s.Pos, d, true
+		}
+	}
+	return at, ok
+}
+
+// use casts the pickup it holds when that is some good.
+func (b *Brain) use(w *sim.World, u *sim.Unit, friends []*sim.Unit, foe *sim.Unit, health float64) {
+	if u.Hero.Held < 0 {
+		return
+	}
+	p := &w.Data.Pickups[u.Hero.Held]
+	me, at := u.Pos(), u.Pos()
+	d := math.Inf(1)
+	if foe != nil {
+		d = foe.Pos().Dist(me)
+	}
+	good := false
+	switch {
+	case p.Home:
+		good = health < 0.3 && d < 8
+	case p.Summon != nil:
+		good = d < 7
+		if good {
+			at = me.Lerp(foe.Pos(), 0.25)
+		}
+	case len(p.Friend) > 0:
+		good = health < 0.6
+		for _, v := range friends {
+			good = good || v.HP < v.Stats.Health*0.5 && v.Pos().Dist(me) < p.Radius
+		}
+	case len(p.Foe) > 0:
+		good = d < p.Range+p.Radius
+		if good && p.Shape == "area" {
+			at = foe.Pos()
+		}
+	default: // something for the caster to fight with
+		good = !b.home && d < u.Stats.Range+2
+	}
+	if good {
+		w.Cast(b.Seat, sim.HeldSlot, at, 0)
+	}
 }
 
 // front is where the lane's foremost friendly creep is, or a little short

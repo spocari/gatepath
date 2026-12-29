@@ -176,10 +176,10 @@ type change struct{ kind, by string }
 
 // percents are the fields that are shares.
 var percents = map[string]bool{"slow": true, "haste": true, "mitigate": true, "vulnerable": true, "healCut": true,
-	"vamp": true, "spellVamp": true, "missing": true, "thorns": true, "rebirth": true, "attackSpeed": true, "power": true, "share": true, "far": true, "splash": true}
+	"vamp": true, "spellVamp": true, "missing": true, "thorns": true, "rebirth": true, "attackSpeed": true, "power": true, "spellPower": true, "share": true, "far": true, "splash": true}
 
 // badges are the badges of fields that aren't called what their badge is.
-var badges = map[string]string{"dur": "duration", "haste": "speed", "healCut": "healcut", "spellVamp": "vamp",
+var badges = map[string]string{"dur": "duration", "haste": "speed", "healCut": "healcut", "spellVamp": "vamp", "spellPower": "spellpower",
 	"attackSpeed": "attackspeed", "every": "attackspeed", "onHit": "damage", "hop": "range", "back": "pulses", "join": "leap", "armor": "mitigate", "ward": "mitigate",
 	"interval": "pulses", "delay": "cooldown", "windup": "cooldown", "land": "radius", "push": "range", "life": "duration", "shot": "speed",
 	"reel": "leap", "slam": "stun", "hurry": "cooldown", "reach": "range", "splash": "radius", "through": "pierce", "far": "power",
@@ -267,7 +267,7 @@ type field struct {
 func effectFields(e *data.Effect) (out []field) {
 	for _, f := range []field{{"damage", e.Damage}, {"heal", e.Heal}, {"shield", e.Shield}, {"burn", e.Burn}, {"slow", e.Slow},
 		{"haste", e.Haste}, {"mitigate", e.Mitigate}, {"vulnerable", e.Vulnerable}, {"healCut", e.HealCut}, {"vamp", e.Vamp},
-		{"spellVamp", e.SpellVamp}, {"attackSpeed", e.AttackSpeed}, {"power", e.Power}, {"onHit", e.OnHit}, {"regen", e.Regen},
+		{"spellVamp", e.SpellVamp}, {"attackSpeed", e.AttackSpeed}, {"power", e.Power}, {"spellPower", e.SpellPower}, {"onHit", e.OnHit}, {"regen", e.Regen},
 		{"share", e.Share}, {"push", e.Push}, {"missing", e.Missing}, {"thorns", e.Thorns}, {"rebirth", e.Rebirth},
 		{"slam", e.Slam}, {"hurry", e.Hurry}, {"reach", e.Reach}, {"splash", e.Splash}} {
 		if f.v != 0 {

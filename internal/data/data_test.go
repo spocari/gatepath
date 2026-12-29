@@ -61,3 +61,22 @@ func TestTalents(t *testing.T) {
 		}
 	}
 }
+
+func TestBadPickups(t *testing.T) {
+	for name, spoil := range map[string]func(*Pickup){
+		"shape":        func(p *Pickup) { p.Shape = "bolt" },
+		"summon":       func(p *Pickup) { p.Summon = &Summon{Unit: "tower", Count: 1, Life: 1} },
+		"life":         func(p *Pickup) { p.Summon = &Summon{Unit: "golem", Count: 1} },
+		"radius":       func(p *Pickup) { p.Radius, p.Friend = 0, []Effect{{Heal: 1}} },
+		"both effects": func(p *Pickup) { p.Radius, p.Friend, p.Caster = 1, []Effect{{Heal: 1}}, []Effect{{Heal: 1}} },
+	} {
+		s, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		spoil(&s.Pickups[0])
+		if s.Check() == nil {
+			t.Errorf("a wrong %s is let through", name)
+		}
+	}
+}

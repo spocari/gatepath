@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-//go:embed rules.json units.json heroes
+//go:embed rules.json units.json pickups.json heroes
 var files embed.FS
 
 // Rules are the numbers of the match itself. Times are in seconds,
@@ -58,8 +58,9 @@ type Rules struct {
 	RevealTime         float64 `json:"revealTime"`         // hurting someone shows you to them this long
 	AttackBuildingsGap float64 `json:"attackBuildingsGap"` // how big a structure is to walk up to
 
-	Pings  Pings  `json:"pings"`
-	Points Points `json:"points"`
+	Pings   Pings       `json:"pings"`
+	Points  Points      `json:"points"`
+	Pickups PickupRules `json:"pickups"`
 
 	WaveFirst float64  `json:"waveFirst"`
 	WaveEvery float64  `json:"waveEvery"`
@@ -74,6 +75,15 @@ type Points struct {
 	Take float64 `json:"take"` // seconds for one hero alone
 	More float64 `json:"more"` // this much faster for each other one
 	Fade float64 `json:"fade"` // seconds a taking broken off takes to be forgotten
+}
+
+// PickupRules say when pickups appear at the map's spots and how they are
+// taken.
+type PickupRules struct {
+	First  float64 `json:"first"`  // seconds into the match
+	Every  float64 `json:"every"`  // seconds from one time to the next
+	Take   float64 `json:"take"`   // seconds of standing still, unhurt
+	Radius float64 `json:"radius"` // how close to the spot
 }
 
 // Pings are the marks players put on the map for their team.
@@ -106,10 +116,10 @@ type Stats struct {
 	SpellVamp float64 `json:"spellVamp"` // the same for spells
 }
 
-// Unit is a creep or a structure.
+// Unit is a creep, a structure or something a pickup summons.
 type Unit struct {
 	ID    string  `json:"id"`
-	Kind  string  `json:"kind"` // creep, tower, defender or core
+	Kind  string  `json:"kind"` // creep, tower, defender, core or turret
 	Model string  `json:"model"`
 	Size  float64 `json:"size"` // radius to be hit
 	XP    float64 `json:"xp"`   // to each enemy hero near its death
@@ -142,19 +152,20 @@ type Effect struct {
 	Vamp        float64 `json:"vamp,omitempty"`
 	SpellVamp   float64 `json:"spellVamp,omitempty"`
 	AttackSpeed float64 `json:"attackSpeed,omitempty"`
-	Power       float64 `json:"power,omitempty"`   // deals this much more damage
-	OnHit       float64 `json:"onHit,omitempty"`   // spell damage added to basic attacks
-	Regen       float64 `json:"regen,omitempty"`   // healing a second
-	Burn        float64 `json:"burn,omitempty"`    // spell damage a second
-	Share       float64 `json:"share,omitempty"`   // damage the source takes for it
-	Thorns      float64 `json:"thorns,omitempty"`  // share of each basic attack that goes back to who struck, as spell damage
-	Silence     bool    `json:"silence,omitempty"` // can't cast
-	Hide        bool    `json:"hide,omitempty"`    // unseen by the enemy except close up, until it strikes or casts
-	Undying     bool    `json:"undying,omitempty"` // stops at 1 health
-	Sleep       bool    `json:"sleep,omitempty"`   // a stun that ends with the next damage
-	Reach       float64 `json:"reach,omitempty"`   // tiles further for basic attacks
-	Splash      float64 `json:"splash,omitempty"`  // share of each basic attack that hits those around the target too
-	Rebirth     float64 `json:"rebirth,omitempty"` // dying uses it up instead, and leaves this share of health
+	Power       float64 `json:"power,omitempty"`      // deals this much more damage
+	SpellPower  float64 `json:"spellPower,omitempty"` // its abilities do, heal and shield this much more
+	OnHit       float64 `json:"onHit,omitempty"`      // spell damage added to basic attacks
+	Regen       float64 `json:"regen,omitempty"`      // healing a second
+	Burn        float64 `json:"burn,omitempty"`       // spell damage a second
+	Share       float64 `json:"share,omitempty"`      // damage the source takes for it
+	Thorns      float64 `json:"thorns,omitempty"`     // share of each basic attack that goes back to who struck, as spell damage
+	Silence     bool    `json:"silence,omitempty"`    // can't cast
+	Hide        bool    `json:"hide,omitempty"`       // unseen by the enemy except close up, until it strikes or casts
+	Undying     bool    `json:"undying,omitempty"`    // stops at 1 health
+	Sleep       bool    `json:"sleep,omitempty"`      // a stun that ends with the next damage
+	Reach       float64 `json:"reach,omitempty"`      // tiles further for basic attacks
+	Splash      float64 `json:"splash,omitempty"`     // share of each basic attack that hits those around the target too
+	Rebirth     float64 `json:"rebirth,omitempty"`    // dying uses it up instead, and leaves this share of health
 }
 
 // Ability is one thing a hero casts.
@@ -244,11 +255,31 @@ type Hero struct {
 	Feature   Upgrade     `json:"feature"` // the other choice at Rules.FinalLevel
 }
 
+// Pickup is an ability that lies on the map for whoever takes it, to be cast
+// once. Its shape is area or around; radius 0 reaches nobody but the caster.
+type Pickup struct {
+	Ability
+	Summon *Summon `json:"summon,omitempty"` // puts units where it is aimed
+	Home   bool    `json:"home,omitempty"`   // takes the caster to spawn
+}
+
+// Summon is units that fight for whoever called them. A creep follows its
+// hero, a turret stays.
+type Summon struct {
+	Unit  string  `json:"unit"`
+	Count int     `json:"count"`
+	Life  float64 `json:"life"` // seconds until they are gone
+}
+
+// MaxPickups is the most kinds of pickup there can be.
+const MaxPickups = 8
+
 // Set is everything a match needs.
 type Set struct {
-	Rules  Rules
-	Units  []Unit
-	Heroes []Hero
+	Rules   Rules
+	Units   []Unit
+	Heroes  []Hero
+	Pickups []Pickup
 }
 
 // Load reads and checks the built-in data.
@@ -261,6 +292,9 @@ func LoadFS(fsys fs.FS) (*Set, error) {
 		return nil, err
 	}
 	if err := read(fsys, "units.json", &s.Units); err != nil {
+		return nil, err
+	}
+	if err := read(fsys, "pickups.json", &s.Pickups); err != nil {
 		return nil, err
 	}
 	names, err := fs.Glob(fsys, "heroes/*.json") // sorted, so indexes agree everywhere
@@ -329,6 +363,9 @@ func (s *Set) Check() error {
 	if r.Points.Take <= 0 || r.Points.Fade <= 0 {
 		return fmt.Errorf("rules: points need take and fade above 0")
 	}
+	if p := r.Pickups; p.First <= 0 || p.Every <= 0 || p.Take <= 0 || p.Radius <= 0 {
+		return fmt.Errorf("rules: pickups need first, every, take and radius above 0")
+	}
 	if r.XPShared < 0 || r.XPShared > 1 {
 		return fmt.Errorf("rules: xpShared must be from 0 to 1")
 	}
@@ -348,10 +385,41 @@ func (s *Set) Check() error {
 	if len(s.Heroes) == 0 || len(s.Units) > 255 {
 		return fmt.Errorf("need at least one hero and at most 255 units")
 	}
+	if len(s.Pickups) > MaxPickups {
+		return fmt.Errorf("%d pickups; the most is %d", len(s.Pickups), MaxPickups)
+	}
+	for i := range s.Pickups {
+		if err := s.checkPickup(&s.Pickups[i]); err != nil {
+			return fmt.Errorf("pickup %s: %w", s.Pickups[i].ID, err)
+		}
+	}
 	for i := range s.Heroes {
 		if err := s.Heroes[i].check(r); err != nil {
 			return fmt.Errorf("hero %s: %w", s.Heroes[i].ID, err)
 		}
+	}
+	return nil
+}
+
+func (s *Set) checkPickup(p *Pickup) error {
+	if p.ID == "" || p.Shape != "area" && p.Shape != "around" {
+		return fmt.Errorf("it needs an id, and the shape area or around, not %q", p.Shape)
+	}
+	if len(p.Foe)+len(p.Friend) > 0 && p.Radius <= 0 {
+		return fmt.Errorf("foe and friend need a radius")
+	}
+	if len(p.Caster) > 0 && len(p.Foe)+len(p.Friend) > 0 {
+		return fmt.Errorf("it can't have caster beside foe or friend") // they would renew each other
+	}
+	if p.Summon == nil {
+		return nil
+	}
+	i := s.Unit(p.Summon.Unit)
+	if i < 0 || s.Units[i].Kind != "creep" && s.Units[i].Kind != "turret" {
+		return fmt.Errorf("summons %q, which is neither a creep nor a turret", p.Summon.Unit)
+	}
+	if p.Summon.Count < 1 || p.Summon.Count > 10 || p.Summon.Life <= 0 {
+		return fmt.Errorf("it needs a count from 1 to 10, and life")
 	}
 	return nil
 }

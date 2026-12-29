@@ -18,14 +18,24 @@ const (
 )
 
 // Cast has a seat's hero cast one of its abilities at a place, or for
-// abilities on a unit, on that unit.
+// abilities on a unit, on that unit. HeldSlot is the pickup it holds.
 func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
-	if seat < 0 || seat >= len(w.Heroes) || slot < 0 || slot > 3 || !nav.Finite(aim) {
+	if seat < 0 || seat >= len(w.Heroes) || slot < 0 || slot > 3 && slot != HeldSlot || !nav.Finite(aim) {
 		return NoSuch
 	}
 	u := w.Heroes[seat]
 	h := u.Hero
-	ab := &h.Kit.Abilities[slot]
+	held := slot == HeldSlot
+	var ab *data.Ability
+	switch {
+	case !held:
+		ab = &h.Kit.Abilities[slot]
+	case h.Held < 0:
+		return NoSuch
+	default:
+		ab = &w.Data.Pickups[h.Held].Ability
+		slot += h.Held
+	}
 	switch {
 	case ab.ID == "":
 		return NoSuch
@@ -33,7 +43,7 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 		return Busy
 	case (ab.Shape == "dash" || ab.Join || ab.Swap) && u.eff.root:
 		return Busy
-	case h.Ready[slot] > 0:
+	case !held && h.Ready[slot] > 0:
 		return NotReady
 	}
 	d := aim.Sub(u.Pos())
@@ -61,11 +71,15 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 		u.Face = d.Angle()
 	}
 	u.Swing = 0
-	h.Ready[slot] = ab.Cooldown
 	w.show(u)
-	w.count(u, "casts", 1)
+	if held {
+		h.Held = -1
+	} else {
+		h.Ready[slot] = ab.Cooldown
+		w.count(u, "casts", 1)
+	}
 	w.emit(Event{Kind: EvCast, Unit: u.ID, Arg: uint8(slot), Pos: aim})
-	c := casting{slot: slot, left: ab.Windup, aim: aim, target: target}
+	c := casting{slot: slot, ab: ab.Clone(), left: ab.Windup, aim: aim, target: target}
 	if ab.Windup <= 0 {
 		w.release(u, c)
 	} else {
@@ -92,23 +106,31 @@ func dirOf(a float64) Vec {
 	return Vec{X: c, Y: s}
 }
 
-// scale is what a hero's level makes of its abilities' numbers.
+// scale is what a hero's level, and spell power on it, make of its
+// abilities' numbers.
 func (w *World) scale(u *Unit) float64 {
-	return 1 + w.Data.Rules.AbilityGrowth*float64(u.Hero.Level-1)
+	return (1 + w.Data.Rules.AbilityGrowth*float64(u.Hero.Level-1)) * u.eff.spellPower
 }
 
 // release sets an ability off once its windup is over.
 func (w *World) release(u *Unit, c casting) {
 	h := u.Hero
-	ab := h.Kit.Abilities[c.slot] // a copy: it goes on as it was cast
+	ab := c.ab
 	k := w.scale(u)
 	tag := uint8(c.slot) + 2
+	own := tag + 8 // of what it does to the caster
+	if c.slot >= HeldSlot {
+		own = tag // there is no room for more, and nothing it could be taken for
+	}
 	dir := c.aim.Sub(u.Pos()).Norm()
 	if dir == (Vec{}) {
 		dir = dirOf(u.Face)
 	}
 	if ab.Shape != "dash" || ab.Land == 0 {
-		w.apply(u, u, ab.Caster, k, tag+8, u.Pos())
+		w.apply(u, u, ab.Caster, k, own, u.Pos())
+	}
+	if c.slot >= HeldSlot {
+		w.useHeld(u, &w.Data.Pickups[c.slot-HeldSlot], c.aim)
 	}
 	switch ab.Shape {
 	case "bolt":

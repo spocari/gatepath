@@ -52,6 +52,13 @@
 		"fade": 5
 	},
 
+	"pickups": {
+		"first": 60,
+		"every": 75,
+		"take": 2.5,
+		"radius": 1.2
+	},
+
 	"waveFirst": 8,
 	"waveEvery": 25,
 	"wave": ["blade", "blade", "blade", "sling", "sling"],

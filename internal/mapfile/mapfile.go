@@ -71,6 +71,7 @@ type Map struct {
 	Gatepaths []Gatepath `json:"gatepaths"`
 	Defenders []Defender `json:"defenders"`
 	Points    []Point    `json:"points,omitempty"`
+	Pickups   []XY       `json:"pickups,omitempty"` // spots where pickups appear
 	Core      XY         `json:"core"`
 	Core1     XY         `json:"core1"`
 }
@@ -163,6 +164,11 @@ func (m *Map) expand() {
 			m.Points = append(m.Points, Point{Name: p.Name, Text: p.Text, At: o, Radius: p.Radius})
 		}
 	}
+	for _, p := range m.Pickups {
+		if o := turn(p); o.Vec().Dist(p.Vec()) > 0.1 {
+			m.Pickups = append(m.Pickups, o)
+		}
+	}
 	m.Spawn1, m.Core1 = turn(m.Spawn), turn(m.Core)
 }
 
@@ -211,6 +217,14 @@ func (m *Map) Check() error {
 	for _, p := range m.Points {
 		if p.Radius <= 0 || p.Radius > 10 || !g.Fits(0, p.At.Vec()) {
 			return fmt.Errorf("point %q at %v, radius %g", p.Name, p.At, p.Radius)
+		}
+	}
+	if len(m.Pickups) > 16 {
+		return fmt.Errorf("%d spots for pickups; the most is 16", len(m.Pickups))
+	}
+	for _, p := range m.Pickups {
+		if !g.Fits(0, p.Vec()) {
+			return fmt.Errorf("the spot for pickups %v is not on open ground", p)
 		}
 	}
 	for t := range 2 {

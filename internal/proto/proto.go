@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 7
+const Version = 8
 
 // Message types.
 const (
@@ -140,7 +140,7 @@ const MaxOrders = 6
 
 // Cast asks for an ability.
 type Cast struct {
-	Slot   uint8
+	Slot   uint8 // 0 to 3, or sim.HeldSlot
 	Aim    nav.Vec
 	Target uint16
 }
@@ -217,6 +217,9 @@ type Point struct {
 	Share float64
 }
 
+// NoPickup is none of them.
+const NoPickup = 255
+
 // NoTeam is neither team.
 const NoTeam = 255
 
@@ -232,6 +235,8 @@ type Self struct {
 	Level   uint8
 	XP      float64 // 0..1 of the way to the next level
 	Home    float64 // 0..1 of a return to spawn, 0 without one
+	Take    float64 // 0..1 of taking a pickup, the same
+	Held    uint8   // the pickup it can cast, an index in Set.Pickups, or NoPickup
 	Ready   [4]float64
 }
 
@@ -245,6 +250,7 @@ type Snapshot struct {
 	Shots   []Shot
 	Fields  []Field
 	Points  []Point // in the map's order
+	Spots   []uint8 // which pickup the team takes to lie at each, in the map's order, or NoPickup
 }
 
 // Event is a sim.Event on its way to a client.
@@ -468,6 +474,8 @@ func (s *Snapshot) code(c *coder) {
 	c.u8(&s.Self.Level)
 	c.fix16(&s.Self.XP, 60000)
 	c.fix8(&s.Self.Home, 255)
+	c.fix8(&s.Self.Take, 255)
+	c.u8(&s.Self.Held)
 	for i := range s.Self.Ready {
 		c.fix16(&s.Self.Ready[i], 100)
 	}
@@ -477,6 +485,7 @@ func (s *Snapshot) code(c *coder) {
 	list(c, &s.Shots, 512, func(x *Shot) { x.code(c) })
 	list(c, &s.Fields, 256, func(f *Field) { f.code(c) })
 	list(c, &s.Points, 16, func(p *Point) { c.u8(&p.Team); c.u8(&p.By); c.fix8(&p.Share, 255) })
+	list(c, &s.Spots, 16, func(p *uint8) { c.u8(p) })
 }
 
 func (m *Events) code(c *coder) {

@@ -28,12 +28,13 @@ const (
 	Tower
 	Defender
 	Core
+	Turret // summoned, stands for a while
 )
 
 // Structure reports whether the kind stands still.
 func (k Kind) Structure() bool { return k >= Tower }
 
-var kinds = map[string]Kind{"creep": Creep, "tower": Tower, "defender": Defender, "core": Core}
+var kinds = map[string]Kind{"creep": Creep, "tower": Tower, "defender": Defender, "core": Core, "turret": Turret}
 
 // Unit is anything with health.
 type Unit struct {
@@ -70,6 +71,9 @@ type Unit struct {
 	aggroT   float64
 	way      int // creep: next point of its lane
 	think    float64
+
+	Owner uint16  // the hero who summoned it, 0 for the rest
+	life  float64 // summoned: seconds left
 
 	Hero *HeroState // for heroes
 }
@@ -148,6 +152,8 @@ const (
 	EvAnswer                    // Unit acts on a ping of CallKind Arg
 	EvCaught                    // what Src shot was stopped at Pos
 	EvRecall                    // Unit began a return to spawn at Pos; with Arg 1 it left from there or came back there
+	EvLaid                      // pickup Arg lies at every spot
+	EvTook                      // Unit took pickup Arg at Pos
 	EvPoint                     // point Arg went to team Value, -1 for nobody; Unit took it
 )
 
@@ -166,7 +172,7 @@ type Event struct {
 // Global reports whether every player hears of the event wherever it was.
 func (e *Event) Global() bool {
 	switch e.Kind {
-	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint:
+	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid:
 		return true
 	}
 	return false
@@ -188,6 +194,7 @@ type World struct {
 	Heroes []*Unit // by seat; never removed
 	Calls  []Call  // fresh pings, oldest first
 	Points []Point // as the map has them
+	Spots  []Spot  // for pickups, as the map has them
 
 	Exposed [2]bool // cores that can be hurt
 	Winner  int     // -1 while it goes on
@@ -199,6 +206,9 @@ type World struct {
 	toldID int // the last one told of
 	byID   map[uint16]*Unit
 	fallen []int // towers lost, by gatepath
+
+	nextLay float64 // when pickups appear next
+	laid    int     // which did last, -1 before
 }
 
 // Seat is a player's place in a match.
@@ -215,14 +225,14 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 	}
 	w := &World{Data: set, Map: m, Grid: g, Dt: 1 / float64(set.Rules.TickRate), Winner: -1,
 		rng: rand.New(rand.NewPCG(seed, 0x9e3779b97f4a7c15)), byID: map[uint16]*Unit{},
-		fallen: make([]int, len(m.Gatepaths))}
+		fallen: make([]int, len(m.Gatepaths)), nextLay: set.Rules.Pickups.First, laid: -1}
 	for i, s := range seats {
 		if s.Hero < 0 || s.Hero >= len(set.Heroes) || s.Team < 0 || s.Team > 1 {
 			return nil, fmt.Errorf("seat %d: hero %d, team %d", i, s.Hero, s.Team)
 		}
 		h := &set.Heroes[s.Hero]
 		u := w.add(&Unit{Kind: Hero, Type: s.Hero, Team: s.Team, Lane: -1, Size: h.Size,
-			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1, calls: set.Rules.Pings.Burst}})
+			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1, Held: -1, calls: set.Rules.Pings.Burst}})
 		u.Stats = u.Hero.Kit.At(1)
 		u.HP = u.Stats.Health
 		u.Move.Place(w.SpawnPoint(s.Team, i))
@@ -251,6 +261,9 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 	}
 	for _, p := range m.Points {
 		w.Points = append(w.Points, Point{Point: p, Pos: p.At.Vec(), Team: -1, By: -1})
+	}
+	for _, p := range m.Pickups {
+		w.Spots = append(w.Spots, Spot{Pos: p.Vec(), Kind: -1, Known: [2]int{-1, -1}})
 	}
 	w.look()
 	return w, nil
@@ -321,7 +334,7 @@ func (w *World) Step() {
 		switch {
 		case u.Kind == Creep:
 			w.stepCreep(u)
-		case u.Kind == Tower || u.Kind == Defender:
+		case u.Kind == Tower || u.Kind == Defender || u.Kind == Turret:
 			w.stepTower(u)
 		}
 	}
@@ -329,6 +342,7 @@ func (w *World) Step() {
 	w.stepShots()
 	w.stepFields()
 	w.stepPoints()
+	w.stepPickups()
 	if w.Tick%3 == 0 {
 		w.look()
 	}
@@ -361,6 +375,12 @@ func (w *World) sweep() {
 // tickUnit runs a unit's clocks: effects, regeneration, reloading.
 func (w *World) tickUnit(u *Unit) {
 	dt := w.Dt
+	if u.life > 0 {
+		if u.life -= dt; u.life <= 0 {
+			w.expire(u)
+			return
+		}
+	}
 	for i := 0; i < len(u.Buffs); i++ { // Burn can end the unit, and its Buffs with it
 		b := &u.Buffs[i]
 		b.Left -= dt
@@ -393,8 +413,8 @@ func (w *World) tickUnit(u *Unit) {
 // look works out what each team sees.
 func (w *World) look() {
 	for _, u := range w.Units {
-		if u.Kind.Structure() {
-			continue
+		if u.Kind.Structure() && u.Kind != Turret {
+			continue // no secret where these are
 		}
 		u.Seen = [2]bool{}
 		u.Seen[u.Team] = true
@@ -407,6 +427,14 @@ func (w *World) look() {
 			continue
 		}
 		u.Seen[foe] = u.revealed[foe] > 0 || w.TeamSees(foe, u.Pos())
+	}
+	for i := range w.Spots {
+		s := &w.Spots[i]
+		for t := range s.Known {
+			if s.Known[t] != s.Kind && w.TeamSees(t, s.Pos) {
+				s.Known[t] = s.Kind
+			}
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package mapfile
 
 import (
 	"io/fs"
+	"slices"
 	"testing"
 
 	"gatepath/maps"
@@ -65,12 +66,19 @@ func TestGatesSealTheMap(t *testing.T) {
 		if end := way[len(way)-1]; end.Y < float64(bottom) {
 			t.Errorf("%s: team 0 walked to %v past shut gates", id, end)
 		}
-		// Inside its own ground a team gets to every point there is to take.
+		// Both teams get to everything there is to take with the gates shut.
+		if len(m.Pickups) == 0 {
+			t.Errorf("%s: no spots for pickups", id)
+		}
+		take := slices.Clone(m.Pickups)
 		for _, p := range m.Points {
+			take = append(take, p.At)
+		}
+		for _, p := range take {
 			for team, from := range []XY{m.Spawn, m.Spawn1} {
-				way := g.Path(team, from.Vec(), p.At.Vec())
-				if len(way) == 0 || way[len(way)-1].Dist(p.At.Vec()) > 0.01 {
-					t.Errorf("%s: team %d can't get to %s", id, team, p.Name)
+				way := g.Path(team, from.Vec(), p.Vec())
+				if len(way) == 0 || way[len(way)-1].Dist(p.Vec()) > 0.01 {
+					t.Errorf("%s: team %d can't get to %v", id, team, p)
 				}
 			}
 		}

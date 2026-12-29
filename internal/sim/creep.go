@@ -11,23 +11,34 @@ func (w *World) SpawnCreep(id string, team, lane, i int) uint16 {
 	if t < 0 || w.Data.Units[t].Kind != "creep" || team < 0 || team > 1 || lane < 0 || lane >= len(w.Map.Lanes) {
 		return 0
 	}
-	// Ids are 16 bits and clients are few; a script gone wild stops here.
-	if len(w.Units) >= MaxUnits {
-		return 0
-	}
-	d := &w.Data.Units[t]
-	u := w.add(&Unit{Kind: Creep, Type: t, Team: team, Lane: lane, Size: d.Size, Stats: d.Stats, way: 1})
-	k := 1 + w.Data.Rules.CreepGrow*w.Time/60
-	u.Stats.Health *= k
-	u.Stats.Damage *= k
-	u.HP = u.Stats.Health
 	a, b := w.lanePoint(team, lane, 0), w.lanePoint(team, lane, 1)
 	back := a.Sub(b).Norm()
 	side := Vec{X: -back.Y, Y: back.X}
 	at := a.Add(back.Mul(float64(i/3) * 0.7)).Add(side.Mul(float64(i%3)*0.7 - 0.7))
+	u := w.muster(t, team, at)
+	if u == nil {
+		return 0
+	}
+	u.Lane, u.way = lane, 1
+	return u.ID
+}
+
+// muster puts a new unit of type t on the ground near a place, as strong as
+// they are by now, or returns nil if there are too many units.
+func (w *World) muster(t, team int, at Vec) *Unit {
+	// Ids are 16 bits and clients are few; a script gone wild stops here.
+	if len(w.Units) >= MaxUnits {
+		return nil
+	}
+	d := &w.Data.Units[t]
+	u := w.add(&Unit{Kind: kinds[d.Kind], Type: t, Team: team, Lane: -1, Gate: -1, Size: d.Size, Stats: d.Stats})
+	k := 1 + w.Data.Rules.CreepGrow*w.Time/60
+	u.Stats.Health *= k
+	u.Stats.Damage *= k
+	u.HP = u.Stats.Health
 	u.Move.Place(w.Grid.Nearest(team, at))
 	w.sum(u)
-	return u.ID
+	return u
 }
 
 // MaxUnits is the most units a match holds at once.
@@ -75,7 +86,11 @@ func (w *World) stepCreep(u *Unit) {
 		u.Target = v.ID
 	} else if u.think <= 0 {
 		u.think = 0.3 + float64(u.ID%5)*0.02
-		u.Target = w.creepTarget(u)
+		if u.Owner != 0 {
+			u.Target = w.guardTarget(u)
+		} else {
+			u.Target = w.creepTarget(u)
+		}
 	}
 	if v := w.byID[u.Target]; v != nil && w.CanTarget(u, v) {
 		if !w.attack(u, v) {
@@ -84,6 +99,10 @@ func (w *World) stepCreep(u *Unit) {
 		return
 	}
 	u.Target = 0
+	if u.Owner != 0 {
+		w.attend(u)
+		return
+	}
 	n := len(w.Map.Lanes[u.Lane].Path)
 	for u.way < n-1 && u.Pos().Dist(w.lanePoint(u.Team, u.Lane, u.way)) < 1.6 {
 		u.way++
@@ -107,7 +126,7 @@ func (w *World) creepTarget(u *Unit) uint16 {
 			continue // up or down a cliff: don't wander off after it
 		}
 		switch v.Kind {
-		case Tower, Defender, Core:
+		case Tower, Defender, Core, Turret:
 			d += 20
 		case Hero:
 			d += 40

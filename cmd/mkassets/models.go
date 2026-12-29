@@ -259,6 +259,20 @@ func units() []stack {
 			g.box(wood, 3+2*p.strike, -3.6, 1.4, 1.4, 2, 10+b)
 			g.ball(glow, 3+4*p.strike, -3.6, 11+b, 1.6, 1.6, 1.6)
 		}))
+		out = append(out, animated("golem"+s.suffix, 26, 20, func(g *grid, p pose) {
+			b := p.bob * 0.7
+			clay := hex(0xb07a4e)
+			g.box(clay.mul(0.75), 2*p.stride, -3, 4, 3.6, 0, 5)
+			g.box(clay.mul(0.75), -2*p.stride, 3, 4, 3.6, 0, 5)
+			g.ball(clay, 0, 0, 9+b, 5, 6.4, 5)
+			g.box(a, 4.4, 0, 1.6, 4, 8+b, 12+b) // its hero's mark on the chest
+			g.box(d, -4.4, 0, 1.6, 5, 8+b, 11+b)
+			g.ball(clay.mul(1.15), 1.5, 0, 15.5+b, 2.8, 2.8, 2.4)
+			g.box(glow, 4, -1.1, 1.2, 1, 15+b, 16+b)
+			g.box(glow, 4, 1.1, 1.2, 1, 15+b, 16+b)
+			g.box(clay.mul(0.9), 1+6*p.strike-1.5*p.stride, -7.4, 5, 3.8, 4+b+3*p.strike, 11+b)
+			g.box(clay.mul(0.9), 1+1.5*p.stride, 7.4, 5, 3.8, 4+b, 11+b)
+		}))
 		out = append(out, animated("ram"+s.suffix, 26, 16, func(g *grid, p pose) {
 			for _, x := range []float64{-6, 5} {
 				for _, y := range []float64{-6, 6} {
@@ -309,6 +323,29 @@ func works() []stack {
 			}
 			g.cone(dark, 0, 0, 7.5, 7.5, 27, 28)
 			crystal(g, 30, 4.5, 13)
+		}))
+		out = append(out, still("turret"+s.suffix, n, 34, func(g *grid) {
+			for i := range 3 { // on three legs
+				t := float64(i)*math.Pi*2/3 + 0.5
+				for k := range 9 {
+					r := 14 - float64(k)*1.3
+					g.box(dark, r*math.Cos(t), r*math.Sin(t), 3.6, 3.6, float64(k)*1.6, float64(k)*1.6+3)
+				}
+			}
+			g.cone(stone, 0, 0, 7, 8.5, 12, 18)
+			g.cone(d, 0, 0, 9, 9, 18, 20)
+			crystal(g, 20, 5, 13)
+		}))
+		out = append(out, still("ward"+s.suffix, n, 40, func(g *grid) {
+			g.cone(dark, 0, 0, 11, 9, 0, 3)
+			g.cone(trunk, 0, 0, 3, 2.4, 3, 26)
+			g.cone(d, 0, 0, 4, 4, 14, 16)
+			for i := range 4 { // leaves around a light
+				t := float64(i) * math.Pi / 2
+				g.ball(leaf.mul(1.3), 5*math.Cos(t), 5*math.Sin(t), 26, 4, 4, 2.4)
+			}
+			g.ball(a, 0, 0, 31, 5, 5, 6)
+			g.ball(hex(0xe8fff0), 0, 0, 35, 2.6, 2.6, 3)
 		}))
 		out = append(out, still("defender"+s.suffix, n, 52, func(g *grid) {
 			g.box(dark, 0, 0, 40, 40, 0, 4)

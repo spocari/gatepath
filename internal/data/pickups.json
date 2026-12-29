@@ -1,0 +1,20 @@
+[
+	{"id": "turret", "name": "Turret", "shape": "area", "range": 4, "windup": 0.2, "radius": 0,
+		"text": "Set up a turret that shoots at enemies for 25 seconds.",
+		"summon": {"unit": "turret", "count": 1, "life": 25}},
+	{"id": "golem", "name": "Golem", "shape": "area", "range": 3, "windup": 0.2, "radius": 0,
+		"text": "Call a golem that follows you and fights at your side for 30 seconds.",
+		"summon": {"unit": "golem", "count": 1, "life": 30}},
+	{"id": "healingward", "name": "Healing Ward", "shape": "area", "range": 4, "windup": 0.2, "radius": 3.5, "pulses": 10, "interval": 1,
+		"text": "Set down a ward that heals you and allies around it every second, for 10 seconds.",
+		"friend": [{"heal": 30}]},
+	{"id": "escape", "name": "Escape", "shape": "around", "windup": 0.4,
+		"text": "Be back at spawn almost at once.",
+		"home": true},
+	{"id": "spellsurge", "name": "Spell Surge", "shape": "around",
+		"text": "Your spells do, heal and shield 50% more for 15 seconds.",
+		"caster": [{"spellPower": 0.5, "dur": 15}]},
+	{"id": "quickhands", "name": "Quick Hands", "shape": "around",
+		"text": "Your basic attacks are 50% faster for 15 seconds.",
+		"caster": [{"attackSpeed": 0.5, "dur": 15}]}
+]

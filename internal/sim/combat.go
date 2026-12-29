@@ -31,6 +31,7 @@ type effects struct {
 	healed             float64
 	vamp, spellVamp    float64
 	attackSpeed, power float64
+	spellPower         float64 // of what its abilities do, 1 is as they are
 	onHit, shield      float64
 	thorns, rebirth    float64
 	silence, hide      bool
@@ -41,7 +42,7 @@ type effects struct {
 // sum adds a unit's buffs up. Slows don't add: the strongest counts.
 // Mitigations multiply, so they never reach all of it.
 func (w *World) sum(u *Unit) {
-	e := effects{speed: 1, taken: 1, healed: 1, attackSpeed: 1, power: 1,
+	e := effects{speed: 1, taken: 1, healed: 1, attackSpeed: 1, power: 1, spellPower: 1,
 		vamp: u.Stats.Vamp, spellVamp: u.Stats.SpellVamp}
 	slow, haste, cut, vuln := 0.0, 0.0, 0.0, 0.0
 	for i := range u.Buffs {
@@ -59,6 +60,7 @@ func (w *World) sum(u *Unit) {
 		e.spellVamp += b.SpellVamp
 		e.attackSpeed += b.AttackSpeed
 		e.power += b.Power
+		e.spellPower += b.SpellPower
 		e.onHit += b.OnHit
 		e.shield += b.Shield
 		e.thorns += b.Thorns
@@ -114,6 +116,7 @@ const (
 	FlagSaved // won't die yet
 	FlagSleep
 	FlagRecall // on its way back to spawn
+	FlagTake   // taking a pickup
 )
 
 // Flags sums up what the unit is under, for showing.
@@ -125,6 +128,7 @@ func (u *Unit) Flags() uint16 {
 		}
 	}
 	set(u.Hero != nil && u.Hero.recall > 0, FlagRecall)
+	set(u.Hero != nil && u.Hero.take > 0, FlagTake)
 	for i := range u.Buffs {
 		b := &u.Buffs[i]
 		set(b.Stun || b.Taunt, FlagStun)
@@ -133,7 +137,7 @@ func (u *Unit) Flags() uint16 {
 		set(b.Haste > 0, FlagHaste)
 		set(b.Mitigate > 0, FlagGuard)
 		set(b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0, FlagWeak)
-		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Splash > 0 || b.Reach > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0, FlagRage)
+		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Splash > 0 || b.Reach > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0 || b.SpellPower > 0, FlagRage)
 		set(b.Share > 0, FlagLinked)
 		set(b.Silence, FlagSilence)
 		set(b.Hide, FlagHide)
@@ -204,7 +208,7 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 	}
 	u.HP -= left
 	if u.Hero != nil {
-		u.Hero.recall = 0
+		u.Hero.recall, u.Hero.take = 0, 0
 	}
 	if u.eff.sleep {
 		w.end(u, func(b *Buff) bool { return b.Sleep })
@@ -223,6 +227,9 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 	}
 	if src != nil && src.Team != u.Team {
 		src.revealed[u.Team] = max(src.revealed[u.Team], w.Data.Rules.RevealTime)
+		if src.Owner != 0 && w.byID[src.Owner] != nil {
+			u.blame(src.Owner, w.Time) // what it kills counts as its hero's
+		}
 		if src.Hero != nil {
 			u.blame(src.ID, w.Time)
 			w.count(src, "damage", amount)

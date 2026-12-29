@@ -43,6 +43,7 @@ var ErrDead = errors.New("the map script was stopped")
 var events = map[sim.EventKind]string{
 	sim.EvDeath: "death", sim.EvLevel: "level", sim.EvQuest: "quest", sim.EvGate: "gate",
 	sim.EvExposed: "exposed", sim.EvRespawn: "respawn", sim.EvCast: "cast", sim.EvPoint: "point",
+	sim.EvLaid: "pickups", sim.EvTook: "pickup",
 }
 
 // Engine runs one map's script.
@@ -253,7 +254,7 @@ func (e *Engine) host(ctx context.Context) ekuma.Value {
 	return h
 }
 
-var kindNames = [...]string{"hero", "creep", "tower", "defender", "core"}
+var kindNames = [...]string{"hero", "creep", "tower", "defender", "core", "turret"}
 
 func view(w *sim.World, u *sim.Unit) map[string]any {
 	name := ""

@@ -314,6 +314,62 @@ func TestPointsKeepSecrets(t *testing.T) {
 	}
 }
 
+// That somebody took a pickup, or set a turret up, only those are told who
+// see it.
+func TestPickupsKeepSecrets(t *testing.T) {
+	m, _ := start(t)
+	w := m.World()
+	s := &w.Spots[0]
+	s.Kind, s.Known = 0, [2]int{0, 0} // a turret
+	w.Heroes[0].Move.Place(s.Pos)
+	w.Heroes[0].Hero.Order = nav.Order{Kind: nav.Stop}
+	step := func(seconds float64) (heard []proto.Event) {
+		for range int(seconds / w.Dt) {
+			w.BeginStep()
+			w.Step()
+			heard = append(heard, m.heard(1)...)
+		}
+		return heard
+	}
+	heard := step(w.Data.Rules.Pickups.Take + 0.5)
+	if w.TeamSees(1, s.Pos) {
+		t.Fatal("the other team sees the spot from its base")
+	}
+	if x := m.self(0); x.Held != 0 || s.Kind != -1 {
+		t.Fatalf("not taken: %+v", x)
+	}
+	if x := m.self(3); x.Held != proto.NoPickup {
+		t.Errorf("another player holds %d", x.Held)
+	}
+	if a, b := m.see(0).Spots[0], m.see(1).Spots[0]; a != proto.NoPickup || b != 0 {
+		t.Errorf("the team that took it is told %d, the other %d", a, b)
+	}
+	if r := w.Cast(0, sim.HeldSlot, s.Pos, 0); r != sim.OK {
+		t.Fatal(r)
+	}
+	heard = append(heard, step(1)...)
+	for _, e := range heard {
+		t.Errorf("the other team heard %+v", e)
+	}
+	turrets := func(team int) (n int) {
+		for _, u := range m.see(team).Units {
+			if u.Kind == uint8(sim.Turret) {
+				n++
+			}
+		}
+		return n
+	}
+	if a, b := turrets(0), turrets(1); a != 1 || b != 0 {
+		t.Errorf("the turret's team sees %d, the other %d", a, b)
+	}
+	// Whoever comes to look sees that it is gone.
+	w.Heroes[3].Move.Place(s.Pos.Add(nav.Vec{Y: -3}))
+	step(0.2)
+	if b := m.see(1).Spots[0]; b != proto.NoPickup {
+		t.Errorf("having looked, the other team is told %d", b)
+	}
+}
+
 // A return to spawn over a network that loses datagrams, as the client asks
 // for it.
 func TestRecallOverTheNetwork(t *testing.T) {

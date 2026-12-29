@@ -52,6 +52,12 @@ func TestIcons(t *testing.T) {
 			}
 		}
 	}
+	if len(set.Pickups) == 0 {
+		t.Error("no pickups")
+	}
+	for _, p := range set.Pickups {
+		need("pickup", p.ID)
+	}
 	for _, n := range refusals {
 		need("refusal", n)
 	}

@@ -22,6 +22,9 @@ type HeroState struct {
 	Respawn      float64 // seconds left dead
 	Order        nav.Order
 	Score        Score
+	Held         int     // the pickup it can cast, an index in Set.Pickups, or -1
+	take         float64 // seconds it has been at taking one
+	stood        Vec     // where it was a step ago
 	cast         *casting
 	dash         *dashing
 	casts        int
@@ -61,6 +64,7 @@ type QuestState struct {
 
 type casting struct {
 	slot   int
+	ab     data.Ability // as it was when cast
 	left   float64
 	aim    Vec
 	target uint16
@@ -427,6 +431,7 @@ func (w *World) kill(src, u *Unit) {
 		h := u.Hero
 		h.Score.Deaths++
 		h.cast, h.dash = nil, nil
+		h.Held, h.take = -1, 0
 		h.Order = nav.Order{}
 		h.Respawn = min(r.RespawnBase+r.RespawnPerLevel*float64(h.Level), r.RespawnMax)
 		xp = r.XPHeroBase + r.XPHeroLevel*float64(h.Level)

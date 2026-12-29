@@ -510,7 +510,18 @@ func (m *Match) see(team int) *proto.Snapshot {
 		}
 		s.Points = append(s.Points, x)
 	}
+	for i := range w.Spots {
+		// Not what lies there, but what the team knows of it.
+		s.Spots = append(s.Spots, pickup(w.Spots[i].Known[team]))
+	}
 	return s
+}
+
+func pickup(k int) uint8 {
+	if k < 0 {
+		return proto.NoPickup
+	}
+	return uint8(k)
 }
 
 func noTeam(t int) uint8 {
@@ -524,7 +535,7 @@ func (m *Match) self(i int) proto.Self {
 	u := m.w.Heroes[i]
 	h := u.Hero
 	return proto.Self{Ack: m.seats[i].ack, Pos: u.Pos(), Speed: u.Speed(), Hold: u.Hold(), Alive: u.Alive, Respawn: h.Respawn,
-		Level: uint8(min(h.Level, 255)), XP: h.XP / m.w.Need(h.Level), Home: m.w.Returning(u), Ready: h.Ready}
+		Level: uint8(min(h.Level, 255)), XP: h.XP / m.w.Need(h.Level), Home: m.w.Returning(u), Take: m.w.Taking(u), Held: pickup(h.Held), Ready: h.Ready}
 }
 
 // heard is what a team is told of the last step's events.

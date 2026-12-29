@@ -54,6 +54,7 @@ const hudMarkup = `
 <div id="b1" class="ab" data-slot="1"></div>
 <div id="b2" class="ab" data-slot="2"></div>
 <div id="b3" class="ab" data-slot="3"></div>
+<div id="b4" class="ab" data-slot="4"></div>
 <div id="ping" data-act="ping" data-hint="Ping"></div>
 <div id="recall" data-act="recall" data-hint="Return to spawn: stand still, unhurt"></div>
 <div id="tip"></div>
@@ -97,6 +98,7 @@ func newHUD(m *matchScene) *hud {
 	for i := range 4 {
 		doc.ByID(fmt.Sprintf("b%d", i)).Paint = func(dst *ebiten.Image, r image.Rectangle) { h.paintAbility(dst, r, i) }
 	}
+	doc.ByID("b4").Paint = h.paintHeld
 	doc.ByID("attack").Paint = h.paintAttack
 	doc.ByID("mini").Paint = h.paintMini
 	doc.ByID("ping").Paint = h.paintPing
@@ -147,7 +149,9 @@ func (h *hud) update() {
 		h.sent = 46 // put off for long enough
 	}
 	touch := a.in.touch
+	show(h.doc.ByID("b4"), m.carried() != nil && m.over < 0)
 	if touch {
+		place(h.doc.ByID("b4"), w-186, ht-98, 50)
 		place(h.doc.ByID("attack"), w-52, ht-54, 76)
 		at := [4][2]int{{130, 38}, {118, 104}, {52, 138}, {198, 38}}
 		for i, p := range at {
@@ -158,6 +162,7 @@ func (h *hud) update() {
 		place(h.doc.ByID("recall"), w-112, ht-164, 44)
 	} else {
 		show(h.doc.ByID("attack"), false)
+		place(h.doc.ByID("b4"), max(22, w/2-78-52), ht-26, 40)
 		for i := range 4 {
 			place(h.doc.ByID(fmt.Sprintf("b%d", i)), w/2-78+i*52, ht-32, 48)
 		}
@@ -439,11 +444,15 @@ func (h *hud) tooltip() {
 	} else if e := h.doc.Hover(); e != nil && !m.a.in.touch && e.Attr("data-slot") != "" {
 		slot = int(e.Attr("data-slot")[0] - '0')
 	}
-	if slot < 0 {
-		show(tip, false)
+	if slot < 0 || slot == heldSlot && m.carried() == nil {
+		p, x, y := m.spotAt()
+		show(tip, p != nil)
+		if p != nil {
+			h.tell(&p.Ability, "Stand still on it, unhurt, to take it.", x, y-20)
+		}
 		return
 	}
-	a := &m.c.Abil.Abilities[slot]
+	a := m.abil(slot)
 	tip.Clear()
 	n, x := ui.New("div", "name"), ui.New("div", "text")
 	if a.ID == "" {
@@ -459,8 +468,25 @@ func (h *hud) tooltip() {
 	}
 	show(tip, true)
 	r := h.doc.ByID(fmt.Sprintf("b%d", slot)).Rect
+	if slot == heldSlot {
+		h.tell(a, "Once", r.Min.X, r.Min.Y)
+		return
+	}
 	tip.SetStyle("left", px(max(6, min(m.a.w-236, r.Min.X-90))))
 	tip.SetStyle("top", px(max(40, r.Min.Y-112)))
+}
+
+// tell fills the tip about a pickup, over a point of the screen.
+func (h *hud) tell(a *data.Ability, more string, x, y int) {
+	tip := h.doc.ByID("tip")
+	tip.Clear()
+	for _, l := range [][2]string{{"name", a.Name}, {"text", a.Text}, {"text", more}} {
+		e := ui.New("div", l[0])
+		e.Text = l[1]
+		tip.Append(e)
+	}
+	tip.SetStyle("left", px(max(6, min(h.m.a.w-236, x-90))))
+	tip.SetStyle("top", px(max(40, y-112)))
 }
 
 // over reports whether a point is on the HUD rather than on the match.
@@ -826,6 +852,12 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 		dot(p.At.Vec(), 5, m.sideCol(m.point(i).Team))
 		dot(p.At.Vec(), 1, color.RGBA{10, 10, 14, 255})
 	}
+	for i, p := range c.Welcome.Map.Pickups {
+		if m.lies(i) != nil {
+			dot(p.Vec(), 5, color.RGBA{10, 10, 14, 255})
+			dot(p.Vec(), 3, goldCol)
+		}
+	}
 	for pass := range 2 {
 		for i := range m.units {
 			u := &m.units[i]
@@ -842,6 +874,8 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 				col, size = color.RGBA{255, 255, 255, 255}, 5
 			case hero:
 				size = 5
+			case u.Kind == uint8(sim.Turret):
+				size = 3
 			case u.Kind >= uint8(sim.Defender):
 				size = 5
 			case u.Kind == uint8(sim.Tower):

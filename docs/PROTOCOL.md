@@ -1,6 +1,6 @@
 # Protocol
 
-Version 7 (`proto.Version`). Raise it whenever an older client would misread
+Version 8 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -88,7 +88,7 @@ Every message starts with a byte for its type. Numbers are little-endian.
 |---|---|---|---|
 | client | 1 | Hello | JSON: `version`, `token`, `name` |
 | | 2 | Input *D* | up to 6 orders, newest last, each with its number |
-| | 3 | Cast | slot, aim, target |
+| | 3 | Cast | slot (0 to 3, or 20 for the pickup held), aim, target |
 | | 4 | Pick | option, how many the client had taken |
 | | 5 | Ping *D* | client's clock |
 | | 6 | Call | what players know as a ping: kind, place, unit it is on or 0 |
@@ -115,13 +115,15 @@ and carries out again what came after.
 ### Snapshots
 
 15 a second: the player's own hero in full (exact position, speed, how long
-it can't move, cooldowns, how far a return to spawn is), then every unit, projectile and area effect the
+it can't move, cooldowns, how far a return to spawn or taking a pickup is, the
+pickup held), then every unit, projectile and area effect the
 **team** can see. Positions are in 1/256 tile. An ordinary one fits a
 datagram; longer ones are cut in parts of 1100 bytes, and one with a part
 missing is skipped.
 
-How the map's points stand comes last. Whose they are everybody is told; that
-somebody is taking one, only those who see it.
+How the map's points stand comes next. Whose they are everybody is told; that
+somebody is taking one, only those who see it. After them, for each spot, the
+pickup the team last knew to lie there: one taken out of its sight stays in.
 
 What a team can't see isn't in there, nor in Events. `internal/match` has a
 test that holds every message against the true state.

@@ -20,7 +20,8 @@ ones, which lets a self-hosted game change them without a rebuild.
 	"lanes": [{"name": "West", "path": [[16, 71.6], [8, 66.7], [8, 40], [8, 13.3], [16, 8.4]]}],
 	"gatepaths": [{"lane": 0, "gate": [6, 52, 9, 53], "towers": [[5, 53], [11, 53]]}],
 	"defenders": [{"lane": 0, "at": [8, 69]}],
-	"points": [{"name": "Cairn", "text": "Healing for the team", "at": [14.5, 61.5], "radius": 2.2}]
+	"points": [{"name": "Cairn", "text": "Healing for the team", "at": [14.5, 61.5], "radius": 2.2}],
+	"pickups": [[16, 44]]
 }
 ```
 
@@ -39,6 +40,9 @@ ones, which lets a self-hosted game change them without a rebuild.
   any number of towers; `towersToOpenGate` of them must fall.
 - **points**: places a team takes by standing in the ring, 16 at most. What
   holding one does is up to the script; `text` tells players.
+- **pickups**: spots where pickups appear, 16 at most. What appears and when is
+  in `pickups.json` and `rules.json`. Keep them out of reach of the lanes:
+  creeps that strike a hero break the taking off.
 - **view.turns**: quarter turns, 1 to draw lanes across the screen instead
   of up it. **view.flip** shows team 1 the map from their side.
 
@@ -93,10 +97,12 @@ Events, and what the function gets in its one argument `e`:
 | `death` | `e.unit` died, `e.by` did it |
 | `level` | `e.unit` reached level `e.value` |
 | `quest` | `e.unit` finished quest `e.text` |
-| `cast` | `e.unit` cast ability `e.arg` (0 to 2, 3 the ultimate) at `e.x`, `e.y` |
+| `cast` | `e.unit` cast ability `e.arg` (0 to 2, 3 the ultimate, from 20 on the pickups in their order) at `e.x`, `e.y` |
 | `respawn` | `e.unit` is back |
 | `gate` | gatepath `e.arg` opened |
 | `exposed` | team `e.arg`'s core can be hurt |
+| `pickups` | pickup `e.arg` appeared at every spot |
+| `pickup` | `e.unit` took pickup `e.arg` |
 | `point` | point `e.arg` went to team `e.value`; `e.unit` took it |
 
 A script has 2 seconds to load and one for each tick. One that takes longer

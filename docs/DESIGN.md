@@ -146,13 +146,54 @@ The third three add more of their own:
 A hero is a JSON file, a voxel model and a few icons. Abilities are built
 from six shapes (bolt, area, around, unit, dash, trap) and a list of effects
 (damage, missing, heal, push, shield, stun, root, silence, taunt, slow, haste,
-mitigate, vulnerable, healCut, vamp, spellVamp, attackSpeed, power, onHit,
+mitigate, vulnerable, healCut, vamp, spellVamp, attackSpeed, power, spellPower, onHit,
 regen, burn, share, thorns, hide, undying, rebirth, reel, slam, sleep, cleanse,
 hurry, reach, splash). A bolt can come `back`, `bounce`, go `through` walls or
 grow with how `far` it flew; a unit spell can take more `hops`, `join` its
 caster to an ally or `swap` the two; a dash can `leave` something where it
 began; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
+
+### Pickups
+
+As K asked, things that grant an ability appear on the map from time to time.
+A hero can hold one, and taking it needs a channel that moving or being hurt
+breaks off. The rest are defaults:
+
+| Rule | Value | Name |
+|---|---|---|
+| They first appear | after 60 s | `first` |
+| and again | every 75 s, in place of what still lies there | `every` |
+| Taking one | 2.5 s of standing still within 1.2 tiles | `take`, `radius` |
+
+| Pickup | |
+|---|---|
+| Turret | stands and shoots for 25 s; can be destroyed |
+| Golem | follows its hero and fights for 30 s, whom its hero fights before others |
+| Healing Ward | heals allies within 3.5 tiles 30 a second for 10 s; grows with level as spells do |
+| Escape | back at spawn after 0.4 s, which only a stun, a silence or death stops |
+| Spell Surge | spells do, heal and shield 50% more for 15 s |
+| Quick Hands | basic attacks 50% faster for 15 s |
+
+- **No button to take one.** Standing still on it is enough, which suits
+  thumbs. Attacking, casting, a stun, a push, a return to spawn and hiding
+  break it off as walking and damage do, and it starts over from nothing.
+- **All spots get the same pickup,** never the same twice running, so that luck
+  favours neither side. Everyone is told which.
+- **Each is cast once,** then gone. Holding one keeps a hero from taking
+  another, and dying loses it.
+- **That one was taken** the other team learns only by looking. Until then
+  their map still shows it. What an enemy
+  holds only those know who saw it taken.
+- **Kills by what was summoned** count as its hero's. Killing it gives
+  experience; its time running out doesn't.
+- **Bots** take those near their way, the third of a team those far off too,
+  and use them when they help.
+
+The numbers are `pickups` in `rules.json`; the pickups are in `pickups.json`,
+each an ability of the shape area or around that may also summon or bring home.
+At most 8. Where they lie is up to the map: Twin Roads has two spots between
+the lanes, High Moor two at the foot of its hill.
 
 ### Return to spawn
 
@@ -509,7 +550,8 @@ browsers and two Java classes do it for Android.
 - Bots play fair but plainly. Between bots a match lasts about 10 minutes on
   Twin Roads and 13 on High Moor; a few stall for 40 or more, and one in some
   hundreds isn't over after an hour. In 840 matches, half on each map, each
-  hero won between 46% and 55%, and the sides 421 and 419. How heroes fare
+  hero won between 46% and 55%, and the sides 421 and 419; that was before
+  pickups. How heroes fare
   between people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms and the
   queue (ratings and accounts are kept), and it can't be spread over several machines.

@@ -80,5 +80,6 @@
 		{"name": "The Crown", "text": "A ram with every wave", "at": [22, 52], "radius": 2.6},
 		{"name": "Cairn", "text": "Healing and speed for the team", "at": [14.5, 61.5], "radius": 2.2}
 	],
+	"pickups": [[22, 63]],
 	"core": [22, 98]
 }

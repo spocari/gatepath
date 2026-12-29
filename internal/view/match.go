@@ -421,6 +421,10 @@ func (m *matchScene) event(e *proto.Event) {
 		}
 	case sim.EvPoint:
 		m.tookPoint(e)
+	case sim.EvLaid:
+		m.laid(e)
+	case sim.EvTook:
+		m.took(e, seat(e.Unit))
 	case sim.EvCall:
 		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) {
 			m.pinged(s, sim.CallKind(e.Arg), e.Pos, e.Src)
@@ -437,13 +441,14 @@ func (m *matchScene) event(e *proto.Event) {
 // entry may be gone by now.
 func (m *matchScene) wasWork(id uint16) bool {
 	u := m.unit(id)
-	return u != nil && u.Kind >= uint8(sim.Tower)
+	return u != nil && u.Kind >= uint8(sim.Tower) && u.Kind != uint8(sim.Turret)
 }
 
 // Controls. Fingers: the left thumb is a stick wherever it lands, the
 // buttons on the right cast; dragging from one aims it. Tapping the ground
 // walks there, tapping an enemy attacks it. Mouse: the right button walks
-// and attacks, Q W E R cast at the cursor, A attacks along the way. G or the
+// and attacks, Q W E R cast at the cursor, F uses a pickup there, A attacks
+// along the way. G or the
 // middle button pings, as does the ping button and then a place.
 
 func (m *matchScene) alive() bool {
@@ -517,7 +522,7 @@ func (m *matchScene) control() {
 			m.goTo(in.mx, in.my, first)
 		}
 	}
-	for i, k := range []ebiten.Key{ebiten.KeyQ, ebiten.KeyW, ebiten.KeyE, ebiten.KeyR} {
+	for i, k := range []ebiten.Key{ebiten.KeyQ, ebiten.KeyW, ebiten.KeyE, ebiten.KeyR, ebiten.KeyF} {
 		if key(k) {
 			m.castAt(i, m.cam.place(in.mx, in.my))
 		}
@@ -643,6 +648,9 @@ func reels(a *data.Ability) bool {
 }
 
 func (m *matchScene) ready(slot int) bool {
+	if slot == heldSlot {
+		return m.carried() != nil
+	}
 	l := m.c.Last()
 	return l != nil && m.c.Abil.Abilities[slot].ID != "" && l.Self.Ready[slot] <= 0.15
 }
@@ -651,6 +659,10 @@ func (m *matchScene) ready(slot int) bool {
 // somebody.
 func (m *matchScene) castAt(slot int, at nav.Vec) {
 	if !m.alive() {
+		return
+	}
+	if slot == heldSlot {
+		m.useHeld(at)
 		return
 	}
 	a := &m.c.Abil.Abilities[slot]
@@ -695,8 +707,11 @@ func (m *matchScene) pickFor(a *data.Ability, at nav.Vec) *proto.Unit {
 // quick is where an ability goes when its button is only tapped: at the
 // best target around, else straight ahead.
 func (m *matchScene) quick(slot int) nav.Vec {
-	a := &m.c.Abil.Abilities[slot]
 	me := m.c.Me()
+	if slot == heldSlot { // all of them are good to have close by
+		return me
+	}
+	a := &m.c.Abil.Abilities[slot]
 	r := reach(a) + 0.5
 	if reels(a) { // a hook is for the enemy, unless there is none
 		if u := m.nearest(r, m.enemy); u != nil {
@@ -740,7 +755,7 @@ func (m *matchScene) aimPoint() (nav.Vec, bool) {
 	}
 	dx, dy := float64(p.x-p.x0), float64(p.y-p.y0)
 	l := math.Hypot(dx, dy)
-	a := &m.c.Abil.Abilities[m.aim.slot]
+	a := m.abil(m.aim.slot)
 	far := min(1, l/70) * a.Range
 	if a.Shape == "bolt" || a.Shape == "dash" && !a.Leap {
 		far = a.Range
@@ -752,7 +767,7 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 	if m.aim == nil {
 		return
 	}
-	a := &m.c.Abil.Abilities[m.aim.slot]
+	a := m.abil(m.aim.slot)
 	me := m.c.MeDrawn()
 	at, _ := m.aimPoint()
 	col := color.NRGBA{140, 200, 255, 90}
@@ -784,8 +799,9 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 		if d.Len() > a.Range {
 			at = me.Add(d.Norm().Mul(a.Range))
 		}
-		m.cam.circle(dst, disc, at, a.Radius, col)
-		m.cam.circle(dst, ring, at, a.Radius, line)
+		r := max(a.Radius, 0.5)
+		m.cam.circle(dst, disc, at, r, col)
+		m.cam.circle(dst, ring, at, r, line)
 	case "around":
 		if a.Radius > 100 { // everyone, wherever they are
 			for i := range m.units {
@@ -913,6 +929,16 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 		add(p.At.Vec(), 3, func(x, y float64) {
 			m.a.models.work(dst, m.stoneModel(i), x, y, 0.4, 0.9, cam.tile)
 		})
+	}
+	for i, p := range c.Welcome.Map.Pickups {
+		if x := m.lies(i); x != nil {
+			add(p.Vec(), 2, func(sx, sy float64) { m.drawPickup(dst, x, sx, sy) })
+		}
+	}
+	for _, f := range c.Fields() {
+		if name := m.wardAt(&f); name != "" {
+			add(f.Pos, 2, func(x, y float64) { m.a.models.work(dst, name, x, y, 0.4, 0.8, cam.tile) })
+		}
 	}
 	for y := range c.Grid.H {
 		for x := range c.Grid.W {
@@ -1076,7 +1102,7 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 			cam.circle(dst, ring, u.Pos, 2, color.NRGBA{200, 220, 255, 120}) // shielded
 		}
 		// The reach of an enemy tower shows when the hero comes near it.
-		if (u.Kind == uint8(sim.Tower) || u.Kind == uint8(sim.Defender)) && int(u.Team) != c.Team {
+		if (u.Kind == uint8(sim.Tower) || u.Kind == uint8(sim.Defender) || u.Kind == uint8(sim.Turret)) && int(u.Team) != c.Team {
 			r := c.Set.Units[u.Type].Range + c.Hero.Size
 			if d := u.Pos.Dist(c.Me()); d < r+2.5 {
 				cam.circle(dst, ring, u.Pos, r, color.NRGBA{255, 110, 80, uint8(150 * min(1, (r+2.5-d)/2))})
@@ -1103,6 +1129,7 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		}
 	}
 	m.drawPointsFlat(dst)
+	m.drawSpotsFlat(dst)
 	m.fx.under(dst, cam)
 	m.drawPingsFlat(dst)
 	if m.order.Kind == nav.Attack {
@@ -1122,8 +1149,15 @@ func (m *matchScene) trap(f *proto.Field) *data.Ability {
 }
 
 // ability is what a shot or field in a snapshot came from, before upgrades:
-// 0 to 2 are a hero's abilities, 3 and 4 its ultimates. Nil for anything else.
+// 0 to 2 are a hero's abilities, 3 and 4 its ultimates, from sim.HeldSlot on
+// the pickups. Nil for anything else.
 func (m *matchScene) ability(hero, slot uint8) *data.Ability {
+	if slot >= sim.HeldSlot {
+		if p := m.pickup(slot - sim.HeldSlot); p != nil {
+			return &p.Ability
+		}
+		return nil
+	}
 	if int(hero) >= len(m.c.Set.Heroes) || slot > 4 {
 		return nil
 	}
@@ -1243,6 +1277,14 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 			vector.FillRect(dst, float32(px)-1, float32(py)-2, 2, 5, fade(homeCol, 1-t), false)
 		}
 	}
+	if u.Flags&sim.FlagTake != 0 { // drawing something up from the ground
+		for i := range 5 {
+			t := math.Mod(float64(m.ticks)/30+float64(i)/5, 1)
+			a := float64(i) * 2.4
+			px, py := x+math.Cos(a)*cam.tile*0.7*(1-t), y+math.Sin(a)*cam.tile*0.35*(1-t)-t*cam.tile*0.8
+			vector.FillRect(dst, float32(px)-1, float32(py)-1, 3, 3, fade(goldCol, 1-t*0.6), false)
+		}
+	}
 	if u.Flags&sim.FlagSleep != 0 {
 		for i := range 2 {
 			t := math.Mod(float64(m.ticks)/70+float64(i)*0.5, 1)
@@ -1312,6 +1354,8 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 		}
 	case sim.Tower:
 		w, h, high = t*1.8, 5, 2.3
+	case sim.Turret:
+		w, h, high = t*1.2, 4, 1.4
 	case sim.Defender:
 		w, h, high = t*2.6, 6, 2.9
 	case sim.Core:
@@ -1344,9 +1388,13 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	if u.Kind != uint8(sim.Hero) {
 		return
 	}
-	if k := m.returning(); u.ID == m.me() && k > 0 { // how far its return to spawn is
+	k, busy := m.returning(), homeCol
+	if k == 0 {
+		k, busy = m.taking(), goldCol
+	}
+	if u.ID == m.me() && k > 0 { // how far its return to spawn is, or taking a pickup
 		rect(x-1, y+h+7, w+2, 5, color.RGBA{12, 12, 18, 230})
-		rect(x, y+h+8, w*k, 3, homeCol)
+		rect(x, y+h+8, w*k, 3, busy)
 	}
 	for hp := 250.0; hp < full; hp += 250 { // a notch each 250, to read at a glance
 		rect(x+w*hp/full, y, 1, h*0.6, color.RGBA{12, 12, 18, 200})
@@ -1361,7 +1409,7 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	}{{sim.FlagSlow, color.RGBA{120, 190, 255, 255}}, {sim.FlagRoot, color.RGBA{150, 110, 70, 255}}, {sim.FlagHaste, color.RGBA{180, 255, 180, 255}},
 		{sim.FlagGuard, color.RGBA{220, 220, 230, 255}}, {sim.FlagWeak, painCol}, {sim.FlagRage, color.RGBA{255, 170, 60, 255}}, {sim.FlagLinked, color.RGBA{255, 236, 150, 255}},
 		{sim.FlagSilence, color.RGBA{190, 120, 255, 255}}, {sim.FlagThorns, color.RGBA{90, 210, 200, 255}}, {sim.FlagSaved, color.RGBA{150, 255, 150, 255}}}
-	k := 0.0
+	k = 0
 	for _, i := range icons {
 		if u.Flags&i.f != 0 {
 			rect(x+k, y+h+2, 4, 4, color.RGBA{12, 12, 18, 230})
