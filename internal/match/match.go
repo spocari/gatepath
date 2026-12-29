@@ -289,7 +289,7 @@ func (m *Match) everyone() bool {
 }
 
 func (m *Match) result() Result {
-	return Result{ID: m.cfg.ID, Winner: m.w.Winner, Seconds: m.w.Time, Seats: m.scores().Seats}
+	return Result{ID: m.cfg.ID, Winner: m.w.Winner, Seconds: m.w.Clock(), Seats: m.scores().Seats}
 }
 
 func (m *Match) take(i incoming) {
@@ -447,7 +447,7 @@ func (m *Match) send() {
 // see is what a team sees now.
 func (m *Match) see(team int) *proto.Snapshot {
 	w := m.w
-	s := &proto.Snapshot{Tick: uint32(w.Tick)}
+	s := &proto.Snapshot{Tick: uint32(w.Tick), Wait: w.Wait()}
 	for i, g := range w.Grid.Gates {
 		if g.Open {
 			s.Gates |= 1 << i
@@ -601,7 +601,7 @@ func (m *Match) sendKit(i int) {
 }
 
 func (m *Match) scores() *proto.Scores {
-	s := &proto.Scores{Time: m.w.Time, Fallen: m.w.Fallen}
+	s := &proto.Scores{Time: m.w.Clock(), Fallen: m.w.Fallen}
 	for i, u := range m.w.Heroes {
 		h := u.Hero
 		s.Seats = append(s.Seats, proto.Score{Level: h.Level, Kills: h.Score.Kills, Deaths: h.Score.Deaths, Assists: h.Score.Assists,

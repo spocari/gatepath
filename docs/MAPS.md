@@ -49,6 +49,9 @@ ones, which lets a self-hosted game change them without a rebuild.
 `go test ./internal/mapfile` checks every map: that lanes are walkable, that
 shut gates hold, that nothing stands in a wall.
 
+Before a match begins heroes are kept in by their own gates. Have the gates
+nearest to spawn, with walls beside them, close it off.
+
 ## Scripts
 
 JavaScript, run by [ekuma](https://github.com/hajimehoshi/ekuma) on the match
@@ -72,7 +75,7 @@ match.on("gate", (e) => {
 
 | | |
 |---|---|
-| `match.time` | seconds since the start |
+| `match.time` | seconds since the start; scripts don't run in the 10 seconds (`warmUp`) before it |
 | `match.lanes`, `match.gatepaths` | `{index, name}`, `{index, team, lane}` |
 | `match.rules` | `rules.json`, to read |
 | `match.onStart(fn)` | once, as the match starts |

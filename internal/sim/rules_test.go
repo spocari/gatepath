@@ -32,6 +32,7 @@ func arena(t *testing.T, team0, team1 []string) *World {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.Begin()
 	for i, u := range w.Heroes {
 		y := 42.0
 		if u.Team == 1 {

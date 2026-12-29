@@ -30,6 +30,7 @@ func world(t testing.TB, seats []sim.Seat, seed uint64) *sim.World {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.Begin()
 	return w
 }
 

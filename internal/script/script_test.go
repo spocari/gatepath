@@ -26,6 +26,7 @@ func world(t *testing.T) (*sim.World, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.Begin()
 	return w, src
 }
 
@@ -153,6 +154,7 @@ func TestHighMoor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.Begin()
 	e, err := New(w, "map.js", src, func(s string) { t.Error(s) })
 	if err != nil {
 		t.Fatal(err)

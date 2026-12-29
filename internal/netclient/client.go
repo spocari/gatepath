@@ -291,6 +291,7 @@ func (c *Client) snapshot(s *proto.Snapshot) {
 	if len(c.snaps) > 40 {
 		c.snaps = c.snaps[len(c.snaps)-40:]
 	}
+	c.Grid.Shut = s.Wait > 0
 	for i := range c.Grid.Gates {
 		c.Grid.Gates[i].Open = s.Gates>>i&1 != 0
 	}

@@ -30,6 +30,10 @@ func (b *Brain) Think(w *sim.World) {
 	}
 	u := w.Heroes[b.Seat]
 	h := u.Hero
+	if w.Warming() {
+		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: b.line(w, u)})
+		return
+	}
 	if len(h.Picks) > 0 {
 		n := len(w.Choices(u, h.Picks[0]))
 		if n > 0 {
@@ -641,6 +645,20 @@ func (b *Brain) use(w *sim.World, u *sim.Unit, friends []*sim.Unit, foe *sim.Uni
 	if good {
 		w.Cast(b.Seat, sim.HeldSlot, at, 0)
 	}
+}
+
+// line is where to wait for the match to begin: behind the first gate on the
+// way to its lane.
+func (b *Brain) line(w *sim.World, u *sim.Unit) sim.Vec {
+	home, lane := w.SpawnPoint(u.Team, b.Seat), b.lane(w, u)
+	best, near := home, math.Inf(1)
+	for _, g := range w.Map.Gatepaths {
+		mid := sim.Vec{X: float64(g.Gate[0]+g.Gate[2]+1) / 2, Y: float64(g.Gate[1]+g.Gate[3]+1) / 2}
+		if d := mid.Dist(home); g.Team == u.Team && g.Lane == lane && d < near {
+			best, near = mid.Lerp(home, min(1, 3/max(d, 0.1))), d
+		}
+	}
+	return w.Grid.Nearest(u.Team, best)
 }
 
 // front is where the lane's foremost friendly creep is, or a little short

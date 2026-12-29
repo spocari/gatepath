@@ -187,7 +187,11 @@ func (m *matchScene) tick() {
 	if m.order.Kind == nav.Home && m.ticks > m.homeAt+30 && m.returning() == 0 {
 		m.order = nav.Order{} // there, or broken off
 	}
+	was := math.Ceil(m.wait())
 	c.Update(m.order)
+	if t := math.Ceil(m.wait()); t > 0 && t < was && t <= 3 {
+		m.a.snd.play("click", 0.7)
+	}
 	for _, e := range c.Events() {
 		m.event(&e)
 	}
@@ -234,7 +238,15 @@ func (m *matchScene) tick() {
 }
 
 // refusals are the icons for why a cast didn't happen.
-var refusals = map[string]string{"not ready": "clock", "no target": "target", "out of range": "reach", "can't act": "lock", "not learned": "lock"}
+var refusals = map[string]string{"not ready": "clock", "no target": "target", "out of range": "reach", "can't act": "lock", "not learned": "lock", "not yet": "hourglass"}
+
+// wait is how many seconds are left until the match begins, 0 once it has.
+func (m *matchScene) wait() float64 {
+	if l := m.c.Last(); l != nil {
+		return l.Wait
+	}
+	return 0
+}
 
 func (m *matchScene) me() uint16 { return m.c.Welcome.Seats[m.c.Welcome.Seat].Unit }
 
@@ -375,6 +387,9 @@ func (m *matchScene) event(e *proto.Event) {
 			}
 			m.say(sign{icon: "gate", col: &c})
 		}
+		snd.play("gate", 0.8)
+	case sim.EvBegin:
+		m.say(sign{icon: "gate", col: &goldCol}, sign{icon: "sword", col: &goldCol})
 		snd.play("gate", 0.8)
 	case sim.EvExposed:
 		if int(e.Arg) == m.c.Team {
@@ -652,7 +667,7 @@ func (m *matchScene) ready(slot int) bool {
 		return m.carried() != nil
 	}
 	l := m.c.Last()
-	return l != nil && m.c.Abil.Abilities[slot].ID != "" && l.Self.Ready[slot] <= 0.15
+	return l != nil && l.Wait == 0 && m.c.Abil.Abilities[slot].ID != "" && l.Self.Ready[slot] <= 0.15
 }
 
 // castAt casts at a place, finding whom it is meant for if it needs

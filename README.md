@@ -22,7 +22,8 @@ the core. "Gatepath" is a working title.
 - Pickups appear on the map every 75 seconds: a turret, a golem, a healing ward,
   an escape, stronger spells or faster attacks. Stand still on one to take it.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.
-- Heroes are picked in a lobby of 30 seconds before each match.
+- Heroes are picked in a lobby of 30 seconds before each match. It begins with
+  10 seconds to walk about behind the first gates.
 
 Read [docs/DESIGN.md](docs/DESIGN.md) for the rules, the reasons and what's
 open, [docs/MAPS.md](docs/MAPS.md) to make maps and

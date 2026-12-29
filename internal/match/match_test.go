@@ -35,6 +35,7 @@ func startOn(t *testing.T, id string) (*Match, context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m.World().Begin()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return m, ctx
@@ -394,5 +395,52 @@ func TestRecallOverTheNetwork(t *testing.T) {
 	}
 	if d := a.Me().Dist(home); d > 0.1 || seen < 0.9 {
 		t.Errorf("the client sees itself %.1f from spawn, and saw %.0f%% of the way", d, seen*100)
+	}
+}
+
+// A player's own prediction stops at the shut gate, as the server does, and
+// goes through it once the match begins.
+func TestWarmUpOverTheNetwork(t *testing.T) {
+	t.Parallel()
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.Rules.WarmUp = 2.5
+	m, err := New(Config{ID: "t", Map: maps.Default, Seed: 3, Seats: seats()}, set, maps.FS, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	a, b := join0(t, m, ctx, "a", nil), join0(t, m, ctx, "b", nil)
+	m.World().Heroes[0].Move.Place(nav.Vec{X: 9.5, Y: 69.5}) // near its gate, at rows 64 and 65
+	go m.Run(ctx)
+	first, atGate, began := 0.0, false, 0
+	tick(5*time.Second, func() {
+		a.Update(nav.Order{Kind: nav.Point, At: nav.Vec{X: 8, Y: 60}})
+		b.Update(nav.Order{})
+		l := a.Last()
+		if l == nil {
+			return
+		}
+		first = max(first, l.Wait)
+		if l.Wait > 0 {
+			if a.Me().Y < 66 {
+				t.Errorf("the client sees itself at %v with %.1f s to go", a.Me(), l.Wait)
+			}
+			atGate = atGate || a.Me().Y < 67
+		}
+		for _, e := range a.Events() {
+			if sim.EventKind(e.Kind) == sim.EvBegin {
+				began++
+			}
+		}
+	})
+	if first < 2 || !atGate || began != 1 {
+		t.Errorf("waited %.1f s, reached the gate %v, heard of the start %d times", first, atGate, began)
+	}
+	if d := a.Me().Dist(nav.Vec{X: 8, Y: 60}); d > 0.2 {
+		t.Errorf("still %.1f tiles off after the start: at %v, on the server %v", d, a.Me(), m.World().Heroes[0].Pos())
 	}
 }

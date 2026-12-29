@@ -155,6 +155,7 @@ const (
 	EvLaid                      // pickup Arg lies at every spot
 	EvTook                      // Unit took pickup Arg at Pos
 	EvPoint                     // point Arg went to team Value, -1 for nobody; Unit took it
+	EvBegin                     // the match begins: gates let their own team through
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -172,7 +173,7 @@ type Event struct {
 // Global reports whether every player hears of the event wherever it was.
 func (e *Event) Global() bool {
 	switch e.Kind {
-	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid:
+	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid, EvBegin:
 		return true
 	}
 	return false
@@ -185,7 +186,7 @@ type World struct {
 	Grid *nav.Grid
 
 	Tick   int
-	Time   float64
+	Time   float64 // seconds since the match began; below 0 while warming up
 	Dt     float64
 	Units  []*Unit // in order of ID
 	Shots  []*Projectile
@@ -266,7 +267,34 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 		w.Spots = append(w.Spots, Spot{Pos: p.Vec(), Kind: -1, Known: [2]int{-1, -1}})
 	}
 	w.look()
+	if t := set.Rules.WarmUp; t > 0 {
+		w.Time, g.Shut = -t, true
+	}
 	return w, nil
+}
+
+// Warming reports whether the match is yet to begin. Until then heroes can
+// walk about behind their first gates, which are shut to them too, but not
+// cast, and nothing comes to them or the map.
+func (w *World) Warming() bool { return w.Grid.Shut }
+
+// Wait is how many seconds are left until the match begins, 0 once it has.
+func (w *World) Wait() float64 {
+	if !w.Warming() {
+		return 0
+	}
+	return max(w.Dt, w.Dt-w.Time)
+}
+
+// Clock is how long the match has gone on, 0 before it begins.
+func (w *World) Clock() float64 { return max(0, w.Time) }
+
+// Begin ends the warm-up, early if there is some left.
+func (w *World) Begin() {
+	if w.Warming() {
+		w.Time, w.Grid.Shut = 0, false
+		w.emit(Event{Kind: EvBegin})
+	}
 }
 
 func (w *World) add(u *Unit) *Unit {
@@ -309,6 +337,9 @@ func (w *World) Announce(text string) { w.emit(Event{Kind: EvAnnounce, Text: tex
 func (w *World) BeginStep() {
 	w.Events = w.Events[:0]
 	w.Tick++
+	if w.Time > -w.Dt/2 {
+		w.Begin()
+	}
 	w.Time += w.Dt
 }
 

@@ -116,7 +116,7 @@ and carries out again what came after.
 
 15 a second: the player's own hero in full (exact position, speed, how long
 it can't move, cooldowns, how far a return to spawn or taking a pickup is, the
-pickup held), then every unit, projectile and area effect the
+pickup held), the seconds left until the match begins, then every unit, projectile and area effect the
 **team** can see. Positions are in 1/256 tile. An ordinary one fits a
 datagram; longer ones are cut in parts of 1100 bytes, and one with a part
 missing is skipped.
@@ -124,6 +124,9 @@ missing is skipped.
 How the map's points stand comes next. Whose they are everybody is told; that
 somebody is taking one, only those who see it. After them, for each spot, the
 pickup the team last knew to lie there: one taken out of its sight stays in.
+
+While there are seconds left, no gate lets anybody through, its own team
+neither; the client's prediction has to keep to that. Casts are refused.
 
 What a team can't see isn't in there, nor in Events. `internal/match` has a
 test that holds every message against the true state.

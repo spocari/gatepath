@@ -138,12 +138,15 @@ type Mover struct {
 	Goal Vec   // where path leads
 	path []Vec // corners left to walk
 	has  bool
-	gate uint32
+	gate uint64
 }
 
 // gateBits changes when any gate opens or shuts, which makes paths stale.
-func (g *Grid) gateBits() uint32 {
-	var b uint32
+func (g *Grid) gateBits() uint64 {
+	var b uint64
+	if g.Shut {
+		b = 1 << 32
+	}
 	for i, s := range g.Gates {
 		if s.Open {
 			b |= 1 << (i % 32)

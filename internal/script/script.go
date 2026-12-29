@@ -62,7 +62,7 @@ func New(w *sim.World, name, src string, log func(string)) (*Engine, error) {
 	e := &Engine{w: w, log: log, hears: map[sim.EventKind]bool{}}
 	// Time and chance come from the match, so a seed settles them too.
 	e.vm.SetRandomSource(w.Rand())
-	e.vm.SetClock(func() time.Time { return time.Unix(0, 0).Add(time.Duration(w.Time * float64(time.Second))) })
+	e.vm.SetClock(func() time.Time { return time.Unix(0, 0).Add(time.Duration(w.Clock() * float64(time.Second))) })
 
 	ctx, cancel := context.WithTimeout(context.Background(), StartLimit)
 	defer cancel()
@@ -101,10 +101,14 @@ func New(w *sim.World, name, src string, log func(string)) (*Engine, error) {
 func (e *Engine) Dead() bool { return e.dead }
 
 // Tick tells the script what happened in the last step and runs the timers
-// that are due. events are the World's Events from before BeginStep.
+// that are due. events are the World's Events from before BeginStep. Nothing
+// happens before the match begins.
 func (e *Engine) Tick(events []sim.Event) error {
 	if e.dead {
 		return ErrDead
+	}
+	if e.w.Warming() {
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), TickLimit)
 	defer cancel()
@@ -175,7 +179,7 @@ func (e *Engine) host(ctx context.Context) ekuma.Value {
 			return f(args(a)), nil
 		}))
 	}
-	fn("time", func(args) any { return w.Time })
+	fn("time", func(args) any { return w.Clock() })
 	fn("log", func(a args) any { e.log(a.str(0)); return nil })
 	fn("isEvent", func(a args) any {
 		for _, n := range events {

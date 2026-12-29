@@ -30,6 +30,7 @@ func team(t *testing.T) (*sim.World, func(seconds float64, each func())) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.Begin()
 	bots := []*Brain{{Seat: 1}, {Seat: 2}}
 	return w, func(seconds float64, each func()) {
 		for end := w.Time + seconds; w.Time < end; {
@@ -185,6 +186,7 @@ func TestHaspBotHooksWithSense(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		w.Begin()
 		return w, &Brain{}
 	}
 	hooked := func(w *sim.World, b *Brain, id uint16) bool {

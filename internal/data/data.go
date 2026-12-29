@@ -23,6 +23,7 @@ type Rules struct {
 	SnapshotRate int     `json:"snapshotRate"` // snapshots a second to each client
 	TeamSize     int     `json:"teamSize"`
 	PickTime     float64 `json:"pickTime"`     // seconds to pick a hero before a match
+	WarmUp       float64 `json:"warmUp"`       // seconds behind shut gates before the match begins; 0 for none
 	SplashRadius float64 `json:"splashRadius"` // how far around a target basic attacks that splash reach
 	NoticeRadius float64 `json:"noticeRadius"` // how close heroes and buildings notice someone hidden
 	ShoveSpeed   float64 `json:"shoveSpeed"`   // of being pushed or pulled, tiles a second
@@ -353,6 +354,9 @@ func (s *Set) Check() error {
 	}
 	if r.PickTime <= 0 || r.ShoveSpeed <= 0 {
 		return fmt.Errorf("rules: pickTime and shoveSpeed must be above 0")
+	}
+	if r.WarmUp < 0 || r.WarmUp > 600 {
+		return fmt.Errorf("rules: warmUp must be from 0 to 600")
 	}
 	if r.RecallTime <= 0 {
 		return fmt.Errorf("rules: recallTime must be above 0")

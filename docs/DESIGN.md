@@ -154,6 +154,24 @@ caster to an ally or `swap` the two; a dash can `leave` something where it
 began; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
 
+### Before the start
+
+As K asked, players can walk about behind their first gates for 10 seconds
+(`warmUp` in `rules.json`, 0 for none) before the match begins. The rest are
+defaults:
+
+- **Every gate is shut to its own team too,** so everybody stays between spawn
+  and the gates nearest to it. A hero sent further waits at the gate and goes on
+  when it lets them through.
+- **No casting yet.** A leap would clear the gate, and quests count casts.
+  Pings and the return to spawn work.
+- **The match's clock stands at 0:00.** Experience over time, creeps, pickups
+  and the map's script all count from the start, so the first wave comes 8 s
+  after it.
+- **It begins once everybody has joined,** or 12 s after the match server
+  started waiting, and then counts down on the screen.
+- **Bots** wait behind the gate of their lane.
+
 ### Pickups
 
 As K asked, things that grant an ability appear on the map from time to time.

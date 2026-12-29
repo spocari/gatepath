@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 8
+const Version = 9
 
 // Message types.
 const (
@@ -244,8 +244,9 @@ type Self struct {
 type Snapshot struct {
 	Tick    uint32
 	Self    Self
-	Gates   uint32 // open gatepaths, a bit each
-	Exposed uint8  // cores that can be hurt, a bit for each team
+	Wait    float64 // seconds until the match begins and gates let their own team through, 0 once it has
+	Gates   uint32  // open gatepaths, a bit each
+	Exposed uint8   // cores that can be hurt, a bit for each team
 	Units   []Unit
 	Shots   []Shot
 	Fields  []Field
@@ -479,6 +480,7 @@ func (s *Snapshot) code(c *coder) {
 	for i := range s.Self.Ready {
 		c.fix16(&s.Self.Ready[i], 100)
 	}
+	c.fix16(&s.Wait, 100)
 	c.u32(&s.Gates)
 	c.u8(&s.Exposed)
 	list(c, &s.Units, 512, func(u *Unit) { u.code(c) })

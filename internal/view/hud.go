@@ -666,6 +666,9 @@ func (h *hud) draw(dst *ebiten.Image) {
 			ic.signs(dst, []sign{{icon: "hourglass"}, {text: fmt.Sprint(int(math.Ceil(l.Self.Respawn)))}}, mid, at, zoom, 0)
 		}
 	}
+	if t := m.wait(); t > 0 && m.over < 0 && !h.open && h.doc.ByID("board").Inline["display"] == "none" {
+		ic.signs(dst, []sign{{icon: "gate", col: &goldCol}, {text: fmt.Sprint(int(math.Ceil(t)))}}, mid, float64(m.a.h)*0.3, 3, 0)
+	}
 	if m.over >= 0 && m.overFor < 75 {
 		name := "broken"
 		if m.over == m.c.Team {
@@ -698,12 +701,13 @@ func (h *hud) paintAbility(dst *ebiten.Image, r image.Rectangle, slot int) {
 		return
 	}
 	back := shade(col, 0.75)
-	if left > 0 {
+	off := left > 0 || m.wait() > 0
+	if off {
 		back = shade(col, 0.3)
 	}
 	vector.FillCircle(dst, cx, cy, rad, back, true)
 	var l2 look
-	if left > 0 {
+	if off {
 		l2.faint = 0.6
 	}
 	m.a.icons.draw(dst, m.a.icons.ofAbility(a), float64(cx), float64(cy), 2, l2)

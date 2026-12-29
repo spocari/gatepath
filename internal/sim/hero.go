@@ -112,7 +112,9 @@ func (w *World) stepHero(u *Unit) {
 	for i := range h.Ready {
 		h.Ready[i] = max(0, h.Ready[i]-dt)
 	}
-	w.gain(u, w.Data.Rules.XPPassive*dt)
+	if !w.Warming() {
+		w.gain(u, w.Data.Rules.XPPassive*dt)
+	}
 	if !u.Alive {
 		h.recall = 0
 		h.Respawn -= dt

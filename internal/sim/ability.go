@@ -15,6 +15,7 @@ const (
 	TooFar   Refusal = "out of range"
 	Busy     Refusal = "can't act"
 	NoSuch   Refusal = "not learned"
+	NotYet   Refusal = "not yet"
 )
 
 // Cast has a seat's hero cast one of its abilities at a place, or for
@@ -22,6 +23,9 @@ const (
 func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 	if seat < 0 || seat >= len(w.Heroes) || slot < 0 || slot > 3 && slot != HeldSlot || !nav.Finite(aim) {
 		return NoSuch
+	}
+	if w.Warming() { // a leap would clear the gates, and quests count casts
+		return NotYet
 	}
 	u := w.Heroes[seat]
 	h := u.Hero

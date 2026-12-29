@@ -22,6 +22,7 @@ func moor(t *testing.T) *World {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.Begin()
 	for _, u := range w.Heroes {
 		u.Stats.Damage = 0
 	}

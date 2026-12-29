@@ -32,7 +32,7 @@ func (w *World) muster(t, team int, at Vec) *Unit {
 	}
 	d := &w.Data.Units[t]
 	u := w.add(&Unit{Kind: kinds[d.Kind], Type: t, Team: team, Lane: -1, Gate: -1, Size: d.Size, Stats: d.Stats})
-	k := 1 + w.Data.Rules.CreepGrow*w.Time/60
+	k := 1 + w.Data.Rules.CreepGrow*w.Clock()/60
 	u.Stats.Health *= k
 	u.Stats.Damage *= k
 	u.HP = u.Stats.Health

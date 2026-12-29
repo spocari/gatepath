@@ -47,6 +47,9 @@ type Grid struct {
 	// or 0. Which gates are shut, and for whom, is in Gates.
 	Gate  []uint8
 	Gates []GateState
+	// Shut keeps every gate that isn't open shut to its own team too, as
+	// before a match begins.
+	Shut bool
 }
 
 // GateState is one gate as path finding sees it.
@@ -160,7 +163,7 @@ func (g *Grid) open(team, x, y int) bool {
 	}
 	if n := g.Gate[y*g.W+x]; n != 0 {
 		s := g.Gates[n-1]
-		return s.Open || s.Team == team
+		return s.Open || s.Team == team && !g.Shut
 	}
 	return true
 }

@@ -10,7 +10,7 @@ import (
 )
 
 func snapshot(units int) *Snapshot {
-	s := &Snapshot{Tick: 900, Gates: 5, Exposed: 2,
+	s := &Snapshot{Tick: 900, Wait: 7.25, Gates: 5, Exposed: 2,
 		Self: Self{Ack: 77, Pos: nav.Vec{X: 1.25, Y: 70.5}, Speed: 3.75, Hold: -1, Alive: true, Level: 6, Held: 2, Take: 1, Ready: [4]float64{0, 1.5, 12, 60}}}
 	for i := range units {
 		s.Units = append(s.Units, Unit{ID: uint16(i + 1), Kind: uint8(i % 5), Team: uint8(i % 2), Type: 2,
@@ -44,6 +44,9 @@ func TestSnapshotRoundTrip(t *testing.T) {
 				t.Fatalf("part %d of %d: snapshot %v", i, len(parts), s)
 			}
 			out = s
+		}
+		if out.Wait != in.Wait || out.Gates != in.Gates {
+			t.Errorf("wait %g, gates %b", out.Wait, out.Gates)
 		}
 		if !reflect.DeepEqual(out.Self, in.Self) || len(out.Units) != n || !reflect.DeepEqual(out.Shots, in.Shots) || !reflect.DeepEqual(out.Fields, in.Fields) || !reflect.DeepEqual(out.Spots, in.Spots) {
 			t.Errorf("%d units: got %+v", n, out)
