@@ -78,6 +78,7 @@ type dashing struct {
 	dir   Vec
 	left  float64
 	hit   []uint16
+	with  []uint16 // whom it brings along
 	scale float64
 }
 
@@ -93,7 +94,7 @@ func (w *World) Order(seat int, o nav.Order) {
 // Negative means a dash is carrying it.
 func (u *Unit) Hold() float64 {
 	h := u.Hero
-	if h.dash != nil || u.shove != (Vec{}) {
+	if h.dash != nil || u.shove != (Vec{}) || u.hauler != 0 {
 		return -1
 	}
 	t := 0.0
@@ -129,7 +130,7 @@ func (w *World) stepHero(u *Unit) {
 		w.heal(nil, u, u.Stats.Health*w.Data.Rules.FountainHeal*dt, true)
 	}
 	u.Walking = false
-	if h.Order.Kind != nav.Home || h.dash != nil || h.cast != nil || u.shove != (Vec{}) || u.eff.stun || u.eff.taunt != 0 {
+	if h.Order.Kind != nav.Home || h.dash != nil || h.cast != nil || u.shove != (Vec{}) || u.hauler != 0 || u.eff.stun || u.eff.taunt != 0 {
 		h.recall = 0
 	}
 	if h.dash != nil {
@@ -137,7 +138,7 @@ func (w *World) stepHero(u *Unit) {
 		w.stepDash(u)
 		return
 	}
-	if w.stepShove(u) {
+	if w.hauled(u) || w.stepShove(u) {
 		return
 	}
 	if u.eff.stun {
@@ -291,7 +292,7 @@ func (w *World) revive(u *Unit) {
 	u.Alive = true
 	u.HP = u.Stats.Health
 	u.Buffs, u.hurtBy, u.Hero.blows = nil, nil, nil
-	u.Swing, u.Reload, u.Target, u.shove, u.carried = 0, 0, 0, Vec{}, false
+	u.Swing, u.Reload, u.Target, u.shove, u.carried, u.hauler = 0, 0, 0, Vec{}, false, 0
 	u.Hero.Respawn, u.Hero.Order = 0, nav.Order{}
 	u.Move.Place(w.SpawnPoint(u.Team, u.Hero.Seat))
 	w.sum(u)

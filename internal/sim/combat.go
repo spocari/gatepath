@@ -117,6 +117,7 @@ const (
 	FlagSleep
 	FlagRecall // on its way back to spawn
 	FlagTake   // taking a pickup
+	FlagFuse   // something on it will go off
 )
 
 // Flags sums up what the unit is under, for showing.
@@ -137,7 +138,8 @@ func (u *Unit) Flags() uint16 {
 		set(b.Haste > 0, FlagHaste)
 		set(b.Mitigate > 0, FlagGuard)
 		set(b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0, FlagWeak)
-		set(b.AttackSpeed > 0 || b.OnHit > 0 || b.Splash > 0 || b.Reach > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0 || b.SpellPower > 0, FlagRage)
+		set(b.Fuse > 0 || b.Store > 0, FlagFuse)
+		set(b.AttackSpeed > 0 || b.Wind > 0 || b.OnHit > 0 || b.Splash > 0 || b.Reach > 0 || b.Vamp > 0 || b.SpellVamp > 0 || b.Power > 0 || b.SpellPower > 0, FlagRage)
 		set(b.Share > 0, FlagLinked)
 		set(b.Silence, FlagSilence)
 		set(b.Hide, FlagHide)
@@ -207,6 +209,9 @@ func (w *World) hit(src, u *Unit, amount float64, c cause) float64 {
 	left := amount
 	for i := range u.Buffs {
 		b := &u.Buffs[i]
+		if b.Store > 0 {
+			b.Fuse = min(b.Fuse+amount*b.Store, b.Cap)
+		}
 		if b.Shield > 0 && left > 0 {
 			t := min(b.Shield, left)
 			b.Shield -= t
@@ -237,7 +242,8 @@ func (w *World) hit(src, u *Unit, amount float64, c cause) float64 {
 	if src != nil && src.Team != u.Team {
 		src.revealed[u.Team] = max(src.revealed[u.Team], w.Data.Rules.RevealTime)
 		if src.Owner != 0 && w.byID[src.Owner] != nil {
-			u.blame(src.Owner, w.Time) // what it kills counts as its hero's
+			u.blame(src.Owner, w.Time) // what it does counts as its hero's
+			w.byID[src.Owner].Hero.Score.Damage += amount
 		}
 		if src.Hero != nil {
 			u.blame(src.ID, w.Time)
@@ -264,6 +270,27 @@ func (w *World) hit(src, u *Unit, amount float64, c cause) float64 {
 		w.hit(u, src, full*u.eff.thorns, cause{how: proc, back: true, unit: u.Type})
 	}
 	return amount
+}
+
+// goOff sets off what a buff had a fuse to: it reaches the enemies of
+// whoever put it there, around whoever has it.
+func (w *World) goOff(u *Unit, b *Buff) {
+	src := w.byID[b.Src]
+	if src == nil {
+		return
+	}
+	tag := b.Tag >> 3
+	slot := tag - 2
+	if slot >= 8 && slot < 12 { // what it did to its caster
+		slot -= 8
+	}
+	at := u.Pos()
+	w.emit(Event{Kind: EvBlast, Src: src.ID, Unit: src.ID, Arg: slot, Value: b.Blast, Pos: at})
+	for _, v := range w.Units {
+		if v.Alive && v.Team != src.Team && v.Pos().Dist(at) <= b.Blast+v.Size {
+			w.hit(src, v, b.Fuse, cause{how: spell, tag: tag, unit: -1})
+		}
+	}
 }
 
 // saved keeps a unit from dying, if something on it does.
@@ -296,7 +323,8 @@ func (w *World) end(u *Unit, of func(*Buff) bool) {
 
 // harmful reports whether somebody would be glad to be rid of it.
 func (b *Buff) harmful() bool {
-	return b.Stun || b.Root || b.Taunt || b.Silence || b.Sleep || b.Slow > 0 || b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0
+	return b.Stun || b.Root || b.Taunt || b.Silence || b.Sleep || b.Slow > 0 || b.Vulnerable > 0 || b.HealCut > 0 || b.Burn > 0 ||
+		b.Fuse > 0 && b.Store == 0 // one's own steam is no harm
 }
 
 func (u *Unit) blame(by uint16, at float64) {
@@ -375,6 +403,10 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 		e.OnHit *= scale
 		e.Regen *= scale
 		e.Burn *= scale
+		e.Fuse *= scale
+		if e.Store > 0 { // Wind's is a share
+			e.Cap *= scale
+		}
 		e.Damage, e.Heal, e.Push, e.Missing, e.Slam, e.Hurry = 0, 0, 0, 0, 0, 0
 		e.Reel, e.Cleanse = false, false
 		b := Buff{Effect: e, Left: e.Dur, Src: src.ID, Tag: tag<<3 | uint8(i&7)}
@@ -403,6 +435,55 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 // slamTag marks the stun of being pushed against something; abilities' tags
 // are smaller.
 const slamTag = 20
+
+// take has a hero's dash bring a unit along, unless that is on a dash of its
+// own.
+func (w *World) take(u, v *Unit) {
+	if !v.Alive || v.Kind.Structure() || v.Hero != nil && v.Hero.dash != nil || v.hauler != 0 {
+		return
+	}
+	v.hauler, v.shove = u.ID, Vec{}
+	v.Move.Clear()
+	u.Hero.dash.with = append(u.Hero.dash.with, v.ID)
+}
+
+// haul moves those a dash brings along as far as it went itself. Over the
+// ground, whoever is stopped by something is left there.
+func (w *World) haul(d *dashing, by Vec) {
+	keep := d.with[:0]
+	for _, id := range d.with {
+		v := w.byID[id]
+		if v == nil || !v.Alive {
+			continue
+		}
+		at := v.Pos()
+		if d.ab.Leap {
+			v.Move.Place(at.Add(by))
+		} else {
+			v.Move.Place(w.Grid.Slide(v.Team, at, by))
+			if v.Pos().Dist(at) < by.Len()*0.3 {
+				continue
+			}
+		}
+		keep = append(keep, id)
+	}
+	d.with = keep
+}
+
+// hauled reports whether somebody's dash is bringing a unit along, and puts
+// it down once that is over.
+func (w *World) hauled(u *Unit) bool {
+	if u.hauler == 0 {
+		return false
+	}
+	if by := w.byID[u.hauler]; by != nil && by.Alive && by.Hero.dash != nil && has(by.Hero.dash.with, u.ID) {
+		u.Swing = 0
+		return true
+	}
+	u.hauler = 0
+	u.Move.Place(w.Grid.Nearest(u.Team, u.Pos()))
+	return false
+}
 
 // stepShove carries a unit on with a push or pull, and reports whether one
 // is under way. Dashes and leaps aren't moved off their course.
@@ -461,6 +542,13 @@ func (w *World) land(src, u *Unit, damage float64, unit int) {
 			}
 		}
 		w.emit(Event{Kind: EvBlast, Unit: src.ID, Src: src.ID, Arg: 3, Value: w.Data.Rules.SplashRadius, Pos: u.Pos()})
+	}
+	for i := range src.Buffs {
+		if b := &src.Buffs[i]; b.Wind > 0 && b.AttackSpeed < b.Cap {
+			more := min(b.Wind, b.Cap-b.AttackSpeed)
+			b.AttackSpeed += more
+			src.eff.attackSpeed += more
+		}
 	}
 	if src.Hero != nil {
 		w.count(src, "basics", 1)

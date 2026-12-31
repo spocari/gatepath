@@ -56,6 +56,7 @@ func (w *World) muster(t, team int, at Vec) *Unit {
 	u.Stats.Health *= k
 	u.Stats.Damage *= k
 	u.HP = u.Stats.Health
+	u.mend = d.Mend * k
 	u.Move.Place(w.Grid.Nearest(team, at))
 	w.sum(u)
 	return u
@@ -91,7 +92,7 @@ func (w *World) lanePoint(team, lane, i int) Vec {
 
 func (w *World) stepCreep(u *Unit) {
 	u.Walking = false
-	if w.stepShove(u) {
+	if w.hauled(u) || w.stepShove(u) {
 		return
 	}
 	if u.eff.stun {
@@ -173,6 +174,16 @@ func (w *World) callTowers(src, hurt *Unit) {
 }
 
 func (w *World) stepTower(u *Unit) {
+	if u.mend > 0 {
+		for _, v := range w.Heroes {
+			if v.Team == u.Team && v.Alive && gap(u, v) <= u.Stats.Range {
+				w.heal(w.byID[u.Owner], v, u.mend*w.Dt, true)
+			}
+		}
+	}
+	if u.Stats.Damage <= 0 {
+		return
+	}
 	if u.Swing > 0 {
 		w.stepSwing(u)
 		return

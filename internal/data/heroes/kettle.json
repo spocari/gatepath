@@ -1,0 +1,78 @@
+{
+	"id": "kettle",
+	"name": "Kettle",
+	"role": "tank",
+	"text": "A locomotive that got tired of rails. Hit it, and the pressure goes up.",
+	"model": "kettle",
+	"color": "e8dcc8",
+	"size": 0.52,
+	"stats": {"health": 960, "regen": 3.5, "armor": 34, "ward": 26, "damage": 60, "range": 1.4, "every": 1.2, "windup": 0.3, "speed": 3.6, "sight": 8.5},
+	"growth": {"health": 86, "regen": 0.4, "armor": 3.2, "ward": 2.2, "damage": 4.2, "every": 0.022},
+	"abilities": [
+		{"id": "scald", "name": "Scald", "kind": "direct", "shape": "bolt",
+			"text": "Blow a wide jet of steam through everyone close ahead. It goes on burning for 3 seconds.",
+			"range": 4.5, "cooldown": 8, "windup": 0.25, "speed": 14, "radius": 0.9, "pierce": true,
+			"foe": [{"damage": 48}, {"burn": 12, "dur": 3}]},
+		{"id": "headofsteam", "name": "Head of Steam", "kind": "support", "shape": "around",
+			"text": "Shut the valve for 4 seconds: take 15% less damage, and keep 40% of what you take. Then it all blows off at enemies around you.",
+			"range": 0, "cooldown": 14, "windup": 0, "radius": 0,
+			"caster": [{"mitigate": 0.15, "store": 0.4, "fuse": 35, "cap": 160, "blast": 2.8, "dur": 4}]},
+		{"id": "cowcatcher", "name": "Cowcatcher", "kind": "mobility", "shape": "dash",
+			"text": "Charge, and take every enemy you run into along with you.",
+			"range": 5, "cooldown": 14, "windup": 0.15, "speed": 10, "radius": 0.8, "pierce": true, "carry": true,
+			"foe": [{"damage": 60}]}
+	],
+	"tiers": [
+		[
+			{"id": "k1a", "name": "Well Stoked", "text": "Scald has 2 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -2}]},
+			{"id": "k1b", "name": "Coal Tender", "text": "Quest: be in on beating 5 heroes. Until then you have 50 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 50}],
+				"quest": {"count": "takedowns", "goal": 5, "text": "Another 220.",
+					"mods": [{"slot": -1, "path": "health", "add": 220}]}},
+			{"id": "k1c", "name": "Downhill", "text": "Cowcatcher goes 1.5 tiles further.",
+				"mods": [{"slot": 2, "path": "range", "add": 1.5}]}
+		],
+		[
+			{"id": "k2a", "name": "Fog", "text": "Scald slows by 30% for 1.5 seconds.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"slow": 0.3, "dur": 1.5}}]},
+			{"id": "k2b", "name": "Lagging", "text": "You take another 12% less damage during Head of Steam.",
+				"mods": [{"slot": 1, "path": "caster.0.mitigate", "add": 0.12}]},
+			{"id": "k2c", "name": "Ahead of Time", "text": "Cowcatcher has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "k3a", "name": "Superheated", "text": "Scald burns for 14 more a second.",
+				"mods": [{"slot": 0, "path": "foe.1.burn", "add": 14}]},
+			{"id": "k3b", "name": "Into the Red", "text": "Head of Steam holds 90 more damage, and keeps another fifth of what you take.",
+				"mods": [{"slot": 1, "path": "caster.0.cap", "add": 90}, {"slot": 1, "path": "caster.0.store", "add": 0.2}]},
+			{"id": "k3c", "name": "Heavy Goods", "text": "Cowcatcher does 70 more damage.",
+				"mods": [{"slot": 2, "path": "foe.0.damage", "add": 70}]}
+		],
+		[
+			{"id": "k4a", "name": "Wide Nozzle", "text": "Scald reaches 1.5 tiles further and is wider.",
+				"mods": [{"slot": 0, "path": "range", "add": 1.5}, {"slot": 0, "path": "radius", "add": 0.4}]},
+			{"id": "k4b", "name": "Hot Water", "text": "Head of Steam heals you for 35 a second.",
+				"mods": [{"slot": 1, "path": "caster.0.regen", "add": 35}]},
+			{"id": "k4c", "name": "Boiler Plate", "text": "260 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 260}]}
+		]
+	],
+	"ultimates": [
+		{"id": "blowoff", "name": "Blow-Off", "kind": "ultimate", "shape": "around",
+			"text": "Open every valve: for 3 seconds steam scalds and slows enemies around you, and you take a quarter less damage.",
+			"range": 0, "cooldown": 70, "windup": 0.25, "radius": 3.2, "pulses": 6, "interval": 0.6,
+			"foe": [{"damage": 32}, {"slow": 0.35, "dur": 0.9}],
+			"caster": [{"mitigate": 0.25, "dur": 3.2}],
+			"final": {"id": "kfa", "name": "White Out", "text": "Blow-Off is a tile wider, and those in it can't cast.",
+				"mods": [{"slot": 3, "path": "radius", "add": 1}, {"slot": 3, "path": "foe", "effect": {"silence": true, "dur": 0.7}}]}},
+		{"id": "throughtrain", "name": "Through Train", "kind": "ultimate", "shape": "dash",
+			"text": "Run a long way without stopping, with every enemy you meet on the front.",
+			"range": 11, "cooldown": 75, "windup": 0.5, "speed": 13, "radius": 1, "pierce": true, "carry": true,
+			"foe": [{"damage": 140}, {"slow": 0.35, "dur": 2}],
+			"final": {"id": "kfb", "name": "Express", "text": "Through Train goes 4 tiles further and stuns for 1.6 seconds from when it hits.",
+				"mods": [{"slot": 3, "path": "foe", "effect": {"stun": true, "dur": 1.6}}, {"slot": 3, "path": "range", "add": 4}]}}
+	],
+	"feature": {"id": "kfc", "name": "Banked Fire", "text": "Head of Steam has 4 seconds less cooldown and reaches 0.8 tiles further.",
+		"mods": [{"slot": 1, "path": "cooldown", "add": -4}, {"slot": 1, "path": "caster.0.blast", "add": 0.8}]}
+}

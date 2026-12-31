@@ -125,8 +125,9 @@ type Unit struct {
 	ID    string  `json:"id"`
 	Kind  string  `json:"kind"` // creep, tower, defender, core or turret
 	Model string  `json:"model"`
-	Size  float64 `json:"size"` // radius to be hit
-	XP    float64 `json:"xp"`   // to each enemy hero near its death
+	Size  float64 `json:"size"`           // radius to be hit
+	XP    float64 `json:"xp"`             // to each enemy hero near its death
+	Mend  float64 `json:"mend,omitempty"` // turret: healing a second for its side's heroes within Range
 	Stats
 }
 
@@ -170,6 +171,11 @@ type Effect struct {
 	Reach       float64 `json:"reach,omitempty"`      // tiles further for basic attacks
 	Splash      float64 `json:"splash,omitempty"`     // share of each basic attack that hits those around the target too
 	Rebirth     float64 `json:"rebirth,omitempty"`    // dying uses it up instead, and leaves this share of health
+	Wind        float64 `json:"wind,omitempty"`       // each basic attack that hits adds this to AttackSpeed, up to Cap
+	Fuse        float64 `json:"fuse,omitempty"`       // when Dur is over it goes off: spell damage to the source's enemies within Blast of whoever has it
+	Store       float64 `json:"store,omitempty"`      // this share of the damage taken is added to Fuse, up to Cap
+	Cap         float64 `json:"cap,omitempty"`        // the most that Wind or Store fill up to
+	Blast       float64 `json:"blast,omitempty"`      // how far Fuse reaches
 }
 
 // Ability is one thing a hero casts.
@@ -202,6 +208,11 @@ type Ability struct {
 	Leave    float64 `json:"leave,omitempty"`    // dash: Foe and Friend are for those within this far of where it began, Pulses times
 	Catch    bool    `json:"catch,omitempty"`    // around: for Life, stops what enemies shoot into it, but for towers
 	Life     float64 `json:"life,omitempty"`     // trap: seconds it lies there for an enemy hero to come within Radius
+	Recoil   float64 `json:"recoil,omitempty"`   // a bolt throws the caster this far the other way
+	Carry    bool    `json:"carry,omitempty"`    // a dash takes enemies it hits along to its end
+	Tow      float64 `json:"tow,omitempty"`      // a dash takes allied heroes along who are this close when it begins
+
+	Summon *Summon `json:"summon,omitempty"` // area: puts units where it is aimed
 
 	Foe    []Effect `json:"foe,omitempty"`    // to enemies it reaches
 	Friend []Effect `json:"friend,omitempty"` // to allies it reaches, the caster too for area and around
@@ -263,8 +274,7 @@ type Hero struct {
 // once. Its shape is area or around; radius 0 reaches nobody but the caster.
 type Pickup struct {
 	Ability
-	Summon *Summon `json:"summon,omitempty"` // puts units where it is aimed
-	Home   bool    `json:"home,omitempty"`   // takes the caster to spawn
+	Home bool `json:"home,omitempty"` // takes the caster to spawn
 }
 
 // Summon is units that fight for whoever called them. A creep follows its
@@ -417,6 +427,14 @@ func (s *Set) Check() error {
 		if err := s.Heroes[i].check(r); err != nil {
 			return fmt.Errorf("hero %s: %w", s.Heroes[i].ID, err)
 		}
+		for _, a := range s.Heroes[i].all() {
+			if a.Summon != nil && a.Shape != "area" {
+				return fmt.Errorf("hero %s: %s summons, so it needs the shape area", s.Heroes[i].ID, a.ID)
+			}
+			if err := s.checkSummon(&a); err != nil {
+				return fmt.Errorf("hero %s: %s: %w", s.Heroes[i].ID, a.ID, err)
+			}
+		}
 	}
 	return nil
 }
@@ -431,14 +449,18 @@ func (s *Set) checkPickup(p *Pickup) error {
 	if len(p.Caster) > 0 && len(p.Foe)+len(p.Friend) > 0 {
 		return fmt.Errorf("it can't have caster beside foe or friend") // they would renew each other
 	}
-	if p.Summon == nil {
+	return s.checkSummon(&p.Ability)
+}
+
+func (s *Set) checkSummon(a *Ability) error {
+	if a.Summon == nil {
 		return nil
 	}
-	i := s.Unit(p.Summon.Unit)
+	i := s.Unit(a.Summon.Unit)
 	if i < 0 || s.Units[i].Kind != "creep" && s.Units[i].Kind != "turret" {
-		return fmt.Errorf("summons %q, which is neither a creep nor a turret", p.Summon.Unit)
+		return fmt.Errorf("summons %q, which is neither a creep nor a turret", a.Summon.Unit)
 	}
-	if p.Summon.Count < 1 || p.Summon.Count > 10 || p.Summon.Life <= 0 {
+	if a.Summon.Count < 1 || a.Summon.Count > 10 || a.Summon.Life <= 0 {
 		return fmt.Errorf("it needs a count from 1 to 10, and life")
 	}
 	return nil
@@ -446,6 +468,11 @@ func (s *Set) checkPickup(p *Pickup) error {
 
 var counts = map[string]bool{"damage": true, "spellDamage": true, "healing": true, "blocked": true,
 	"kills": true, "takedowns": true, "creeps": true, "basics": true, "casts": true}
+
+// all lists a hero's abilities, both ultimates too.
+func (h *Hero) all() []Ability {
+	return []Ability{h.Abilities[0], h.Abilities[1], h.Abilities[2], h.Ultimates[0].Ability, h.Ultimates[1].Ability}
+}
 
 func (h *Hero) check(r *Rules) error {
 	if h.Role != "tank" && h.Role != "support" && h.Role != "damage" {
@@ -460,7 +487,7 @@ func (h *Hero) check(r *Rules) error {
 			return fmt.Errorf("ability %d is %q, not %q", i+1, a.Kind, want[i])
 		}
 	}
-	for _, a := range []Ability{h.Abilities[0], h.Abilities[1], h.Abilities[2], h.Ultimates[0].Ability, h.Ultimates[1].Ability} {
+	for _, a := range h.all() {
 		switch a.Shape {
 		case "bolt", "area", "around", "unit", "dash":
 		case "trap":
@@ -478,6 +505,22 @@ func (h *Hero) check(r *Rules) error {
 		}
 		if (a.Shape == "bolt" || a.Shape == "dash" || a.Join) && a.Speed <= 0 {
 			return fmt.Errorf("ability %s needs speed", a.ID)
+		}
+		if a.Recoil > 0 && a.Shape != "bolt" || (a.Carry || a.Tow > 0) && a.Shape != "dash" {
+			return fmt.Errorf("%s: recoil is for bolts, carry and tow are for dashes", a.ID)
+		}
+		if a.Carry && (a.Land > 0 || a.Leave > 0) {
+			return fmt.Errorf("dash %s hits nobody on its way, so it can't carry them", a.ID)
+		}
+		for _, es := range [][]Effect{a.Foe, a.Friend, a.Caster} {
+			for _, e := range es {
+				if (e.Fuse > 0 || e.Store > 0) && (e.Blast <= 0 || e.Dur <= 0) {
+					return fmt.Errorf("%s: what goes off needs blast and dur", a.ID)
+				}
+				if (e.Wind > 0 || e.Store > 0) && (e.Cap <= 0 || e.Dur <= 0) || e.Wind > 0 && e.Store > 0 {
+					return fmt.Errorf("%s: wind or store, not both, need cap and dur", a.ID)
+				}
+			}
 		}
 	}
 	if len(h.Tiers) != len(r.ImproveLevels) {
@@ -525,6 +568,10 @@ func (a Ability) Clone() Ability {
 	a.Foe = append([]Effect(nil), a.Foe...)
 	a.Friend = append([]Effect(nil), a.Friend...)
 	a.Caster = append([]Effect(nil), a.Caster...)
+	if a.Summon != nil {
+		s := *a.Summon
+		a.Summon = &s
+	}
 	return a
 }
 
@@ -570,6 +617,15 @@ func (k *Kit) Apply(m Mod) error {
 				return fmt.Errorf("no %q in %q", part, m.Path)
 			}
 			v = v.Index(i)
+		case reflect.Pointer:
+			if v.IsNil() {
+				return fmt.Errorf("nothing at %q", m.Path)
+			}
+			f, ok := byTag(v.Elem(), part)
+			if !ok {
+				return fmt.Errorf("no %q in %q", part, m.Path)
+			}
+			v = f
 		default:
 			return fmt.Errorf("%q goes too deep", m.Path)
 		}

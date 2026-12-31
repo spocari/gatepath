@@ -1,0 +1,77 @@
+{
+	"id": "rivet",
+	"name": "Rivet",
+	"role": "damage",
+	"text": "A rivet gun on six legs. It isn't what it hits you with, it's what happens next.",
+	"model": "rivet",
+	"color": "ffb03c",
+	"size": 0.42,
+	"stats": {"health": 610, "regen": 2, "armor": 15, "ward": 14, "damage": 65, "range": 5.6, "every": 1.02, "windup": 0.22, "shot": 19, "speed": 3.75, "sight": 9},
+	"growth": {"health": 48, "regen": 0.2, "armor": 1.7, "ward": 1.2, "damage": 5, "every": 0.03},
+	"abilities": [
+		{"id": "hotrivet", "name": "Hot Rivet", "kind": "direct", "shape": "bolt",
+			"text": "Drive a rivet into an enemy. After 1.4 seconds it bursts, and hurts everyone close to them.",
+			"range": 8.5, "cooldown": 7, "windup": 0.2, "speed": 18, "radius": 0.4,
+			"foe": [{"damage": 30}, {"fuse": 100, "blast": 1.6, "dur": 1.4}]},
+		{"id": "windup", "name": "Wind Up", "kind": "support", "shape": "around",
+			"text": "For 6 seconds each basic attack that hits makes the next ones 12% faster, up to 80%.",
+			"range": 0, "cooldown": 13, "windup": 0, "radius": 0,
+			"caster": [{"attackSpeed": 0.1, "wind": 0.12, "cap": 0.8, "dur": 6}]},
+		{"id": "kickback", "name": "Kickback", "kind": "mobility", "shape": "bolt",
+			"text": "Fire a charge at close range that hurts and slows, and throws you back the other way.",
+			"range": 4, "cooldown": 13, "windup": 0, "speed": 18, "radius": 0.8, "pierce": true, "recoil": 4.5,
+			"foe": [{"damage": 65}, {"slow": 0.3, "dur": 1.2}]}
+	],
+	"tiers": [
+		[
+			{"id": "r1a", "name": "Long Barrel", "text": "Hot Rivet flies faster and 1.5 tiles further.",
+				"mods": [{"slot": 0, "path": "range", "add": 1.5}, {"slot": 0, "path": "speed", "add": 3}]},
+			{"id": "r1b", "name": "Piecework", "text": "Quest: finish off 30 creeps. Until then basic attacks do 4 more damage.",
+				"mods": [{"slot": -1, "path": "damage", "add": 4}],
+				"quest": {"count": "creeps", "goal": 30, "text": "Another 12.",
+					"mods": [{"slot": -1, "path": "damage", "add": 12}]}},
+			{"id": "r1c", "name": "Double Charge", "text": "Kickback throws you 1.5 tiles further.",
+				"mods": [{"slot": 2, "path": "recoil", "add": 1.5}]}
+		],
+		[
+			{"id": "r2a", "name": "Swarf", "text": "Hot Rivet bursts 0.7 tiles wider.",
+				"mods": [{"slot": 0, "path": "foe.1.blast", "add": 0.7}]},
+			{"id": "r2b", "name": "Tight Spring", "text": "Wind Up winds 6% more with each hit.",
+				"mods": [{"slot": 1, "path": "caster.0.wind", "add": 0.06}]},
+			{"id": "r2c", "name": "Loose Screws", "text": "Kickback does 50 more damage.",
+				"mods": [{"slot": 2, "path": "foe.0.damage", "add": 50}]}
+		],
+		[
+			{"id": "r3a", "name": "White Hot", "text": "Hot Rivet bursts for 45 more.",
+				"mods": [{"slot": 0, "path": "foe.1.fuse", "add": 45}]},
+			{"id": "r3b", "name": "Oiled Joints", "text": "You are 20% faster on your feet during Wind Up.",
+				"mods": [{"slot": 1, "path": "caster.0.haste", "add": 0.2}]},
+			{"id": "r3c", "name": "Quick Load", "text": "Kickback has 4 seconds less cooldown.",
+				"mods": [{"slot": 2, "path": "cooldown", "add": -4}]}
+		],
+		[
+			{"id": "r4a", "name": "Spare Rivets", "text": "Hot Rivet has 2 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -2}]},
+			{"id": "r4b", "name": "Eight-Day Spring", "text": "Wind Up lasts 2.5 seconds longer.",
+				"mods": [{"slot": 1, "path": "caster.0.dur", "add": 2.5}]},
+			{"id": "r4c", "name": "Copper Bottom", "text": "180 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 180}]}
+		]
+	],
+	"ultimates": [
+		{"id": "keg", "name": "Keg", "kind": "ultimate", "shape": "bolt",
+			"text": "Nail a powder keg to an enemy. It slows them, and after 2 seconds it takes everyone around along.",
+			"range": 11, "cooldown": 65, "windup": 0.4, "speed": 14, "radius": 0.6,
+			"foe": [{"damage": 60}, {"slow": 0.35, "fuse": 190, "blast": 3, "dur": 2}],
+			"final": {"id": "rfa", "name": "Bigger Keg", "text": "Keg bursts for 70 more, a tile wider.",
+				"mods": [{"slot": 3, "path": "foe.1.fuse", "add": 70}, {"slot": 3, "path": "foe.1.blast", "add": 1}]}},
+		{"id": "overwound", "name": "Overwound", "kind": "ultimate", "shape": "around",
+			"text": "For 8 seconds you attack 30% faster and wind up another 12% with each hit, up to 120%. Hits add spell damage.",
+			"range": 0, "cooldown": 60, "windup": 0, "radius": 0,
+			"caster": [{"attackSpeed": 0.3, "wind": 0.12, "cap": 1.2, "onHit": 12, "dur": 8}],
+			"final": {"id": "rfb", "name": "Perpetual Motion", "text": "Overwound makes you 20% faster on your feet and heals you for 14% of what basic attacks do.",
+				"mods": [{"slot": 3, "path": "caster.0.vamp", "add": 0.14}, {"slot": 3, "path": "caster.0.haste", "add": 0.2}]}}
+	],
+	"feature": {"id": "rfc", "name": "Heavy Gauge", "text": "Basic attacks always do 14 more damage and reach half a tile further.",
+		"mods": [{"slot": -1, "path": "damage", "add": 14}, {"slot": -1, "path": "range", "add": 0.5}]}
+}

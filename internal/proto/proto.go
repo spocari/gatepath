@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 12
+const Version = 13
 
 // Message types.
 const (

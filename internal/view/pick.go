@@ -99,16 +99,16 @@ func byRole(set *data.Set) []*data.Hero {
 
 // layCards puts the heroes in rows.
 func (h *home) layCards(w int) {
-	per, high := 3, 104
-	if h.flat() {
-		per = len(h.cards)
-	} else { // as high as leaves room for all the rest
-		rows, rest := (len(h.cards)+per-1)/per, 300
-		if h.skill >= 0 { // what it does takes some lines
-			rest = 362
-		}
-		high = min(high, max(44, (h.a.h-h.a.top-h.a.bottom-rest)/rows-6))
+	per, rest := 3, 300
+	if h.flat() { // two of each role side by side
+		per, rest = 6, 260
 	}
+	if h.skill >= 0 { // what it does takes some lines
+		rest += 62
+	}
+	// As high as leaves room for all the rest.
+	rows := (len(h.cards) + per - 1) / per
+	high := min(104, max(44, (h.a.h-h.a.top-h.a.bottom-rest)/rows-6))
 	e := h.doc.ByID("heroes")
 	if k := fmt.Sprint(per); e.Attr("data-per") != k {
 		e.Clear()

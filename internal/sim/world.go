@@ -74,6 +74,10 @@ type Unit struct {
 
 	Owner uint16  // the hero who summoned it, 0 for the rest
 	life  float64 // summoned: seconds left
+	from  int     // summoned: the slot that did, as in Blow
+	mend  float64 // healing a second for its side's heroes in reach
+
+	hauler uint16 // the hero whose dash is taking it along
 
 	Hero *HeroState // for heroes
 }
@@ -428,7 +432,11 @@ func (w *World) tickUnit(u *Unit) {
 		return
 	}
 	keep := u.Buffs[:0]
+	var off []Buff
 	for _, b := range u.Buffs {
+		if b.Left <= 0 && b.Fuse > 0 {
+			off = append(off, b)
+		}
 		if b.Left > 0 && (b.Shield > 0 || !b.OnlyShield()) {
 			keep = append(keep, b)
 		}
@@ -439,6 +447,9 @@ func (w *World) tickUnit(u *Unit) {
 	u.HP = min(u.Stats.Health, u.HP+u.Stats.Regen*dt)
 	for t := range u.revealed {
 		u.revealed[t] = max(0, u.revealed[t]-dt)
+	}
+	for i := range off { // last: it may be the end of the unit
+		w.goOff(u, &off[i])
 	}
 }
 

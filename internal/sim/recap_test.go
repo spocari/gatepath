@@ -102,7 +102,7 @@ func TestRecapSources(t *testing.T) {
 	me, foe := w.Heroes[0], w.Heroes[1]
 	for i := range w.Data.Pickups {
 		if s := w.Data.Pickups[i].Summon; s != nil {
-			w.summon(foe, s, foe.Pos())
+			w.summon(foe, s, foe.Pos(), HeldSlot+i, 1)
 			u := w.Units[len(w.Units)-1]
 			w.damage(u, me, 1, basic)
 			if b := me.Hero.blows[len(me.Hero.blows)-1]; b.Seat != 1 || b.How != HeldSlot+i {

@@ -331,6 +331,158 @@ func units() []stack {
 				g.ball(a, -1.4, k*(5+w*1.3), 8+b+w*1.2, 2.4, 1.2+w*0.4, 1.8)
 			}
 		}))
+		brass, copper := hex(0xd0a24a), hex(0xb8683c)
+		// A locomotive: long and low, with wheels for feet.
+		out = append(out, animated("kettle"+s.suffix, 26, 28, func(g *grid, p pose) {
+			b, iron := p.bob*0.6, hex(0x4a505c)
+			x0 := 2 * p.strike // it butts with the whole of itself
+			for _, k := range []float64{-1, 1} {
+				for i, x := range []float64{-7, 0.5} {
+					r := 4.2 - 0.8*float64(i)
+					g.fill(d, func(px, py, z float64) bool {
+						return math.Abs(py-6.4*k) <= 1.2 && math.Hypot(px-x-x0, z-r) <= r
+					})
+					g.box(brass, x+x0, 7.4*k, 1.6, 1.6, r-1, r+1)
+				}
+				t := 1.6 * p.stride * k // the rod that turns them
+				g.box(steel, -3+x0+t, 8.4*k, 9, 1.2, 3.4+t*0.5, 4.8+t*0.5)
+			}
+			g.box(iron, -1.5+x0, 0, 19, 7, 4, 6.4+b)
+			g.fill(iron.mul(1.25), func(px, py, z float64) bool { // the boiler
+				return px > -5+x0 && px < 8+x0 && math.Hypot(py, z-9.8-b) <= 4
+			})
+			for _, x := range []float64{-2.5, 2.5, 7.5} {
+				g.fill(brass, func(px, py, z float64) bool {
+					return math.Abs(px-x-x0) <= 0.7 && math.Hypot(py, z-9.8-b) <= 4.5
+				})
+			}
+			g.fill(dark, func(px, py, z float64) bool { // its face, with a fire behind
+				return math.Abs(px-8.6-x0) <= 0.6 && math.Hypot(py, z-9.8-b) <= 3.4
+			})
+			for _, y := range []float64{-1.8, 1.8} {
+				g.box(glow, 9.6+x0, y, 1, 1.6, 10+b, 12+b)
+			}
+			g.box(fire, 9.6+x0, 0, 1, 3.6, 7+b, 8+b)
+			for i := range 4 { // the cowcatcher
+				t := float64(i)
+				g.box(a, 8.6+x0+t*0.9, 0, 1.2, 11-t*2, 0.5, 5.6-t*1.2)
+			}
+			g.cone(iron, 5+x0, 0, 1.6, 1.6, 13+b, 20+b) // the funnel
+			g.cone(a, 5+x0, 0, 2, 5.6, 19+b, 25+b)
+			g.cone(dark, 5+x0, 0, 4, 4, 24+b, 25+b)
+			g.ball(brass, -0.5+x0, 0, 14+b, 2, 2, 2)
+			g.box(d, -8+x0, 0, 7, 9, 5+b, 8+b) // coal, where others have a cab
+			g.box(a, -8+x0, 0, 8.4, 10.6, 7+b, 9+b)
+			g.ball(hex(0x2a2320), -8+x0, 0, 9+b, 3.4, 4.2, 2)
+			if p.strike > 0.5 {
+				g.ball(bone, 5+x0, 0, 26+b, 3, 3, 1.8)
+			}
+		}))
+		// Six bent legs around a gun longer than all the rest.
+		out = append(out, animated("rivet"+s.suffix, 26, 23, func(g *grid, p pose) {
+			b := p.bob
+			for _, k := range []float64{-1, 1} {
+				for i := range 3 {
+					t := (0.55 + 0.52*float64(i)) * k // from ahead to behind
+					step := p.stride * k * float64(1-2*(i%2))
+					sin, cos := math.Sincos(t + 0.16*step)
+					for j := range 13 {
+						u := float64(j) / 12
+						r := 3 + 8.6*u
+						z := 6 + b*(1-u) + 5*math.Sin(u*math.Pi*0.9)*(1-0.25*u) - 5.4*u*u
+						c := copper
+						if j > 8 {
+							c = dark
+						} else if j == 5 || j == 6 {
+							c = a // the knees
+						}
+						g.box(c, r*cos-1, r*sin, 1.9, 1.9, max(0, z-0.9), z+0.9)
+					}
+				}
+			}
+			g.ball(brass, -1.5, 0, 8+b, 4.4, 4.4, 3)
+			g.cone(a, -1.5, 0, 3.8, 3, 10+b, 13+b)
+			back := -3.5 * p.strike * p.strike
+			g.fill(steel.mul(0.9), func(x, y, z float64) bool { // the barrel
+				return x > -2+back && x < 11.5+back && math.Hypot(y, z-15-b) <= 1.7
+			})
+			g.fill(brass, func(x, y, z float64) bool {
+				return math.Abs(x-4.5-back) <= 1 && math.Hypot(y, z-15-b) <= 2.5
+			})
+			g.fill(dark, func(x, y, z float64) bool {
+				return x > 10+back && x < 12+back && math.Hypot(y, z-15-b) <= 2.4
+			})
+			g.fill(d, func(x, y, z float64) bool { // a drum of rivets
+				return x > -4.5+back && x < 0.5+back && math.Hypot(y, z-15-b) <= 4.4
+			})
+			g.fill(a, func(x, y, z float64) bool {
+				return x > -2.8+back && x < -1.2+back && math.Hypot(y, z-15-b) <= 5
+			})
+			g.box(glow, 1.4+back, -2.6, 1.4, 1.4, 16+b, 17.4+b) // an eye on each side of it
+			g.box(glow, 1.4+back, 2.6, 1.4, 1.4, 16+b, 17.4+b)
+			if p.strike > 0.2 && p.strike < 0.5 {
+				g.ball(fire, 12, 0, 15+b, 1.4, 2.6, 2.6)
+			}
+		}))
+		// A balloon with a basket hung well under it, off the ground.
+		out = append(out, animated("gimbal"+s.suffix, 26, 30, func(g *grid, p pose) {
+			b := 1.4 * p.bob
+			tip := 1.6*math.Abs(p.stride) + 2.4*p.strike // leaning into it
+			top, cloth := 21.6+b, hex(0xf1e6cc)
+			at := func(x, y, z float64) float64 {
+				x = (x - tip*0.4) / 11
+				r := 1 - x*x
+				if r <= 0 {
+					return 9
+				}
+				return math.Hypot(y, z-top) / (5.9 * math.Pow(r, 0.42))
+			}
+			g.fill(cloth, func(x, y, z float64) bool { return at(x, y, z) <= 1 })
+			g.fill(a, func(x, y, z float64) bool { // in stripes from end to end
+				return at(x, y, z) <= 1 && int(math.Floor((math.Atan2(y, z-top)+math.Pi)/(math.Pi/5)))%2 == 0
+			})
+			g.fill(brass, func(x, y, z float64) bool { return at(x, y, z) <= 1 && math.Abs(x-tip*0.4) < 0.8 })
+			g.box(d, -10, 0, 4.4, 1.2, top-5.5, top+5.5) // the fins
+			g.box(d, -10, 0, 4.4, 11, top-0.6, top+0.6)
+			for _, y := range []float64{-2.2, 2.2} {
+				for _, x := range []float64{-2.4, 2.8} {
+					g.box(dark, x+tip*0.2, y, 0.9, 0.9, 9+b, 17+b)
+				}
+			}
+			g.box(wood, 0.2, 0, 8.4, 5.6, 5+b, 9+b)
+			g.box(d, 0.2, 0, 9, 6.2, 8+b, 9.4+b)
+			g.box(copper, -5, 0, 2.4, 2.4, 6+b, 8+b) // the engine and its screw
+			if p.stride == 0 {
+				g.box(steel, -6.8, 0, 1, 8, 6.4+b, 7.6+b)
+			} else {
+				g.box(steel, -6.8, 0, 1, 1.2, 3+b, 11+b)
+			}
+			g.ball(skin, 1.4, 0, 11+b, 1.9, 1.9, 1.9) // somebody at the helm
+			g.box(brass, 3, 0, 1, 3.4, 11+b, 12.2+b)
+			g.box(dark, 1, 0, 3, 3.6, 12.4+b, 13.4+b)
+			g.box(steel, 4.6+5*p.strike, 2.2, 5, 1.2, 8+b, 9.2+b) // a spanner over the side
+			g.box(steel, 7+5*p.strike, 2.2, 1.4, 3, 7.6+b, 9.6+b)
+		}))
+		out = append(out, animated("automaton"+s.suffix, 26, 24, func(g *grid, p pose) {
+			b := p.bob * 0.7
+			g.box(dark, 2.4*p.stride, -3, 4.6, 3.8, 0, 2)
+			g.box(dark, -2.4*p.stride, 3, 4.6, 3.8, 0, 2)
+			g.box(steel, 2*p.stride, -3, 2, 2, 2, 7)
+			g.box(steel, -2*p.stride, 3, 2, 2, 2, 7)
+			g.cone(copper, 0, 0, 4.6, 6, 6+b, 11+b)
+			g.cone(brass, 0, 0, 6, 5, 11+b, 16+b)
+			g.cone(a, 0, 0, 6.3, 6.3, 10.4+b, 12.2+b)
+			g.fill(dark, func(x, y, z float64) bool { return x > 4.6 && x < 6 && math.Hypot(y, z-14-b) < 2 })
+			g.box(fire, 6, 0, 1, 1.6, 13.4+b, 14.6+b)
+			g.cone(a, 0.5, 0, 3.2, 2, 16+b, 20+b)
+			g.box(glow, 3.2, -1.1, 1, 1, 17+b, 18.2+b)
+			g.box(glow, 3.2, 1.1, 1, 1, 17+b, 18.2+b)
+			g.cone(dark, -4, 0, 1.2, 1.6, 15+b, 22+b) // a pipe at its back
+			g.box(steel, 0, -6.6, 2, 2, 10+b, 15+b)
+			g.box(steel, 0, 6.6, 2, 2, 10+b, 15+b)
+			g.ball(copper, 1.5+6*p.strike-1.5*p.stride, -7.6, 7+b+3*p.strike, 3, 2.6, 3)
+			g.ball(copper, 1.5+1.5*p.stride, 7.6, 7+b, 3, 2.6, 3)
+		}))
 		out = append(out, animated("blade"+s.suffix, 26, 16, func(g *grid, p pose) {
 			b := p.bob * 0.7
 			g.box(dark, 1.6*p.stride, -2, 2.4, 2, 0, 3)
@@ -425,6 +577,47 @@ func works() []stack {
 			g.cone(stone, 0, 0, 7, 8.5, 12, 18)
 			g.cone(d, 0, 0, 9, 9, 18, 20)
 			crystal(g, 20, 5, 13)
+		}))
+		brass, copper := hex(0xd0a24a), hex(0xb8683c)
+		out = append(out, still("popgun"+s.suffix, n, 28, func(g *grid) {
+			for i := range 3 {
+				t := float64(i)*math.Pi*2/3 + 0.5
+				for k := range 6 {
+					r := 10 - float64(k)*1.5
+					g.box(dark, r*math.Cos(t), r*math.Sin(t), 2.8, 2.8, float64(k)*1.6, float64(k)*1.6+2.6)
+				}
+			}
+			g.cone(d, 0, 0, 5, 5, 8, 11)
+			g.ball(a, 0, 0, 16, 7, 7, 6)
+			g.cone(brass, 0, 0, 7.4, 7.4, 15, 16.6)
+			for i := range 4 { // a mouth every way: it never turns
+				t := float64(i)*math.Pi/2 + 0.3
+				for k := range 5 {
+					r := 6 + float64(k)*1.5
+					g.box(copper, r*math.Cos(t), r*math.Sin(t), 3, 3, 16.6, 19.6)
+				}
+				g.box(dark, 13*math.Cos(t), 13*math.Sin(t), 2.6, 2.6, 16.4, 19.8)
+			}
+			g.cone(brass, 0, 0, 2.4, 0.6, 21, 26)
+		}))
+		out = append(out, still("pump"+s.suffix, n, 34, func(g *grid) {
+			g.cone(dark, 0, 0, 11, 10, 0, 3)
+			g.cone(hex(0x7ee0b0), 0, 0, 8, 8, 3, 4) // what it pumps
+			g.cone(a, 0, 0, 4.6, 4, 3, 20)
+			g.cone(brass, 0, 0, 5.4, 5.4, 9, 11)
+			g.cone(brass, 0, 0, 5.2, 5.2, 18, 20)
+			g.cone(d, 0, 0, 4.4, 1.2, 20, 26)
+			g.box(copper, 7, 0, 8, 3, 13, 16) // the spout
+			g.box(copper, 10, 0, 3, 3, 10, 14)
+			for k := range 9 { // the handle
+				t := float64(k)
+				g.box(dark, -3-t*1.3, 0, 2.4, 2.4, 22-t*0.5, 24.4-t*0.5)
+			}
+			g.ball(a.mul(1.1), -15, 0, 18.6, 2.4, 2.4, 2.4)
+			g.box(hex(0xe8fff0), 0, 4.6, 6, 1.6, 13.4, 15) // a cross on each side
+			g.box(hex(0xe8fff0), 0, 4.6, 1.8, 1.6, 11.4, 17)
+			g.box(hex(0xe8fff0), 0, -4.6, 6, 1.6, 13.4, 15)
+			g.box(hex(0xe8fff0), 0, -4.6, 1.8, 1.6, 11.4, 17)
 		}))
 		out = append(out, still("ward"+s.suffix, n, 40, func(g *grid) {
 			g.cone(dark, 0, 0, 11, 9, 0, 3)

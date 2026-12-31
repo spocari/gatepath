@@ -127,7 +127,7 @@ Defaults:
 | No mana: cooldowns only | | |
 | The same hero can be picked twice in a team | | lobby |
 
-Three heroes for each role ship:
+Four heroes for each role ship:
 
 | Hero | Role | Direct | Support | Mobility | Ultimates |
 |---|---|---|---|---|---|
@@ -140,6 +140,9 @@ Three heroes for each role ship:
 | Hasp | tank | Grapnel | Portcullis | Gatecrash | All Hands, Iron Keep |
 | Hail | damage | Hailstone | Thin Air | Black Ice | Cold Front, Shatter |
 | Lark | support | Lullaby | Rise and Shine | Change Places | Daybreak, Lie-In |
+| Kettle | tank | Scald | Head of Steam | Cowcatcher | Blow-Off, Through Train |
+| Rivet | damage | Hot Rivet | Wind Up | Kickback | Keg, Overwound |
+| Gimbal | support | Popgun | Pump | Cast Off | Automaton, Tailwind |
 
 The second three each do what nobody in the first does. Tarn pulls enemies
 in, sends basic attacks back and can't be killed for a while. Gloam goes
@@ -162,15 +165,32 @@ The third three add more of their own:
   harmful on an ally, shortens cooldowns, changes places with an ally, and can
   heal the whole team wherever it is.
 
+The fourth three are of steam and clockwork:
+
+- **Kettle** is a locomotive. Under pressure it keeps a share of the damage it
+  takes, up to a limit, and lets it off at enemies around it when the time is
+  up; walking away from it in time is the answer. It has to live to do so. Its
+  charge takes everyone it hits along to the end. Those carried can't act, and
+  are left behind at a wall, a cliff or a gate shut to them.
+- **Rivet** hits late: what it nails to an enemy goes off after a moment and
+  hurts those around too, so the one who has it does well to leave the others.
+  Ending what is harmful takes it out. Each basic attack that hits winds the
+  next ones up, and its way out is the kick of a shot fired the other way. Tapped
+  while walking with no enemy near, that throws it the way it walks.
+- **Gimbal** builds: a gun, a pump that heals, a machine that fights. All of
+  them can be broken, grow with Gimbal's level, and count as Gimbal's for kills,
+  damage and healing. It takes allies next to it along over walls; like Hasp's
+  hook, that doesn't ask them first. Bots do it only to get somebody hurt out.
+
 A hero is a JSON file, a voxel model and a few icons. Abilities are built
 from six shapes (bolt, area, around, unit, dash, trap) and a list of effects
 (damage, missing, heal, push, shield, stun, root, silence, taunt, slow, haste,
 mitigate, vulnerable, healCut, vamp, spellVamp, attackSpeed, power, spellPower, onHit,
 regen, burn, share, thorns, hide, undying, rebirth, reel, slam, sleep, cleanse,
-hurry, reach, splash). A bolt can come `back`, `bounce`, go `through` walls or
-grow with how `far` it flew; a unit spell can take more `hops`, `join` its
+hurry, reach, splash, wind, fuse, store). A bolt can come `back`, `bounce`, go `through` walls or
+grow with how `far` it flew, and `recoil` on its caster; a unit spell can take more `hops`, `join` its
 caster to an ally or `swap` the two; a dash can `leave` something where it
-began; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
+began, `carry` enemies along or `tow` allies; an area can `summon` units; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
 
 ### How heroes look
@@ -182,9 +202,10 @@ apart by outline, before colour or face:
 - **The body says who.** Each hero has a body plan nobody else has, not another
   outfit on the same one: Basalt goes on all fours, Tarn is a curling wave, Hasp
   an open gate, Gloam crouches under a crescent, Hail holds a boulder up, Cinder is
-  all arms and legs, Wick a candle in its dish, Sorrel a flower in its pot, and Lark
-  is a bird. A new hero starts from a shape that isn't taken: long, hollow, leaning,
-  many-legged, floating, lopsided.
+  all arms and legs, Wick a candle in its dish, Sorrel a flower in its pot, Lark
+  is a bird, Kettle a locomotive, Rivet a gun on six legs, and Gimbal hangs under a
+  balloon. A new hero starts from a shape that isn't taken: hollow, leaning,
+  stacked, winding, lopsided.
 - **One thing sticks out** that belongs to what they do: a hook, a flame, a stone.
 - **The side's colour** is on every side of them, but never in the same place for
   all: shoulders on everyone would make them one again.
@@ -663,7 +684,7 @@ sign-in form.
   blows in the 5 seconds before it (`recapTime`), as high as its damage, the killing one last. Under a bar is
   what it was and who did it; over them all the damage and the seconds it
   took. A burn is one blow, counted from those 5 seconds on, and a summoned unit's are its
-  hero's, under the pickup's icon. It names whoever did
+  hero's, under the icon of the pickup or ability that called it. It names whoever did
   damage, hidden or not, by choice: the one thing told of enemies the
   team can't see, besides who killed whom. It doesn't say where they are, and
   only the player who died is told.
@@ -709,7 +730,7 @@ browsers and two Java classes do it for Android.
 - The Android app has been compiled and tried only in parts: its Go code
   against a simulated phone, its Java code against stand-ins for Android's
   classes. It hasn't run on a phone yet.
-- Three maps, nine heroes, one song.
+- Three maps, twelve heroes, one song.
 - Replays show one team's view, and only in the version they were made with.
 - No chat or spectators, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.
@@ -720,10 +741,11 @@ browsers and two Java classes do it for Android.
   grow by 15% a minute, not 10%. Heroes' damage was left alone on purpose: no one
   cast should beat a hero at full health, let alone a team. The most one can do is
   67%, by a whole Cinderfall with its last upgrade on a Cinder of level 12 who
-  stays in it. In 840 matches, half on Twin Roads and half on High Moor, each
-  hero won between 46% and 55%, and the sides 421 and 419; that was before
-  pickups, longer respawns and weaker structures. How heroes fare
-  between people is not known yet.
+  stays in it. In 1200 matches, 400 on each map, each hero won between 44%
+  (Wick, Gloam) and 59% (Hail), the three newest between 49% and 54%. Team 1 won
+  634 of them, and 626 of 1200 between two teams of Basalt, Cinder and Wick: it may
+  have it a little easier, but that is still within chance. How heroes fare between
+  people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms, parties
   and the queue (ratings, accounts and friends are kept), and it can't be spread over several machines.
 

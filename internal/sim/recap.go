@@ -61,16 +61,6 @@ func (w *World) slotOf(src *Unit, tag uint8) int {
 	return slot
 }
 
-// summoner is the slot of the pickup that calls units of a kind.
-func (w *World) summoner(unit int) int {
-	for i := range w.Data.Pickups {
-		if s := w.Data.Pickups[i].Summon; s != nil && s.Unit == w.Data.Units[unit].ID {
-			return HeldSlot + i
-		}
-	}
-	return BlowBasic
-}
-
 // remember keeps a blow for the recap of the hero's death.
 func (w *World) remember(src, u *Unit, amount float64, c cause) {
 	b := Blow{Seat: -1, Unit: c.unit}
@@ -94,8 +84,8 @@ func (w *World) remember(src, u *Unit, amount float64, c cause) {
 		}
 		if by.Hero != nil {
 			b.Seat, b.Unit = by.Hero.Seat, -1
-			if by != src { // named after the pickup that called it
-				b.How = w.summoner(src.Type)
+			if by != src { // named after what called it
+				b.How = src.from
 			}
 		} else {
 			b.Unit = src.Type

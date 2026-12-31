@@ -720,7 +720,7 @@ func (m *matchScene) castAt(slot int, at nav.Vec) {
 		}
 	}
 	m.c.Cast(slot, at, target)
-	if m.order.Kind == nav.Point && a.Shape == "dash" {
+	if m.order.Kind == nav.Point && (a.Shape == "dash" || a.Recoil > 0) {
 		m.order = nav.Order{}
 	}
 }
@@ -778,6 +778,9 @@ func (m *matchScene) quick(slot int) nav.Vec {
 		if worst != nil {
 			return worst.Pos
 		}
+		if a.Summon != nil { // of use where one stands oneself
+			return me
+		}
 	}
 	if a.Shape != "dash" && !a.Join && !a.Swap {
 		if u := m.nearest(r, m.enemy); u != nil {
@@ -785,6 +788,9 @@ func (m *matchScene) quick(slot int) nav.Vec {
 		}
 	}
 	if m.order.Kind == nav.Dir {
+		if a.Recoil > 0 { // that way is where it throws the hero
+			return me.Sub(m.order.At.Mul(a.Range))
+		}
 		return me.Add(m.order.At.Mul(a.Range))
 	}
 	if u := m.unit(m.me()); u != nil {
@@ -827,6 +833,9 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 	switch a.Shape {
 	case "bolt", "dash":
 		w := max(a.Radius, 0.3)
+		if a.Tow > 0 { // whom it takes along
+			m.cam.circle(dst, ring, me, a.Tow, line)
+		}
 		if a.Leap {
 			m.cam.circle(dst, ring, me, a.Range, col)
 			m.cam.circle(dst, disc, at, max(a.Land, 0.5), col)
@@ -834,6 +843,11 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 			return
 		}
 		m.path(me, d.Norm().Mul(a.Range), a, func(from, d nav.Vec) { m.cam.strip(dst, from, d, w, col) })
+		if a.Recoil > 0 { // where it throws the hero
+			back := d.Norm().Mul(-a.Recoil)
+			m.cam.strip(dst, me, back, 0.12, line)
+			m.cam.circle(dst, ring, me.Add(back), m.c.Hero.Size, line)
+		}
 		if a.Leave > 0 {
 			m.cam.circle(dst, disc, me, a.Leave, col)
 			m.cam.circle(dst, ring, me, a.Leave, line)
@@ -849,6 +863,11 @@ func (m *matchScene) drawAim(dst *ebiten.Image) {
 		r := max(a.Radius, 0.5)
 		m.cam.circle(dst, disc, at, r, col)
 		m.cam.circle(dst, ring, at, r, line)
+		if s := a.Summon; s != nil {
+			if u := &m.c.Set.Units[m.c.Set.Unit(s.Unit)]; u.Kind == "turret" && u.Range > r { // how far it will shoot
+				m.cam.circle(dst, ring, at, u.Range, col)
+			}
+		}
 	case "around":
 		if a.Radius > 100 { // everyone, wherever they are
 			for i := range m.units {
@@ -1156,8 +1175,15 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 		if u.Kind == uint8(sim.Core) && last != nil && last.Exposed>>u.Team&1 == 0 {
 			cam.circle(dst, ring, u.Pos, 2, color.NRGBA{200, 220, 255, 120}) // shielded
 		}
+		if u.Kind == uint8(sim.Turret) && c.Set.Units[u.Type].Mend > 0 { // where it heals
+			r := c.Set.Units[u.Type].Range
+			t := math.Mod(float64(m.ticks)/60, 1)
+			cam.circle(dst, disc, u.Pos, r, fade(healCol, 0.12))
+			cam.circle(dst, ring, u.Pos, r, fade(m.sideCol(u.Team), 0.8))
+			cam.circle(dst, ring, u.Pos, r*t, fade(healCol, 0.7*(1-t)))
+		}
 		// The reach of an enemy tower shows when the hero comes near it.
-		if (u.Kind == uint8(sim.Tower) || u.Kind == uint8(sim.Defender) || u.Kind == uint8(sim.Turret)) && int(u.Team) != c.Team {
+		if (u.Kind == uint8(sim.Tower) || u.Kind == uint8(sim.Defender) || u.Kind == uint8(sim.Turret) && c.Set.Units[u.Type].Mend == 0) && int(u.Team) != c.Team {
 			r := c.Set.Units[u.Type].Range + c.Hero.Size
 			if d := u.Pos.Dist(c.Me()); d < r+2.5 {
 				cam.circle(dst, ring, u.Pos, r, color.NRGBA{255, 110, 80, uint8(150 * min(1, (r+2.5-d)/2))})
@@ -1389,6 +1415,17 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 			vector.FillRect(dst, float32(px)-1, float32(py)-1, 3, 3, fade(goldCol, 1-t*0.6), false)
 		}
 	}
+	if u.Flags&sim.FlagFuse != 0 { // puffs of steam and a red light
+		for i := range 4 {
+			t := math.Mod(float64(m.ticks)/26+float64(i)/4, 1)
+			a := float64(i)*1.9 + 0.7
+			px, py := x+math.Cos(a)*cam.tile*(0.25+0.35*t), y-cam.tile*(0.7+0.9*t)
+			vector.FillCircle(dst, float32(px), float32(py), float32(2+4*t), fade(steamCol, 0.75*(1-t)), false)
+		}
+		if m.ticks/8%2 == 0 {
+			vector.FillCircle(dst, float32(x), float32(y-cam.tile*0.75), 3, painCol, false)
+		}
+	}
 	if u.Flags&sim.FlagSleep != 0 {
 		for i := range 2 {
 			t := math.Mod(float64(m.ticks)/70+float64(i)*0.5, 1)
@@ -1396,6 +1433,9 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		}
 	}
 }
+
+// steamCol is what comes off somebody with something about to go off on them.
+var steamCol = color.RGBA{236, 232, 222, 255}
 
 func btoi(b bool) int {
 	if b {
@@ -1514,7 +1554,7 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 		col color.RGBA
 	}{{sim.FlagSlow, color.RGBA{120, 190, 255, 255}}, {sim.FlagRoot, color.RGBA{150, 110, 70, 255}}, {sim.FlagHaste, color.RGBA{180, 255, 180, 255}},
 		{sim.FlagGuard, color.RGBA{220, 220, 230, 255}}, {sim.FlagWeak, painCol}, {sim.FlagRage, color.RGBA{255, 170, 60, 255}}, {sim.FlagLinked, color.RGBA{255, 236, 150, 255}},
-		{sim.FlagSilence, color.RGBA{190, 120, 255, 255}}, {sim.FlagThorns, color.RGBA{90, 210, 200, 255}}, {sim.FlagSaved, color.RGBA{150, 255, 150, 255}}}
+		{sim.FlagSilence, color.RGBA{190, 120, 255, 255}}, {sim.FlagThorns, color.RGBA{90, 210, 200, 255}}, {sim.FlagSaved, color.RGBA{150, 255, 150, 255}}, {sim.FlagFuse, steamCol}}
 	k = 0
 	for _, i := range icons {
 		if u.Flags&i.f != 0 {

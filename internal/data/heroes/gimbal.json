@@ -1,0 +1,80 @@
+{
+	"id": "gimbal",
+	"name": "Gimbal",
+	"role": "support",
+	"text": "A small airship with a big toolbox. Leaves something useful wherever it has been.",
+	"model": "gimbal",
+	"color": "7fe0c0",
+	"size": 0.44,
+	"stats": {"health": 600, "regen": 2.6, "armor": 15, "ward": 18, "damage": 40, "range": 5.2, "every": 1.2, "windup": 0.28, "shot": 14, "speed": 3.8, "sight": 9.5},
+	"growth": {"health": 51, "regen": 0.28, "armor": 1.9, "ward": 1.9, "damage": 2.7, "every": 0.015},
+	"abilities": [
+		{"id": "popgun", "name": "Popgun", "kind": "direct", "shape": "area",
+			"text": "Drop a small gun. It hurts enemies where it lands and shoots at them for 7 seconds, unless they break it.",
+			"range": 6, "cooldown": 10, "windup": 0.2, "radius": 1.4,
+			"foe": [{"damage": 50}],
+			"summon": {"unit": "popgun", "count": 1, "life": 7}},
+		{"id": "pump", "name": "Pump", "kind": "support", "shape": "area",
+			"text": "Set up a pump. It heals you and allies there at once, and for 6 seconds those who stay by it, unless enemies break it.",
+			"range": 6, "cooldown": 12, "windup": 0.15, "radius": 2.6,
+			"friend": [{"heal": 46}],
+			"summon": {"unit": "pump", "count": 1, "life": 6}},
+		{"id": "castoff", "name": "Cast Off", "kind": "mobility", "shape": "dash",
+			"text": "Fly off over walls and cliffs, and take allies next to you along. All who land get a shield.",
+			"range": 6, "cooldown": 16, "windup": 0.15, "speed": 10, "leap": true, "tow": 1.6, "land": 2,
+			"friend": [{"shield": 70, "dur": 3}]}
+	],
+	"tiers": [
+		[
+			{"id": "m1a", "name": "Spare Parts", "text": "Popgun has 2.5 seconds less cooldown.",
+				"mods": [{"slot": 0, "path": "cooldown", "add": -2.5}]},
+			{"id": "m1b", "name": "Apprentice", "text": "Quest: heal 1800. Until then Pump heals 10 more at once.",
+				"mods": [{"slot": 1, "path": "friend.0.heal", "add": 10}],
+				"quest": {"count": "healing", "goal": 1800, "text": "Another 35.",
+					"mods": [{"slot": 1, "path": "friend.0.heal", "add": 35}]}},
+			{"id": "m1c", "name": "Lighter than Air", "text": "Cast Off goes 2 tiles further.",
+				"mods": [{"slot": 2, "path": "range", "add": 2}]}
+		],
+		[
+			{"id": "m2a", "name": "Heavy Landing", "text": "Popgun does 45 more damage where it lands.",
+				"mods": [{"slot": 0, "path": "foe.0.damage", "add": 45}]},
+			{"id": "m2b", "name": "Deep Well", "text": "Pump works 3 seconds longer.",
+				"mods": [{"slot": 1, "path": "summon.life", "add": 3}]},
+			{"id": "m2c", "name": "Cork Lining", "text": "Cast Off shields for 70 more.",
+				"mods": [{"slot": 2, "path": "friend.0.shield", "add": 70}]}
+		],
+		[
+			{"id": "m3a", "name": "Two for One", "text": "Popgun drops two guns.",
+				"mods": [{"slot": 0, "path": "summon.count", "add": 1}]},
+			{"id": "m3b", "name": "Hot and Cold", "text": "Pump ends what is harmful on those it heals at once.",
+				"mods": [{"slot": 1, "path": "friend.0.cleanse", "set": true}]},
+			{"id": "m3c", "name": "Fair Wind", "text": "Those who land with Cast Off run 30% faster for 2.5 seconds.",
+				"mods": [{"slot": 2, "path": "friend", "effect": {"haste": 0.3, "dur": 2.5}}]}
+		],
+		[
+			{"id": "m4a", "name": "Tacks", "text": "Popgun slows by 35% for 2 seconds where it lands.",
+				"mods": [{"slot": 0, "path": "foe", "effect": {"slow": 0.35, "dur": 2}}]},
+			{"id": "m4b", "name": "Water Rights", "text": "Pump has 4 seconds less cooldown.",
+				"mods": [{"slot": 1, "path": "cooldown", "add": -4}]},
+			{"id": "m4c", "name": "Double Skin", "text": "210 more health.",
+				"mods": [{"slot": -1, "path": "health", "add": 210}]}
+		]
+	],
+	"ultimates": [
+		{"id": "automaton", "name": "Automaton", "kind": "ultimate", "shape": "area",
+			"text": "Wake a big machine that follows you and fights at your side for 14 seconds.",
+			"range": 4, "cooldown": 80, "windup": 0.4, "radius": 2,
+			"foe": [{"damage": 90}, {"slow": 0.4, "dur": 1.5}],
+			"summon": {"unit": "automaton", "count": 1, "life": 14},
+			"final": {"id": "mfa", "name": "Overtime", "text": "Automaton fights for 8 seconds longer and lands with a stun of a second.",
+				"mods": [{"slot": 3, "path": "foe", "effect": {"stun": true, "dur": 1}}, {"slot": 3, "path": "summon.life", "add": 8}]}},
+		{"id": "tailwind", "name": "Tailwind", "kind": "ultimate", "shape": "around",
+			"text": "For 6 seconds you and allies around run faster and are healed, and each basic attack makes your next ones faster.",
+			"range": 0, "cooldown": 75, "windup": 0.2, "radius": 5,
+			"friend": [{"haste": 0.3, "regen": 24, "attackSpeed": 0.1, "wind": 0.08, "cap": 0.6, "dur": 6}],
+			"final": {"id": "mfb", "name": "Trade Wind", "text": "Tailwind also shields everyone for 140.",
+				"mods": [{"slot": 3, "path": "friend", "effect": {"shield": 140, "dur": 5}}]}}
+	],
+	"feature": {"id": "mfc", "name": "Built to Last", "text": "Popgun and Pump both work 4 seconds longer.",
+		"mods": [{"slot": 0, "path": "summon.life", "add": 4}, {"slot": 1, "path": "summon.life", "add": 4}]}
+}

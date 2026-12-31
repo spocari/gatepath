@@ -84,7 +84,7 @@ func (w *World) spotUnder(u *Unit) *Spot {
 func (w *World) occupied(u *Unit) bool {
 	h := u.Hero
 	return !u.Alive || u.Walking || u.Swing > 0 || h.cast != nil || h.dash != nil || h.recall > 0 ||
-		u.shove != (Vec{}) || u.eff.stun || u.eff.taunt != 0 || u.eff.hide
+		u.shove != (Vec{}) || u.hauler != 0 || u.eff.stun || u.eff.taunt != 0 || u.eff.hide
 }
 
 // Taking is how much of taking a pickup a hero has done, 0 without one.
@@ -96,13 +96,7 @@ func (w *World) Taking(u *Unit) float64 {
 }
 
 // useHeld does what a pickup does beyond what any ability can.
-func (w *World) useHeld(u *Unit, p *data.Pickup, at Vec) {
-	if s := p.Summon; s != nil {
-		for i := range s.Count {
-			// Side by side, if there are several.
-			w.summon(u, s, at.Add(Vec{X: (float64(i) - float64(s.Count-1)/2) * 0.9}))
-		}
-	}
+func (w *World) useHeld(u *Unit, p *data.Pickup) {
 	if p.Home {
 		w.emit(Event{Kind: EvRecall, Unit: u.ID, Arg: 1, Pos: u.Pos()})
 		u.shove, u.Hero.Order = Vec{}, nav.Order{}
@@ -111,10 +105,23 @@ func (w *World) useHeld(u *Unit, p *data.Pickup, at Vec) {
 	}
 }
 
-// summon puts a unit on the ground that is a hero's, for a while.
-func (w *World) summon(by *Unit, s *data.Summon, at Vec) {
-	if u := w.muster(w.Data.Unit(s.Unit), by.Team, at); u != nil {
-		u.Owner, u.life, u.Face = by.ID, s.Life, by.Face
+// summon puts units on the ground that are a hero's, for a while. From a
+// pickup they are as strong as creeps are by now; what a hero builds itself
+// grows with its level, as everything its abilities do.
+func (w *World) summon(by *Unit, s *data.Summon, at Vec, slot int, scale float64) {
+	t := w.Data.Unit(s.Unit)
+	for i := range s.Count {
+		// Side by side, if there are several.
+		u := w.muster(t, by.Team, at.Add(Vec{X: (float64(i) - float64(s.Count-1)/2) * 0.9}))
+		if u == nil {
+			return
+		}
+		u.Owner, u.life, u.Face, u.from = by.ID, s.Life, by.Face, slot
+		if slot < HeldSlot {
+			d := &w.Data.Units[t]
+			u.Stats.Health, u.Stats.Damage, u.mend = d.Health*scale, d.Damage*scale, d.Mend*scale
+			u.HP = u.Stats.Health
+		}
 	}
 }
 

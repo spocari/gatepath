@@ -43,9 +43,9 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 	switch {
 	case ab.ID == "":
 		return NoSuch
-	case !u.Alive || u.eff.stun || u.eff.silence || u.eff.taunt != 0 || u.shove != (Vec{}) || h.dash != nil || h.cast != nil:
+	case !u.Alive || u.eff.stun || u.eff.silence || u.eff.taunt != 0 || u.shove != (Vec{}) || u.hauler != 0 || h.dash != nil || h.cast != nil:
 		return Busy
-	case (ab.Shape == "dash" || ab.Join || ab.Swap) && u.eff.root:
+	case (ab.Shape == "dash" || ab.Join || ab.Swap || ab.Recoil > 0) && u.eff.root:
 		return Busy
 	case !held && h.Ready[slot] > 0:
 		return NotReady
@@ -134,7 +134,14 @@ func (w *World) release(u *Unit, c casting) {
 		w.apply(u, u, ab.Caster, k, own, u.Pos())
 	}
 	if c.slot >= HeldSlot {
-		w.useHeld(u, &w.Data.Pickups[c.slot-HeldSlot], c.aim)
+		w.useHeld(u, &w.Data.Pickups[c.slot-HeldSlot])
+	}
+	if ab.Summon != nil {
+		slot := c.slot
+		if slot == 3 {
+			slot += max(h.Ult, 0)
+		}
+		w.summon(u, ab.Summon, c.aim, slot, k)
 	}
 	switch ab.Shape {
 	case "bolt":
@@ -144,6 +151,10 @@ func (w *World) release(u *Unit, c casting) {
 		}
 		w.shoot(&Projectile{Team: u.Team, Src: u.ID, Look: look, Pos: u.Pos(), Dir: dir, Speed: ab.Speed,
 			Left: ab.Range, bounces: ab.Bounce, ab: &ab, scale: k})
+		if ab.Recoil > 0 {
+			u.Move.Clear()
+			h.dash = &dashing{slot: c.slot, ab: data.Ability{Speed: w.Data.Rules.ShoveSpeed}, dir: dir.Mul(-1), left: ab.Recoil, scale: k}
+		}
 	case "area", "around":
 		f := &Field{Team: u.Team, Src: u.ID, Slot: uint8(c.slot), Pos: c.aim, ab: ab, scale: k,
 			next: ab.Delay, left: max(1, ab.Pulses), life: ab.Life, follow: ab.Shape == "around"}
@@ -199,6 +210,13 @@ func (w *World) release(u *Unit, c casting) {
 		}
 		u.Move.Clear()
 		h.dash = &dashing{slot: c.slot, ab: ab, dir: dir, left: far, scale: k}
+		if ab.Tow > 0 {
+			for _, v := range w.Heroes {
+				if v != u && v.Team == u.Team && v.Pos().Dist(u.Pos()) <= ab.Tow+v.Size {
+					w.take(u, v)
+				}
+			}
+		}
 	}
 }
 
@@ -328,6 +346,7 @@ func (w *World) stepDash(u *Unit) {
 		to = w.Grid.Slide(u.Team, from, d.dir.Mul(step))
 	}
 	u.Move.Place(to)
+	w.haul(d, to.Sub(from))
 	d.left -= step
 	end := d.left <= 1e-6 || !d.ab.Leap && to.Dist(from) < step*0.3
 	if !d.ab.Leap && d.ab.Land == 0 && d.ab.Leave == 0 && len(d.ab.Foe) > 0 {
@@ -337,6 +356,9 @@ func (w *World) stepDash(u *Unit) {
 			}
 			d.hit = append(d.hit, v.ID)
 			w.apply(u, v, d.ab.Foe, d.scale, uint8(d.slot)+2, from)
+			if d.ab.Carry {
+				w.take(u, v)
+			}
 			if !d.ab.Pierce {
 				end = true
 				break

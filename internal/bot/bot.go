@@ -102,7 +102,7 @@ func (b *Brain) Think(w *sim.World) {
 
 	danger := func(p sim.Vec) *sim.Unit { // an enemy tower that would shoot at p
 		for _, v := range w.Units {
-			if v.Alive && v.Team != u.Team && v.Seen[u.Team] && (v.Kind == sim.Tower || v.Kind == sim.Defender || v.Kind == sim.Turret) &&
+			if v.Alive && v.Team != u.Team && v.Seen[u.Team] && (v.Kind == sim.Tower || v.Kind == sim.Defender || v.Kind == sim.Turret && v.Stats.Damage > 30) && // a popgun scares nobody
 				v.Pos().Dist(p) < v.Stats.Range+v.Size+0.4 {
 				return v
 			}
@@ -165,7 +165,7 @@ func (b *Brain) Think(w *sim.World) {
 		if good && d < 9 && (danger(foe.Pos()) == nil || bold || creeps > 1 && health > 0.6) {
 			w.Order(b.Seat, nav.Order{Kind: nav.Attack, Target: foe.ID})
 			if d > u.Stats.Range+2 && foe.HP < foe.Stats.Health*0.4 {
-				b.cast(w, u, 2, foe.Pos(), foe)
+				b.spring(w, u, foe, friends)
 			}
 			return
 		}
@@ -317,6 +317,15 @@ func (b *Brain) fight(w *sim.World, u, foe *sim.Unit, d float64, foes int) {
 		if a.ID == "" || u.Hero.Ready[slot] > 0 || a.Shape == "dash" || a.Join || a.Swap || saves(a) || a.Radius > 100 {
 			continue
 		}
+		if a.Recoil > 0 { // off with it when they are too close, or to finish them
+			if d < 2.5 || d < a.Range && foe.HP < foe.Stats.Health*0.2 {
+				b.cast(w, u, slot, foe.Pos(), foe)
+			}
+			continue
+		}
+		if a.Summon != nil && len(a.Friend) > 0 && u.HP > u.Stats.Health*0.75 {
+			continue // support sees to friends
+		}
 		if a.Catch { // against those who shoot
 			if foe.Stats.Shot > 0 && d < foe.Stats.Range+1 {
 				b.cast(w, u, slot, u.Pos(), foe)
@@ -408,6 +417,9 @@ func (b *Brain) support(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
 		return
 	}
 	d := worst.Pos().Dist(u.Pos())
+	if a := &u.Hero.Kit.Abilities[2]; a.Tow > 0 && low < 0.35 && d < a.Tow && !tows(u, a, friends) {
+		b.cast(w, u, 2, w.SpawnPoint(u.Team, b.Seat), nil)
+	}
 	for slot := range 4 {
 		a := &u.Hero.Kit.Abilities[slot]
 		if a.ID == "" || len(a.Friend) == 0 || a.Shape == "dash" || slot == 3 && low > 0.5 || !helps(a) ||
@@ -444,7 +456,11 @@ func (b *Brain) save(w *sim.World, u *sim.Unit, friends []*sim.Unit) {
 // nearer to it.
 func (b *Brain) away(w *sim.World, u *sim.Unit, friends []*sim.Unit, home sim.Vec) {
 	a := &u.Hero.Kit.Abilities[2]
-	if a.Swap { // that would leave a friend in it
+	if a.Swap || a.Tow > 0 && tows(u, a, friends) { // a friend would be left in it, or taken out of it
+		return
+	}
+	if a.Recoil > 0 {
+		b.cast(w, u, 2, u.Pos().Mul(2).Sub(home), nil)
 		return
 	}
 	if !a.Join {
@@ -457,6 +473,26 @@ func (b *Brain) away(w *sim.World, u *sim.Unit, friends []*sim.Unit, home sim.Ve
 			return
 		}
 	}
+}
+
+// spring gets closer to an enemy with the mobility spell.
+func (b *Brain) spring(w *sim.World, u, foe *sim.Unit, friends []*sim.Unit) {
+	a, at := &u.Hero.Kit.Abilities[2], foe.Pos()
+	if a.Tow > 0 && tows(u, a, friends) {
+		return
+	}
+	if a.Recoil > 0 {
+		at = u.Pos().Mul(2).Sub(at)
+	}
+	b.cast(w, u, 2, at, foe)
+}
+
+// tows reports whether a dash would take along a friend who is doing well
+// where it is.
+func tows(u *sim.Unit, a *data.Ability, friends []*sim.Unit) bool {
+	return slices.ContainsFunc(friends, func(v *sim.Unit) bool {
+		return v.HP > v.Stats.Health*0.45 && v.Pos().Dist(u.Pos()) <= a.Tow+v.Size
+	})
 }
 
 func saves(a *data.Ability) bool {
