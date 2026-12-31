@@ -23,6 +23,7 @@ type Rules struct {
 	SnapshotRate int     `json:"snapshotRate"` // snapshots a second to each client
 	TeamSize     int     `json:"teamSize"`
 	PickTime     float64 `json:"pickTime"`     // seconds to pick a hero before a match
+	ARAMChoices  int     `json:"aramChoices"`  // heroes dealt to each player to pick from in ARAM
 	WarmUp       float64 `json:"warmUp"`       // seconds behind shut gates before the match begins; 0 for none
 	SplashRadius float64 `json:"splashRadius"` // how far around a target basic attacks that splash reach
 	NoticeRadius float64 `json:"noticeRadius"` // how close heroes and buildings notice someone hidden
@@ -397,6 +398,9 @@ func (s *Set) Check() error {
 	}
 	if r.PickTime <= 0 || r.ShoveSpeed <= 0 {
 		return fmt.Errorf("rules: pickTime and shoveSpeed must be above 0")
+	}
+	if r.ARAMChoices < 1 || r.ARAMChoices > len(s.Heroes) {
+		return fmt.Errorf("rules: aramChoices must be from 1 to the number of heroes")
 	}
 	if r.WarmUp < 0 || r.WarmUp > 600 {
 		return fmt.Errorf("rules: warmUp must be from 0 to 600")

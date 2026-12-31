@@ -12,7 +12,8 @@ import (
 // they may be grows with waiting, each player at their own pace, and two
 // meet only once each is within the other's reach. Players who don't mind
 // have no limit of their own, but still have to be within the others'. A
-// party counts as one player there, and is never parted.
+// party counts as one player there, and is never parted. Those who want ARAM
+// wait among the others, but only meet each other.
 
 // reach is how far from their own rating a player is matched just now.
 func (l *Lobby) reach(p *player) float64 {
@@ -48,11 +49,25 @@ type group struct {
 	since time.Time
 }
 
-// groups sorts the queue into its groups, in the order they came.
-func (l *Lobby) groups() []*group {
+// queued is how many wait for ARAM, or for the usual game.
+func (l *Lobby) queued(aram bool) (n int) {
+	for _, p := range l.queue {
+		if p.aram == aram {
+			n++
+		}
+	}
+	return n
+}
+
+// groups sorts those in the queue for ARAM, or for the usual game, into
+// their groups, in the order they came.
+func (l *Lobby) groups(aram bool) []*group {
 	var out []*group
 	of := map[*party]*group{}
 	for _, p := range l.queue {
+		if p.aram != aram {
+			continue
+		}
 		pt := l.parties[p.key]
 		g := of[pt]
 		if pt == nil || g == nil {
@@ -71,12 +86,12 @@ func (l *Lobby) groups() []*group {
 // choose finds the players of the next match and their teams, or nobody if
 // it is better to wait. Everyone is tried as the one the match is made
 // around, those who have waited longest first.
-func (l *Lobby) choose() (ps []*player, teams []int) {
+func (l *Lobby) choose(aram bool) (ps []*player, teams []int) {
 	seats := 2 * l.cfg.Set.Rules.TeamSize
-	all := l.groups()
+	all := l.groups(aram)
 	for _, g := range all {
 		waited := time.Since(g.since)
-		if waited <= l.cfg.BotsAfter && len(l.queue) < seats {
+		if waited <= l.cfg.BotsAfter && l.queued(aram) < seats {
 			return nil, nil // and those after g have waited less
 		}
 		gs := l.around(g, all)

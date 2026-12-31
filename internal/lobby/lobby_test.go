@@ -295,7 +295,7 @@ func TestSelfHosted(t *testing.T) {
 
 func TestSeats(t *testing.T) {
 	set, _ := data.Load()
-	s := Seats(set, []match.SeatConfig{{Team: 1, Hero: "wick", Name: "W", Token: "x"}}, 7)
+	s := Seats(set, []match.SeatConfig{{Team: 1, Hero: "wick", Name: "W", Token: "x"}}, 7, nil)
 	if len(s) != 6 {
 		t.Fatal(len(s))
 	}
@@ -321,7 +321,7 @@ func TestBotsVary(t *testing.T) {
 	seen := map[string]bool{}
 	for seed := range uint64(40) {
 		team := map[string]bool{}
-		for i, x := range Seats(set, []match.SeatConfig{{Team: 0, Hero: "wick", Name: "W", Token: "x"}, {Team: 0, Hero: "wick", Name: "V", Token: "y"}}, seed) {
+		for i, x := range Seats(set, []match.SeatConfig{{Team: 0, Hero: "wick", Name: "W", Token: "x"}, {Team: 0, Hero: "wick", Name: "V", Token: "y"}}, seed, nil) {
 			if i < 3 && x.Token == "" && set.Heroes[set.Hero(x.Hero)].Role == "support" {
 				t.Errorf("seed %d: a third support", seed)
 			}

@@ -253,7 +253,7 @@ func TestPartiesFitIntoTeams(t *testing.T) {
 		t.Run(fmt.Sprint(c), func(t *testing.T) {
 			l := queueOf(t, slices.Repeat([]waiting{{rating: 1000, waited: c.waited}}, c.people)...)
 			parties(l, c.sizes...)
-			ps, teams := l.choose()
+			ps, teams := l.choose(false)
 			if len(ps) != c.want {
 				t.Fatalf("picked %d", len(ps))
 			}
@@ -289,7 +289,7 @@ func TestPartyMeetsItsStrongest(t *testing.T) {
 	}
 	l := queueOf(t, ws...)
 	parties(l, 2)
-	if ps, _ := l.choose(); len(ps) != 0 {
+	if ps, _ := l.choose(false); len(ps) != 0 {
 		t.Errorf("picked %d", len(ps))
 	}
 }

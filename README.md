@@ -20,7 +20,10 @@ the core. "Gatepath" is a working title.
 - Players with accounts can be friends, and up to three friends can form a party
   to play on one team.
 - Players can host custom games on their own machine, relayed by the lobby.
-- Four maps, each with a script; five heroes for each role; bots.
+- Five maps, each with a script; four heroes for each role; bots.
+- ARAM, all random, all middle: one lane, and each player picks from three
+  heroes dealt to them. Both teams are offered each role as often. It has a queue
+  of its own; for practice or a custom game choose its map, The Causeway.
 - On Moon Hollow, by night, a stone wakes after 3 minutes. The team that holds it
   for 30 seconds gets the Nightshift, a monster that pushes the lane the enemy is
   stronger in. The stone wakes again 3 minutes later.

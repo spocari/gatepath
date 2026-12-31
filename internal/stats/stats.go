@@ -57,6 +57,7 @@ type Map struct {
 // How a match came about.
 const (
 	Queue    = "queue"
+	ARAM     = "aram" // from the queue for it
 	Custom   = "custom"
 	Practice = "practice"
 	Bots     = "bots" // cmd/botmatch

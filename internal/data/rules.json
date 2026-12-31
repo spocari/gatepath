@@ -3,6 +3,7 @@
 	"snapshotRate": 15,
 	"teamSize": 3,
 	"pickTime": 30,
+	"aramChoices": 3,
 	"warmUp": 10,
 
 	"improveLevels": [2, 4, 8, 10],

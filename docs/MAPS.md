@@ -1,8 +1,8 @@
 # Maps
 
 A map is a folder in `maps/`: `map.json`, and if it has rules of its own a
-script. Add the folder and it is built in: the queue plays it and players can
-choose it. `match -maps DIR` reads maps from a folder instead of the built-in
+script. Add the folder and it is built in: the queue plays it (see **mode**) and
+players can choose it. `match -maps DIR` reads maps from a folder instead of the built-in
 ones, which lets a self-hosted game change them without a rebuild.
 `go run ./cmd/botmatch -map NAME` has bots play one.
 
@@ -47,6 +47,9 @@ ones, which lets a self-hosted game change them without a rebuild.
 - **look**: `"clockwork"` draws the map as a works of iron and brass; without it
   there is grass, with trees and rocks on the walls. A point has a **look** too:
   `"cannon"`, or without it a stone. Looks change nothing else.
+- **mode**: `"aram"` makes the map one for all random, all middle: whoever plays
+  on it picks from a few heroes dealt to them. The queue for ARAM plays it, and
+  the usual queue and "any map" don't. Leave it out for a usual map.
 - **night**: `true` draws the map by night. Heroes see as far as by day.
 - A map's music isn't in here: it is the song in `cmd/mkassets/songs.go` with
   the name of the map's folder. A map without one borrows Moonhollow's by night

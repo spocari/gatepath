@@ -50,6 +50,14 @@ func (a *App) mapName(id string) string {
 	return "Any map"
 }
 
+// mapHint is a map's name and, if it isn't the usual, how it is played.
+func (a *App) mapHint(id string) string {
+	if m := a.mapOf(id); m != nil && m.Mode == mapfile.ARAM {
+		return m.Name + ", all random, all middle"
+	}
+	return a.mapName(id)
+}
+
 // nextMap goes round the maps, and any of them.
 func (a *App) nextMap(id string) string {
 	i := slices.IndexFunc(a.maps, func(m *mapfile.Map) bool { return m.ID == id }) + 1

@@ -10,7 +10,7 @@ import (
 // LobbyRequest is what a client sends the lobby, JSON.
 //
 //	hello   Session, Name     first; Session finds a match again after a reload
-//	queue   Anyone            matchmaking; again while in it changes Anyone
+//	queue   Anyone, ARAM      matchmaking; again while in it changes Anyone
 //	bots                      practice, bots in the other seats
 //	create                    open a room on the lobby's own servers
 //	join    Code
@@ -44,6 +44,7 @@ type LobbyRequest struct {
 	Team    int    `json:"team,omitempty"`
 	Map     string `json:"map,omitempty"`    // for bots, create and map: a map's id, empty for any
 	Anyone  bool   `json:"anyone,omitempty"` // meet players of any rating
+	ARAM    bool   `json:"aram,omitempty"`   // the queue for all random, all middle
 	Ready   bool   `json:"ready,omitempty"`
 	Version int    `json:"version,omitempty"`
 }
@@ -94,6 +95,7 @@ type LobbyPick struct {
 	Team  int         `json:"team"`            // the player's own
 	Map   string      `json:"map"`             // where it will be
 	Seats []LobbySeat `json:"seats"`           // team 0's, then team 1's
+	Offer []string    `json:"offer,omitempty"` // in ARAM, the only heroes the player may pick
 }
 
 // LobbySeat is somebody in the next match.
@@ -122,7 +124,8 @@ type LobbyTicket struct {
 type LobbyStatus struct {
 	State  string `json:"state"`            // idle, queue, room, pick, match
 	Online int    `json:"online"`           // people connected
-	Queued int    `json:"queued,omitempty"` // people waiting
+	ARAM   bool   `json:"aram,omitempty"`   // the queue is that for ARAM
+	Queued int    `json:"queued,omitempty"` // people waiting in it
 	Waited int    `json:"waited,omitempty"` // seconds in the queue
 	Reach  int    `json:"reach,omitempty"`  // how far from Around the queue looks now; 0 anywhere
 	Around int    `json:"around,omitempty"` // Rating, or that of the strongest in the party

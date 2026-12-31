@@ -60,7 +60,7 @@ matches between bots on each map, before and after, matches took about as long:
 9.6 minutes and 9.1 on Twin Roads, 10.0 and 9.7 on High Moor, 13.0 and 12.1 on Moon
 Hollow, 9.7 and 9.8 on Mainspring.
 
-Four maps ship, and all keep these rules:
+Five maps ship. Four are for the usual game, and all keep these rules:
 
 | | Twin Roads | High Moor | Moon Hollow | Mainspring |
 |---|---|---|---|---|
@@ -121,7 +121,15 @@ got it won 66%, not 58%; matches last as long as without.
 
 **Night** is a matter of looks: nobody sees less far.
 
-**Which map** is played: the queue picks one by chance for each match. For
+**The Causeway** is the fifth, and the only one for ARAM (see
+[below](#aram)): 24 by 74 tiles, one straight lane with the same two gatepaths, one
+core defender a side, and no points. The road is raised, with a ditch on either
+side. Pickups appear down there, where one is seen from the road and doesn't see
+it. The road gets two lanes' worth of creeps: with one lane's, matches between bots
+took 14.6 minutes, and with two 12.2. Of 120, team 0 won 63.
+
+**Which map** is played: the queue picks one by chance for each match, never
+that for ARAM. For
 practice and custom games the player, or the room's leader, chooses, or leaves
 it to chance.
 
@@ -496,6 +504,32 @@ The time is `pickTime` in `internal/data/rules.json`, or `lobby -pick-for 20s`.
 It all happens in the lobby (`internal/lobby/draft.go`): a match still starts
 with its seats and heroes settled.
 
+### ARAM
+
+All random, all middle, as K asked: one lane, and each player picks only from three
+heroes dealt to them.
+
+- **The deal is even.** Each seat has one across from it on the other team. One
+  is dealt any three heroes, the other three of the same roles, by chance. So
+  if one team is offered a support, so is the other, and as often, whether anybody
+  takes it or not. Bots' seats are dealt to as well, and bots keep to that.
+- **A role can be missing**, by the deal (about 1 match in 20) or as nobody picks it.
+- **Each seat is dealt to by itself**, so two of a team can be offered the same
+  hero. Dealt without repeats, a team would see 9 of the 12 heroes, and
+  every role always.
+- One's own three show, not those of others. The rest is as when picking
+  usually: 30 seconds, ready, the own team's picks. Doing nothing plays the first
+  of the three, or the hero last played if it is among them.
+- **A queue of its own**, matched by the same ratings, but its matches don't move
+  them: chance has too much of a say. For practice and custom games
+  the map says it: whoever chooses The Causeway plays ARAM.
+- Leaving calls the match off, and the next one deals anew. That lets people
+  leave until they like what they get; there is no penalty yet.
+- Healing at home, returning there and levels are as in the usual game.
+
+How many are dealt is `aramChoices` in `rules.json`. The dealing is `Deal` in
+`internal/lobby/draft.go`. The balance page keeps matches of this queue apart.
+
 ### Accounts
 
 As K asked, so that a rating follows the player across devices. How they work
@@ -796,7 +830,7 @@ browsers and two Java classes do it for Android.
 - The Android app has been compiled and tried only in parts: its Go code
   against a simulated phone, its Java code against stand-ins for Android's
   classes. It hasn't run on a phone yet.
-- Four maps, fifteen heroes.
+- Five maps, one of them for ARAM; twelve heroes.
 - Replays show one team's view, and only in the version they were made with.
 - No chat or spectators, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.
@@ -823,7 +857,7 @@ Each works as described above until you say otherwise.
 1. **Name.** Gatepath is a placeholder.
 2. **Items and gold.** Left out, so power comes from levels and quests.
 3. **Leaping shut gates.** Allowed for leaping heroes.
-4. **Pick restrictions.** None: any hero, any number of times. And nothing
+4. **Pick restrictions.** None but in ARAM: any hero, any number of times. And nothing
    happens to those who leave while picking.
 5. **Match length.** About 9 to 12 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying

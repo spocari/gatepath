@@ -6,7 +6,7 @@ package main
 //
 // A map's song has the name of the map's folder.
 func songs() []song {
-	return []song{menuSong(), lobbySong(), twinRoads(), highMoor(), moonHollow(), mainspring(), victorySong(), defeatSong()}
+	return []song{menuSong(), lobbySong(), twinRoads(), highMoor(), moonHollow(), mainspring(), causeway(), victorySong(), defeatSong()}
 }
 
 func menuSong() song {
@@ -148,6 +148,31 @@ func mainspring() song {
 		{chords: c, pad: iChoir, arp: "bell", bass: "hold", drums: "clock", crash: true},
 		{chords: b, tune: bt, by: iHorn, under: iChoir, pad: iStrings, arp: "drive", bass: "gallop", drums: "war", crash: true},
 		{chords: a, tune: at, by: iHorn, under: iFlute, pad: iStrings, arp: "drive", bass: "gallop", drums: "drive", crash: true},
+	}}
+}
+
+// The Causeway has one way to go, and goes it: the quickest of them, and
+// hardly ever at rest.
+func causeway() song {
+	const (
+		a  = "Am G F E Am C Dm E"
+		at = `A4:4 E5:6 D5:2 E5:4 | D5:4 B4:4 G4:8 | A4:3 C5:3 F5:6 E5:2 D5:2 | E5:8 B4:4 G#4:4 |
+			A4:4 E5:6 D5:2 E5:4 | G5:6 E5:2 C5:8 | F5:4 D5:4 A5:6 G5:2 | G#5:8 E5:8`
+		b  = "F G Am Am Dm G C E"
+		bt = `A4:4 C5:4 F5:8 | B4:4 D5:4 G5:8 | E5:6 D5:2 C5:8 | A5:12 r:4 |
+			F5:4 D5:4 A4:8 | D5:4 G5:4 B5:8 | G5:6 E5:2 C5:8 | B4:8 G#4:8`
+		c  = "F F C C Dm Dm E E"
+		ct = `A4:16 | C5:16 | G4:16 | E5:16 | F4:16 | A4:16 | G#4:16 | B4:16`
+	)
+	return song{name: "causeway", bar: 16, tempo: 140, parts: []part{
+		{chords: "Am Am F E", arp: "chug", bass: "pulse", drums: "drums"},
+		{chords: a, tune: at, by: iHorn, pad: iStrings, arp: "drive", bass: "gallop", drums: "drive", crash: true},
+		{chords: b, tune: bt, by: iHorn, under: iHorn, pad: iStrings, arp: "drive", bass: "gallop", drums: "war", crash: true},
+		{chords: c, tune: ct, by: iChoir, pad: iStrings, arp: "chug", bass: "pulse", drums: "march"},
+		{chords: a, tune: at, by: iFlute, under: iHorn, pad: iStrings, arp: "drive", bass: "pulse", drums: "march"},
+		{chords: b, tune: bt, by: iHorn, under: iChoir, pad: iStrings, arp: "drive", bass: "gallop", drums: "war", crash: true},
+		{chords: c, pad: iChoir, arp: "harp", bass: "hold", drums: "heart", crash: true},
+		{chords: a, tune: at, by: iHorn, under: iHorn, pad: iStrings, arp: "drive", bass: "gallop", drums: "war", crash: true},
 	}}
 }
 

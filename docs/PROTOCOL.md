@@ -1,6 +1,6 @@
 # Protocol
 
-Version 15 (`proto.Version`). Raise it whenever an older client would misread
+Version 16 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -14,8 +14,8 @@ Client to lobby, `type` and what goes with it:
 | type | fields | |
 |---|---|---|
 | `hello` | `session`, `name`, `version` | first. `session` is a random string the client keeps, so a reload finds its match |
-| `queue` | `anyone` | wait for a match; sent again while waiting it changes `anyone`, to meet players of any rating |
-| `bots` | `map` | practice, bots in every other seat. Without `map`, or with one there isn't, any map |
+| `queue` | `anyone`, `aram` | wait for a match, with `aram` for one of all random, all middle; sent again while waiting it changes `anyone`, to meet players of any rating, and only that |
+| `bots` | `map` | practice, bots in every other seat. Without `map`, or with one there isn't, any map but those for ARAM |
 | `create` | `map` | a room on the lobby's servers |
 | `map` | `map` | in a room, from its leader: play there |
 | `join` | `code` | a room |
@@ -45,7 +45,7 @@ The lobby answers with its whole view of the client each time that changes:
 ```
 
 `rating`, `rank`, `games` and `change` (what the last match that counted did)
-are always there. In the queue so are `queued`, `waited`, `reach` (how far from
+are always there. In the queue so are `aram`, if it is that one, `queued` (how many wait in it), `waited`, `reach` (how far from
 `around` the player is matched just now; absent for anywhere) and `botsIn`,
 the seconds until bots fill in. `around` is the player's rating, or that of the
 strongest in their party.
@@ -68,7 +68,8 @@ heroes there is a `pick`:
 {"left": 24310, "team": 0, "map": "highmoor", "seats": [{"name": "K", "team": 0, "hero": "wick", "you": true, "ready": true}, {"name": "Fern", "team": 1, "bot": true}]}
 ```
 
-`left` is in milliseconds. The other team's seats come without `hero`. With
+`left` is in milliseconds. On a map for ARAM there is an `offer` too, the ids of
+the only heroes the player may pick; `hero` with another is passed over. The other team's seats come without `hero`. With
 `begun` the match is being started, and nothing can be changed any more. In a match there is a
 `ticket`: the match, a secret `token` for the player's seat, and an `offer`,
 the ways to reach the match server:

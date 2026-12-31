@@ -67,12 +67,17 @@ type View struct {
 	Flip  bool `json:"flip"`  // turn it half around for team 1, so everyone's core is at the bottom
 }
 
+// ARAM is the mode of maps for "all random, all middle": one lane, and
+// everyone picks from a few heroes dealt to them.
+const ARAM = "aram"
+
 // Map is a whole map, both halves written out.
 type Map struct {
 	ID      string `json:"id,omitempty"`
 	Name    string `json:"name"`
 	Text    string `json:"text,omitempty"`
 	Script  string `json:"script,omitempty"` // file next to map.json
+	Mode    string `json:"mode,omitempty"`   // ARAM, or empty: any hero, and the usual queue plays it
 	Night   bool   `json:"night,omitempty"`  // it is drawn dark; nothing else changes
 	Look    string `json:"look,omitempty"`   // what it is built of: "clockwork", or grass and trees if empty
 	Comment string `json:"comment,omitempty"`
@@ -201,6 +206,9 @@ func (m *Map) Check() error {
 	}
 	if m.Look != "" && m.Look != "clockwork" {
 		return fmt.Errorf("look %q", m.Look)
+	}
+	if m.Mode != "" && m.Mode != ARAM {
+		return fmt.Errorf("mode %q", m.Mode)
 	}
 	if len(m.Lanes) == 0 || len(m.Gatepaths) > 32 {
 		return fmt.Errorf("%d lanes and %d gatepaths; need a lane, and at most 32 gatepaths", len(m.Lanes), len(m.Gatepaths))

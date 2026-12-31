@@ -56,7 +56,7 @@ func TestPickByRating(t *testing.T) {
 		ws = append(ws, waiting{rating: r, waited: 5})
 	}
 	l := queueOf(t, ws...)
-	ps, teams := l.choose()
+	ps, teams := l.choose(false)
 	if len(ps) != 6 {
 		t.Fatalf("picked %d", len(ps))
 	}
@@ -95,7 +95,7 @@ func TestReachGrows(t *testing.T) {
 		{5, false, true, false},  // the same the other way round
 		{5, true, true, true},    // nobody minds
 	} {
-		ps, _ := build(c.waited, c.anyone, c.all).choose()
+		ps, _ := build(c.waited, c.anyone, c.all).choose(false)
 		if (len(ps) == 6) != c.want {
 			t.Errorf("waited %v, anyone %v, all %v: picked %d", c.waited, c.anyone, c.all, len(ps))
 		}
@@ -107,7 +107,7 @@ func TestOneFarOffHoldsNobodyUp(t *testing.T) {
 	for range 6 {
 		ws = append(ws, waiting{rating: 1000, waited: 2})
 	}
-	if ps, _ := queueOf(t, ws...).choose(); len(ps) != 6 {
+	if ps, _ := queueOf(t, ws...).choose(false); len(ps) != 6 {
 		t.Errorf("picked %d", len(ps))
 	}
 }
@@ -118,7 +118,7 @@ func TestBotsAfterThreeMinutes(t *testing.T) {
 		want   int
 	}{{170, 0}, {181, 2}} { // the third is out of everyone's reach
 		l := queueOf(t, waiting{1000, c.waited, false}, waiting{1050, 3, false}, waiting{1700, 3, false})
-		ps, teams := l.choose()
+		ps, teams := l.choose(false)
 		if len(ps) != c.want {
 			t.Errorf("after %v s picked %d, not %d", c.waited, len(ps), c.want)
 		}
@@ -134,7 +134,7 @@ func TestSplitIsFair(t *testing.T) {
 		ws = append(ws, waiting{rating: r, waited: 100, anyone: true})
 	}
 	l := queueOf(t, ws...)
-	ps, teams := l.choose()
+	ps, teams := l.choose(false)
 	sum := [2]float64{}
 	for i, p := range ps {
 		sum[teams[i]] += l.rating(p).Rating
@@ -199,6 +199,6 @@ func BenchmarkPick(b *testing.B) {
 		l.queue = append(l.queue, &player{key: fmt.Sprint(i), since: time.Now()})
 	}
 	for b.Loop() {
-		l.choose()
+		l.choose(false)
 	}
 }

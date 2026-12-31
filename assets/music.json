@@ -1,8 +1,13 @@
 {
+	"causeway": {
+		"from": 83,
+		"again": 83,
+		"to": 97
+	},
 	"defeat": {
-		"from": 88,
-		"again": 89,
-		"to": 92
+		"from": 103,
+		"again": 104,
+		"to": 107
 	},
 	"highmoor": {
 		"from": 36,
@@ -35,8 +40,8 @@
 		"to": 35
 	},
 	"victory": {
-		"from": 83,
-		"again": 84,
-		"to": 87
+		"from": 98,
+		"again": 99,
+		"to": 102
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -48,6 +49,9 @@ func (h *home) newPick() {
 		}
 		x, y := float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y)+18
 		a.drawMap(dst, p.Map, float64(r.Min.X)+14, float64(r.Min.Y)+18, 38)
+		if p.Offer != nil {
+			a.icons.draw(dst, "aram", float64(r.Max.X)-18, float64(r.Min.Y)+18, 2, look{})
+		}
 		if p.Begun {
 			a.icons.signs(dst, []sign{{icon: "play"}, {text: "..."}}, x, y, 2, 0)
 			return
@@ -97,29 +101,46 @@ func byRole(set *data.Set) []*data.Hero {
 	return out
 }
 
+// dealt are the heroes to pick from: all, or in ARAM the player's few.
+func (h *home) dealt() []*ui.Element {
+	if h.last.Pick.Offer == nil {
+		return h.cards
+	}
+	var out []*ui.Element
+	for _, c := range h.cards { // by role, as ever
+		if slices.Contains(h.last.Pick.Offer, c.Attr("data-hero")) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // layCards puts the heroes in rows.
 func (h *home) layCards(w int) {
-	per, rest := 3, 300
+	cards, per, rest, most := h.dealt(), 3, 300, 104
+	if h.last.Pick.Offer != nil { // room for them to be larger
+		most = 150
+	}
 	if h.flat() { // two of each role side by side
-		per, rest = 6, 260
+		per, rest = min(6, len(cards)), 260
 	}
 	if h.skill >= 0 { // what it does takes some lines
 		rest += 62
 	}
 	// As high as leaves room for all the rest.
-	rows := (len(h.cards) + per - 1) / per
-	high := min(104, max(44, (h.a.h-h.a.top-h.a.bottom-rest)/rows-6))
+	rows := (len(cards) + per - 1) / per
+	high := min(most, max(44, (h.a.h-h.a.top-h.a.bottom-rest)/rows-6))
 	e := h.doc.ByID("heroes")
-	if k := fmt.Sprint(per); e.Attr("data-per") != k {
+	if k := fmt.Sprint(per, h.last.Pick.Offer); e.Attr("data-per") != k {
 		e.Clear()
 		e.Attrs = map[string]string{"data-per": k}
-		for i := 0; i < len(h.cards); i += per {
+		for i := 0; i < len(cards); i += per {
 			r := ui.New("div", "pair")
-			r.Append(h.cards[i:min(i+per, len(h.cards))]...)
+			r.Append(cards[i:min(i+per, len(cards))]...)
 			e.Append(r)
 		}
 	}
-	for _, c := range h.cards {
+	for _, c := range cards {
 		c.SetStyle("width", px((w-6*(per-1))/per))
 		c.SetStyle("height", px(high))
 		c.SetClass("on", c.Attr("data-hero") == h.hero)
@@ -128,6 +149,9 @@ func (h *home) layCards(w int) {
 
 // picked takes in how picking stands now.
 func (h *home) picked(p *proto.LobbyPick, began bool) {
+	if began && p.Offer != nil && h.own == "" {
+		h.own = h.hero
+	}
 	h.pickEnds = time.Now().Add(time.Duration(p.Left) * time.Millisecond)
 	for _, x := range p.Seats {
 		if x.You && h.a.set.Hero(x.Hero) >= 0 {
@@ -154,7 +178,7 @@ func (h *home) updatePick(w int) {
 	h.layCards(w)
 	h.buildAbout()
 	h.buildSeats(w)
-	h.doc.ByID("clock").Attrs["data-hint"] = "The match starts on " + h.a.mapName(p.Map)
+	h.doc.ByID("clock").Attrs["data-hint"] = "The match starts on " + h.a.mapHint(p.Map)
 	if n := int(math.Ceil(h.left())); !p.Begun && n <= h.ticked && n > 0 {
 		h.ticked = n - 1
 		h.a.snd.play("click", 0.6)

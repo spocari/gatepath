@@ -103,7 +103,7 @@ func TestBotsFinish(t *testing.T) {
 		t.Skip("plays whole matches")
 	}
 	wins := [2]int{}
-	for seed := range uint64(4) {
+	for seed := range uint64(len(mapfile.List(maps.FS))) { // one on each map
 		coreHurt := false
 		w := play(t, seed+1, 45*60, func(w *sim.World) {
 			for _, u := range w.Units {

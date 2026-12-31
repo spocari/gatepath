@@ -23,18 +23,22 @@ const patience = 8 * time.Second
 type draft struct {
 	members []*member
 	host    host.Host
-	counts  bool  // it came from the queue: its result moves ratings
+	queued  bool  // it came from the queue
 	room    *room // it came from a room
 	ends    time.Time
 	timer   *time.Timer
 	begun   bool // the match is being started
 	seed    uint64
 	where   string // the map
+	// offers are the heroes each seat may have, in the order of Seats; nil for
+	// any. That makes it ARAM.
+	offers [][]string
 }
 
 type member struct {
 	key, name string
 	team      int
+	seat      int // where Seats puts them
 	hero      string
 	ready     bool
 	p         *player   // the connection they were last heard on
@@ -44,8 +48,9 @@ type member struct {
 }
 
 // gather brings players together to pick heroes for a match on a map, or on
-// any if where is empty. l.mu is held.
-func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *room, where string) {
+// any of the usual ones if where is empty. A map for ARAM makes it that. l.mu
+// is held.
+func (l *Lobby) gather(ps []*player, teams []int, h host.Host, queued bool, r *room, where string) {
 	own := 0
 	for d := range l.drafts {
 		if d.host == l.cfg.Host {
@@ -59,16 +64,27 @@ func (l *Lobby) gather(ps []*player, teams []int, h host.Host, counts bool, r *r
 		}
 		return
 	}
-	d := &draft{host: h, counts: counts, room: r, ends: time.Now().Add(l.cfg.PickFor), seed: rand.Uint64(), where: where}
+	d := &draft{host: h, queued: queued, room: r, ends: time.Now().Add(l.cfg.PickFor), seed: rand.Uint64(), where: where}
 	if where == "" {
-		d.where = l.maps[rand.IntN(len(l.maps))]
+		d.where = l.any(false)
 	}
+	if slices.Contains(l.arams, d.where) {
+		d.offers = Deal(l.cfg.Set, d.seed)
+	}
+	size := l.cfg.Set.Rules.TeamSize
+	on := [2]int{}
 	for i, p := range ps {
 		if l.picking[p.key] != nil {
 			continue // the same player in two windows of one room
 		}
 		l.picking[p.key] = d
-		d.members = append(d.members, &member{key: p.key, name: p.name, team: teams[i], hero: p.hero, p: p, since: p.since, anyone: p.anyone})
+		m := &member{key: p.key, name: p.name, team: teams[i], hero: p.hero, p: p, since: p.since, anyone: p.anyone}
+		m.seat = m.team*size + on[m.team]
+		on[m.team]++
+		if d.offers != nil && !slices.Contains(d.offers[m.seat], m.hero) {
+			m.hero = d.offers[m.seat][0]
+		}
+		d.members = append(d.members, m)
 	}
 	if len(d.members) == 0 {
 		return
@@ -116,7 +132,11 @@ func (l *Lobby) drafting(p *player, q Request) bool {
 	m.p = p
 	switch q.Type {
 	case "hero":
-		if m.hero != p.hero {
+		if d.offers != nil {
+			if q.Hero != m.hero && slices.Contains(d.offers[m.seat], q.Hero) {
+				m.hero, m.ready = q.Hero, false
+			}
+		} else if m.hero != p.hero {
 			m.hero, m.ready = p.hero, false
 		}
 	case "ready":
@@ -149,12 +169,12 @@ func (l *Lobby) cancel(d *draft, left *member) {
 			switch {
 			case d.room != nil:
 				p.err = left.name + " went back to the room."
-			case !d.counts || !l.together(d, m.key, left):
+			case !d.queued || !l.together(d, m.key, left):
 				p.err = left.name + " left."
 			default:
 				p.err = left.name + " left. Looking for others."
 				if p.room == nil && !slices.Contains(l.queue, p) {
-					p.since, p.anyone = m.since, m.anyone
+					p.since, p.anyone, p.aram = m.since, m.anyone, d.offers != nil
 					l.queue = append(l.queue, p)
 				}
 			}
@@ -227,7 +247,7 @@ func (l *Lobby) seats(d *draft) []match.SeatConfig {
 	for i, m := range d.members {
 		people = append(people, match.SeatConfig{Team: m.team, Hero: m.hero, Name: m.name, Token: strconv.Itoa(i)})
 	}
-	return Seats(l.cfg.Set, people, d.seed)
+	return Seats(l.cfg.Set, people, d.seed, d.offers)
 }
 
 // view is a draft as one of its members may see it: what the other team
@@ -235,6 +255,9 @@ func (l *Lobby) seats(d *draft) []match.SeatConfig {
 func (l *Lobby) view(d *draft, key string) *Pick {
 	me := d.member(key)
 	v := &Pick{Team: me.team, Left: int(max(0, time.Until(d.ends)).Milliseconds()), Begun: d.begun, Map: d.where}
+	if d.offers != nil {
+		v.Offer = d.offers[me.seat]
+	}
 	for _, s := range l.seats(d) {
 		x := Seat{Name: s.Name, Team: s.Team, Hero: s.Hero, Bot: s.Token == ""}
 		if i, err := strconv.Atoi(s.Token); err == nil {
@@ -248,10 +271,34 @@ func (l *Lobby) view(d *draft, key string) *Pick {
 	return v
 }
 
+// Deal gives each seat of an ARAM match the heroes it may pick from, team 0's
+// seats first. A seat gets any, each only once, and the one across from it
+// others by chance of the same roles. So a team is offered a role exactly as
+// often as the other, while either may go without one.
+func Deal(set *data.Set, seed uint64) [][]string {
+	r := rand.New(rand.NewPCG(seed, 2))
+	size := set.Rules.TeamSize
+	out := make([][]string, 2*size)
+	for i := range size {
+		for _, k := range r.Perm(len(set.Heroes))[:set.Rules.ARAMChoices] {
+			h := &set.Heroes[k]
+			out[i] = append(out[i], h.ID)
+			for _, o := range r.Perm(len(set.Heroes)) {
+				if x := &set.Heroes[o]; x.Role == h.Role && !slices.Contains(out[size+i], x.ID) {
+					out[size+i] = append(out[size+i], x.ID)
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
 // Seats lays a match's seats out: team 0's then team 1's, bots where nobody
 // sits. Bots take the roles their team lacks, with a hero it doesn't have yet
-// if there is one. The same seed gives them the same taste.
-func Seats(set *data.Set, people []match.SeatConfig, seed uint64) []match.SeatConfig {
+// if there is one, out of those their seat is offered; nil offers any. The same
+// seed gives them the same taste.
+func Seats(set *data.Set, people []match.SeatConfig, seed uint64, offers [][]string) []match.SeatConfig {
 	var out []match.SeatConfig
 	names := []string{"Alder", "Briar", "Clove", "Dune", "Elm", "Fern"}
 	liked := rand.New(rand.NewPCG(seed, 1)).Perm(len(set.Heroes))
@@ -270,7 +317,9 @@ func Seats(set *data.Set, people []match.SeatConfig, seed uint64) []match.SeatCo
 			for k := range liked {
 				i := liked[(k+3*team)%len(liked)] // the teams don't like the same
 				worth := 0
-				if h := &set.Heroes[i]; !roles[h.Role] {
+				if h := &set.Heroes[i]; offers != nil && !slices.Contains(offers[len(out)], h.ID) {
+					continue
+				} else if !roles[h.Role] {
 					worth = 2
 				} else if !heroes[h.ID] {
 					worth = 1
@@ -323,14 +372,16 @@ func (l *Lobby) launch(d *draft) {
 		mode := stats.Practice
 		if d.room != nil {
 			mode = stats.Custom
-		} else if d.counts {
+		} else if d.queued && d.offers != nil {
+			mode = stats.ARAM
+		} else if d.queued {
 			mode = stats.Queue
 		}
 		m := &running{id: cfg.ID, run: run, custom: d.room != nil, mode: mode, began: time.Now()}
 		l.matches[m.id] = m
 		l.cfg.Log(fmt.Sprintf("match %.8s: %d people, custom %v", m.id, len(d.members), m.custom))
 		for i, x := range d.members {
-			if d.counts {
+			if d.queued && d.offers == nil { // whom chance deals which hero says little about them
 				m.rated = append(m.rated, rated{x.key, seats[i]})
 			}
 			l.reached(x) // or whoever comes back first

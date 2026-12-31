@@ -68,6 +68,7 @@ type Lobby struct {
 
 	limits limits
 	maps   []string // ids of those there are
+	arams  []string // and of those among them for ARAM
 	patch  *stats.Patch
 }
 
@@ -82,6 +83,7 @@ type player struct {
 	via     string // host name of the lobby as the player knows it
 	since   time.Time
 	anyone  bool // doesn't mind who they meet in the queue
+	aram    bool // it is the queue for ARAM
 	room    *room
 	team    int
 	err     string // to tell it once
@@ -150,6 +152,15 @@ func New(cfg Config) *Lobby {
 	}
 	l := &Lobby{cfg: cfg, players: map[*player]bool{}, rooms: map[string]*room{}, drafts: map[*draft]bool{}, picking: map[string]*draft{}, matches: map[string]*running{},
 		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, here: map[string][]*player{}, parties: map[string]*party{}, invited: map[string][]*invite{}, limits: newLimits(), maps: mapfile.List(maps.FS), patch: patch}
+	for _, id := range l.maps {
+		m, _, err := mapfile.Load(maps.FS, id)
+		if err != nil {
+			panic(err) // as above
+		}
+		if m.Mode == mapfile.ARAM {
+			l.arams = append(l.arams, id)
+		}
+	}
 	l.ctx, l.stop = context.WithCancel(context.Background())
 	go func() {
 		t := time.NewTicker(time.Second)
@@ -260,7 +271,7 @@ func (l *Lobby) tell(p *player, s Status) {
 
 // request does what a client asks. l.mu is held.
 func (l *Lobby) request(p *player, q Request) {
-	if q.Hero != "" && l.cfg.Set.Hero(q.Hero) >= 0 {
+	if d := l.picking[p.key]; q.Hero != "" && l.cfg.Set.Hero(q.Hero) >= 0 && (d == nil || d.offers == nil) { // what chance dealt isn't what they like
 		p.hero = q.Hero
 	}
 	if l.drafting(p, q) || l.befriend(p, q) {
@@ -305,7 +316,7 @@ func (l *Lobby) request(p *player, q Request) {
 					l.update(o)
 				}
 			}
-			p.since, p.anyone = now, q.Anyone
+			p.since, p.anyone, p.aram = now, q.Anyone, q.ARAM
 			l.queue = append(l.queue, p) // the clock sees to the rest
 			l.update(p)
 		}
@@ -438,6 +449,15 @@ func (l *Lobby) known(id string) string {
 	return ""
 }
 
+// any is a map by chance, for ARAM or for the usual game.
+func (l *Lobby) any(aram bool) string {
+	ids := l.arams
+	if !aram {
+		ids = slices.DeleteFunc(slices.Clone(l.maps), func(id string) bool { return slices.Contains(l.arams, id) })
+	}
+	return ids[rand.IntN(len(ids))]
+}
+
 func (r *room) count(team int) (n int) {
 	for _, m := range r.members {
 		if m.team == team {
@@ -530,7 +550,7 @@ func (l *Lobby) update(p *player) {
 	}
 	if w := l.waiting(p); w != nil {
 		waited := time.Since(w.since)
-		s.State, s.Queued, s.Waited = "queue", len(l.queue), int(waited.Seconds())
+		s.State, s.ARAM, s.Queued, s.Waited = "queue", w.aram, l.queued(w.aram), int(waited.Seconds())
 		s.BotsIn = int(math.Ceil(max(0, (l.cfg.BotsAfter - waited).Seconds())))
 		if !w.anyone {
 			s.Reach, s.Around = int(l.reach(w)), int(math.Round(l.strongest(w.key)))
@@ -552,16 +572,18 @@ func (l *Lobby) update(p *player) {
 
 // matchUp brings people in the queue together. l.mu is held.
 func (l *Lobby) matchUp() {
-	for len(l.queue) > 0 {
-		ps, teams := l.choose()
-		if ps == nil {
-			break
+	for _, aram := range []bool{false, true} {
+		for {
+			ps, teams := l.choose(aram)
+			if ps == nil {
+				break
+			}
+			for _, p := range ps {
+				i := slices.Index(l.queue, p)
+				l.queue = slices.Delete(l.queue, i, i+1)
+			}
+			l.gather(ps, teams, l.cfg.Host, true, nil, l.any(aram))
 		}
-		for _, p := range ps {
-			i := slices.Index(l.queue, p)
-			l.queue = slices.Delete(l.queue, i, i+1)
-		}
-		l.gather(ps, teams, l.cfg.Host, true, nil, "")
 	}
 	for _, p := range slices.Clone(l.queue) {
 		if l.parties[p.key] != nil {

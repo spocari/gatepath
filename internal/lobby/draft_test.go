@@ -2,6 +2,7 @@ package lobby
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -99,14 +100,16 @@ func TestMaps(t *testing.T) {
 		return s.Room.Map == l.maps[0]
 	})
 	seen := map[string]bool{}
-	for i := range 24 {
+	for i := range 60 {
 		u := connect(t, base, fmt.Sprintf("queue%02d", i)+sess)
 		u.ask(Request{Type: "bots"})
 		seen[u.until("picking", picking).Pick.Map] = true
 		u.ask(Request{Type: "leave"})
 	}
-	if len(seen) != len(l.maps) {
-		t.Errorf("any map is only ever %v", seen)
+	for _, id := range l.maps { // one for ARAM has to be asked for
+		if seen[id] == slices.Contains(l.arams, id) {
+			t.Errorf("any map: %v, with %v for ARAM", seen, l.arams)
+		}
 	}
 }
 

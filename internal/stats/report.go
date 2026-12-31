@@ -383,7 +383,7 @@ func (s *Store) answer(f Filter) ([]byte, error) {
 	known(slices.ContainsFunc(s.patches, func(p *Patch) bool {
 		return slices.ContainsFunc(p.Maps, func(m Map) bool { return m.ID == f.Map })
 	}), &f.Map)
-	known(slices.Contains([]string{Queue, Custom, Practice, Bots}, f.Mode), &f.Mode)
+	known(slices.Contains([]string{Queue, ARAM, Custom, Practice, Bots}, f.Mode), &f.Mode)
 	known(f.Who == "people" || f.Who == "bots", &f.Who)
 	if b := s.reports[f]; b != nil {
 		return b, nil
