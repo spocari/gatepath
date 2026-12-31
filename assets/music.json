@@ -1,0 +1,37 @@
+{
+	"defeat": {
+		"from": 73,
+		"again": 74,
+		"to": 77
+	},
+	"highmoor": {
+		"from": 36,
+		"again": 36,
+		"to": 52
+	},
+	"lobby": {
+		"from": 11,
+		"again": 11,
+		"to": 18
+	},
+	"menu": {
+		"from": 0,
+		"again": 1,
+		"to": 10
+	},
+	"moonhollow": {
+		"from": 53,
+		"again": 53,
+		"to": 67
+	},
+	"twinroads": {
+		"from": 19,
+		"again": 19,
+		"to": 35
+	},
+	"victory": {
+		"from": 68,
+		"again": 69,
+		"to": 72
+	}
+}

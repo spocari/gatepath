@@ -423,11 +423,6 @@ func (m *matchScene) event(e *proto.Event) {
 		m.say(sign{text: e.Text}) // a map script's own words
 	case sim.EvEnd:
 		m.over = int(e.Arg)
-		if m.over == m.c.Team {
-			snd.play("win", 1)
-		} else {
-			snd.play("lose", 1)
-		}
 	case sim.EvLink:
 		col := heroCol(m.c.Set, int(e.Value))
 		if from := m.unit(e.Src); from != nil {
@@ -1578,7 +1573,6 @@ func (m *matchScene) shut() {
 	m.c.Close()
 	m.a.match = nil
 	m.a.in.cancel()
-	m.a.snd.scene(false)
 }
 
 // join connects to a match in the background.

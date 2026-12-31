@@ -122,6 +122,10 @@ func (a *App) Update() error {
 	a.in.update()
 	a.in.back = a.back.Swap(false) || key(ebiten.KeyEscape)
 	defer func() { a.inside.Store(a.match != nil || a.home.nested()) }()
+	defer func() { // whatever happened, the music goes with it
+		a.snd.turn(a.song())
+		a.snd.update()
+	}()
 	a.home.net()
 	a.screening()
 	if a.match != nil {
@@ -154,7 +158,6 @@ func (a *App) Update() error {
 			a.match = newMatch(a, j.c)
 			a.home.err = ""
 			a.in.cancel()
-			a.snd.scene(true)
 			// Ebitengine may draw before it updates again, and drawing needs
 			// the camera and HUD laid out.
 			a.match.update()
@@ -168,6 +171,32 @@ func (a *App) Update() error {
 		a.enter()
 	}
 	return nil
+}
+
+// song is the music for where the player is now.
+func (a *App) song() string {
+	if m := a.match; m != nil {
+		switch {
+		case m.over < 0:
+			return a.snd.songOf(m.c.Welcome.Map.ID, m.c.Welcome.Map.Night)
+		case m.over == m.c.Team:
+			return "victory"
+		}
+		return "defeat"
+	}
+	switch a.home.last.State {
+	case "": // no word from the lobby yet, or not just now
+		if a.snd.next == "lobby" {
+			return "lobby"
+		}
+	case "queue", "room", "pick":
+		return "lobby"
+	case "match":
+		if a.ticket.Match != "" { // on the way in
+			return "lobby"
+		}
+	}
+	return "menu"
 }
 
 // Back is a phone's back button, which does what Escape does. It says whether

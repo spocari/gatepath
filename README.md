@@ -219,6 +219,7 @@ the game it was made with.
 - Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`,
   whose test says if it looks too much like another.
 - Icons: `internal/view/icons.txt`, drawn in text.
+- Music: `cmd/mkassets/songs.go`, then `go run ./cmd/mkassets`.
 - Maps: `maps/`; [docs/MAPS.md](docs/MAPS.md) says how.
 
 `go test ./internal/data ./internal/mapfile` says if something doesn't fit.

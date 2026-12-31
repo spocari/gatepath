@@ -147,7 +147,6 @@ func (a *App) show(c *netclient.Client) {
 	a.match = m
 	a.home.err = ""
 	a.in.cancel()
-	a.snd.scene(true)
 	m.update()
 }
 

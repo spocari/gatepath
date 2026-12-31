@@ -45,6 +45,9 @@ ones, which lets a self-hosted game change them without a rebuild.
   seconds it is shut once taken, after which it is nobody's. Players see all
   three count down.
 - **night**: `true` draws the map by night. Heroes see as far as by day.
+- A map's music isn't in here: it is the song in `cmd/mkassets/songs.go` with
+  the name of the map's folder. A map without one borrows Moonhollow's by night
+  and Twin Roads' by day.
 - **pickups**: spots where pickups appear, 16 at most. What appears and when is
   in `pickups.json` and `rules.json`. Keep them out of reach of the lanes:
   creeps that strike a hero break the taking off.

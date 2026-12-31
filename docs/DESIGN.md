@@ -370,10 +370,31 @@ Bots don't ping themselves.
 - **ebistack** draws units and works as voxel stacks. The models are made by
   `cmd/mkassets` and stored in ebistack's own sheet format, so they open in
   a staxie editor.
-- **tracker** plays the song and every sound effect. All are Impulse Tracker
+- **tracker** plays the music and every sound effect. All are Impulse Tracker
   files, so they open in a tracker.
 - **ui** lays out the menus and the HUD.
 - **ekuma** runs map scripts.
+
+### Music
+
+- There is a song for the menu, one for the lobby (the queue, a room, picking
+  and the way into a match), one for each map, one for a win and one for a loss.
+  They share a theme, a leap of a fifth upwards, so that they belong together.
+- `cmd/mkassets/songs.go` has them as chords and tunes in text, and
+  `music.go` arranges them. All are in one file, `music.it`, because they share
+  their instruments, which are most of its size. `music.json` says where each
+  begins.
+- A map's song holds back its drums and tune while nobody is near and brings
+  them in as enemies come. The other songs play in full.
+- One song fades before the next begins, except that a win or a loss is
+  heard at once.
+- A map's song is found by the name of the map's folder. It isn't in `map.json`,
+  because the balance page tells patches apart by what is in there, and
+  music doesn't change how matches go.
+- The tests of `cmd/mkassets` measure that songs are about equally loud, never
+  too loud for the sound card, go round where they should, and that no long
+  note grates on its chord. Whether they are any good takes ears:
+  `WAV=DIR go test -run TestSongs ./cmd/mkassets` writes them to listen to.
 
 ### Ratings and matchmaking
 
@@ -730,7 +751,7 @@ browsers and two Java classes do it for Android.
 - The Android app has been compiled and tried only in parts: its Go code
   against a simulated phone, its Java code against stand-ins for Android's
   classes. It hasn't run on a phone yet.
-- Three maps, twelve heroes, one song.
+- Three maps, twelve heroes.
 - Replays show one team's view, and only in the version they were made with.
 - No chat or spectators, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.

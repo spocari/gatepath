@@ -3,5 +3,5 @@ package assets
 
 import "embed"
 
-//go:embed *.png *.it
+//go:embed *.png *.it *.json
 var FS embed.FS

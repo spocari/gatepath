@@ -32,8 +32,9 @@ func main() {
 	put("units.png", b, err)
 	b, err = sheet(works())
 	put("works.png", b, err)
-	b, err = music()
+	b, index, err := music()
 	put("music.it", b, err)
+	put("music.json", index, err)
 	for _, s := range sounds() {
 		b, err := s.module()
 		put("sfx_"+s.name+".it", b, err)
