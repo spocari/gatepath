@@ -82,6 +82,7 @@
 		get points() { return host.points(); },
 		setPoint(i, t) { host.setPoint(i, t === -1 ? -1 : team(t)); },
 		unit(id) { return host.unit(id); },
+		shell(t, x, y, id, damage, speed = 20) { return host.shell(team(t), x, y, id, damage, speed); },
 		damage(id, amount) { host.damage(id, amount); },
 		heal(id, amount) { host.heal(id, amount); },
 		effect(id, e) { host.effect(id, JSON.stringify(e)); },

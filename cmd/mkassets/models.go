@@ -722,6 +722,102 @@ func works() []stack {
 			}
 		}))
 	}
+	brass, copper, iron := hex(0xd0a24a), hex(0xb8683c), hex(0x4c5058)
+	// The cannon, nobody's and each side's. It points along x.
+	for _, s := range []struct {
+		suffix string
+		band   rgb
+	}{{"", hex(0xe6dfcc)}, {"_us", sides[0].main}, {"_them", sides[1].main}} {
+		out = append(out, still("cannon"+s.suffix, n, 46, func(g *grid) {
+			g.cone(iron, 0, 0, 21, 21, 0, 3)
+			for i := range 12 { // it stands on a cog
+				t := float64(i) * math.Pi / 6
+				g.box(iron.mul(1.15), 22.5*math.Cos(t), 22.5*math.Sin(t), 4.4, 4.4, 0, 3)
+			}
+			g.cone(brass, 0, 0, 16, 15, 3, 6)
+			g.cone(s.band, 0, 0, 13.5, 13.5, 6, 8)
+			for _, y := range []float64{-9.5, 9.5} { // the cheeks that carry it
+				g.fill(copper, func(px, py, pz float64) bool {
+					return math.Abs(py-y) < 2 && pz >= 6 && pz < 24 && math.Abs(px+2) < 11-(pz-6)*0.4
+				})
+				g.fill(brass, func(px, py, pz float64) bool { // a wheel on each
+					return math.Abs(py-y*1.3) < 1.4 && math.Hypot(px+2, pz-19) < 5.4
+				})
+			}
+			// The barrel, slanting up, wide at the back.
+			const up = 0.42
+			sin, cos := math.Sincos(up)
+			along := func(px, pz float64) (l, off float64) {
+				px, pz = px+2, pz-19
+				return px*cos + pz*sin, -px*sin + pz*cos
+			}
+			tube := func(c rgb, from, to, r0, r1 float64) {
+				g.fill(c, func(px, py, pz float64) bool {
+					l, off := along(px, pz)
+					return l >= from && l <= to && math.Hypot(off, py) <= r0+(r1-r0)*(l-from)/(to-from)
+				})
+			}
+			tube(iron.mul(1.2), -13, 27, 8, 5.6)
+			tube(brass, -15, -11, 5, 8.6)
+			tube(s.band, -4, 0, 8.4, 8.2)
+			tube(brass, 9, 12, 7.8, 7.6)
+			tube(brass, 24, 28, 7.4, 7.6)
+			tube(dark.mul(0.3), 26, 29, 4.2, 4.2)
+		}))
+	}
+	for _, s := range sides { // a spring that throws heroes: a coil under a plate
+		out = append(out, still("spring"+s.suffix, n, 24, func(g *grid) {
+			g.cone(iron, 0, 0, 20, 19, 0, 3)
+			g.fill(brass, func(x, y, z float64) bool {
+				r, t := math.Hypot(x, y), math.Atan2(y, x)/(2*math.Pi)
+				if z < 3 || z > 18 || math.Abs(r-11) > 2.2 {
+					return false
+				}
+				turn := (z-3)/5 - t
+				return turn-math.Floor(turn) < 0.5
+			})
+			g.cone(s.deep, 0, 0, 17, 17, 18, 20)
+			g.cone(s.main, 0, 0, 16, 15, 20, 22)
+			g.fill(hex(0xfff3d0), func(x, y, z float64) bool { // an arrow on it, along x
+				return z > 21 && z < 23 && x < 10 && (math.Abs(y) < 2.2 && x > -9 && x < 3 || x >= 2 && math.Abs(y) < 9-(x-2)*1.1)
+			})
+		}))
+	}
+	// What stands on the walls of a works: a cog on its edge, a chimney, a
+	// boiler.
+	out = append(out, still("cog", n, 44, func(g *grid) {
+		g.box(iron, 0, 0, 12, 22, 0, 6)
+		g.fill(brass, func(x, y, z float64) bool {
+			z -= 23
+			r, t := math.Hypot(y, z), math.Atan2(y, z)
+			edge := 15.5
+			if math.Cos(t*10) > 0 {
+				edge = 19
+			}
+			return math.Abs(x) < 2.6 && r < edge && (r < 5.5 || r > 10.5 || math.Abs(math.Sin(t*2)) < 0.42)
+		})
+		g.fill(copper, func(x, y, z float64) bool { return math.Abs(x) < 5 && math.Hypot(y, z-23) < 3.4 })
+	}))
+	out = append(out, still("chimney", n, 54, func(g *grid) {
+		g.cone(iron, 0, 0, 13, 12, 0, 5)
+		g.cone(copper.mul(0.9), 0, 0, 9, 7, 5, 46)
+		for _, z := range []float64{13, 26, 39} {
+			g.cone(brass, 0, 0, 10-z*0.05, 10-z*0.05, z, z+2.4)
+		}
+		g.cone(iron, 0, 0, 8.6, 9.6, 46, 52)
+		g.cone(dark.mul(0.3), 0, 0, 6.4, 6.4, 50, 53)
+	}))
+	out = append(out, still("boiler", n, 32, func(g *grid) {
+		for _, x := range []float64{-10, 10} {
+			g.box(iron, x, 0, 5, 20, 0, 8)
+		}
+		g.fill(copper, func(x, y, z float64) bool { return math.Abs(x) < 18 && math.Hypot(y, z-15) < 10.5 })
+		for _, at := range []float64{-14, 0, 14} {
+			g.fill(brass, func(x, y, z float64) bool { return math.Abs(x-at) < 1.6 && math.Hypot(y, z-15) < 11.4 })
+		}
+		g.cone(iron, 7, 0, 3, 3, 24, 31)
+		g.ball(hex(0xf2ead0), -7, 0, 26, 3.4, 3.4, 3)
+	}))
 	out = append(out, still("rubble", n, 9, func(g *grid) {
 		for i := range 14 {
 			t, r := float64(i)*2.4, 4+float64(i*5%17)

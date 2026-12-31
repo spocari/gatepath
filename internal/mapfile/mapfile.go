@@ -43,6 +43,7 @@ type Defender struct {
 type Point struct {
 	Name   string  `json:"name"`
 	Text   string  `json:"text,omitempty"` // what holding it does, for players
+	Look   string  `json:"look,omitempty"` // "cannon", or a stone if empty
 	At     XY      `json:"at"`
 	Radius float64 `json:"radius"`
 
@@ -51,6 +52,13 @@ type Point struct {
 	// Again is for how many seconds nobody can take it once a team has. Then
 	// it is nobody's. With 0 the other team can take it at once.
 	Again float64 `json:"again,omitempty"`
+}
+
+// Spring is a launcher that throws a team's heroes over the map.
+type Spring struct {
+	Team int `json:"team,omitempty"`
+	At   XY  `json:"at"`
+	To   XY  `json:"to"` // where they come down
 }
 
 // View says how the client looks at the map.
@@ -66,6 +74,7 @@ type Map struct {
 	Text    string `json:"text,omitempty"`
 	Script  string `json:"script,omitempty"` // file next to map.json
 	Night   bool   `json:"night,omitempty"`  // it is drawn dark; nothing else changes
+	Look    string `json:"look,omitempty"`   // what it is built of: "clockwork", or grass and trees if empty
 	Comment string `json:"comment,omitempty"`
 	// Rotate says the file has only team 0's half: rows from the middle of
 	// the map down, and team 0's things. Expand makes the rest.
@@ -79,6 +88,7 @@ type Map struct {
 	Defenders []Defender `json:"defenders"`
 	Points    []Point    `json:"points,omitempty"`
 	Pickups   []XY       `json:"pickups,omitempty"` // spots where pickups appear
+	Springs   []Spring   `json:"springs,omitempty"`
 	Core      XY         `json:"core"`
 	Core1     XY         `json:"core1"`
 }
@@ -177,6 +187,9 @@ func (m *Map) expand() {
 			m.Pickups = append(m.Pickups, o)
 		}
 	}
+	for _, s := range m.Springs {
+		m.Springs = append(m.Springs, Spring{Team: 1, At: turn(s.At), To: turn(s.To)})
+	}
 	m.Spawn1, m.Core1 = turn(m.Spawn), turn(m.Core)
 }
 
@@ -185,6 +198,9 @@ func (m *Map) Check() error {
 	g, err := m.Grid()
 	if err != nil {
 		return err
+	}
+	if m.Look != "" && m.Look != "clockwork" {
+		return fmt.Errorf("look %q", m.Look)
 	}
 	if len(m.Lanes) == 0 || len(m.Gatepaths) > 32 {
 		return fmt.Errorf("%d lanes and %d gatepaths; need a lane, and at most 32 gatepaths", len(m.Lanes), len(m.Gatepaths))
@@ -226,6 +242,9 @@ func (m *Map) Check() error {
 		if p.Radius <= 0 || p.Radius > 10 || !g.Fits(0, p.At.Vec()) {
 			return fmt.Errorf("point %q at %v, radius %g", p.Name, p.At, p.Radius)
 		}
+		if p.Look != "" && p.Look != "cannon" {
+			return fmt.Errorf("point %q: look %q", p.Name, p.Look)
+		}
 		if min(p.From, p.Take, p.Again) < 0 || max(p.From, p.Take, p.Again) > 3600 {
 			return fmt.Errorf("point %q: from %g, take %g and again %g must be from 0 to 3600", p.Name, p.From, p.Take, p.Again)
 		}
@@ -236,6 +255,14 @@ func (m *Map) Check() error {
 	for _, p := range m.Pickups {
 		if !g.Fits(0, p.Vec()) {
 			return fmt.Errorf("the spot for pickups %v is not on open ground", p)
+		}
+	}
+	if len(m.Springs) > 16 {
+		return fmt.Errorf("%d springs; the most is 16", len(m.Springs))
+	}
+	for _, s := range m.Springs {
+		if s.Team < 0 || s.Team > 1 || !g.Fits(s.Team, s.At.Vec()) || !g.Fits(s.Team, s.To.Vec()) || s.At == s.To {
+			return fmt.Errorf("spring %+v must go from open ground to open ground", s)
 		}
 	}
 	for t := range 2 {

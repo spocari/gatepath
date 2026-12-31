@@ -44,6 +44,9 @@ ones, which lets a self-hosted game change them without a rebuild.
   seconds taking it lasts, however many heroes stand there; `again`, for how many
   seconds it is shut once taken, after which it is nobody's. Players see all
   three count down.
+- **look**: `"clockwork"` draws the map as a works of iron and brass; without it
+  there is grass, with trees and rocks on the walls. A point has a **look** too:
+  `"cannon"`, or without it a stone. Looks change nothing else.
 - **night**: `true` draws the map by night. Heroes see as far as by day.
 - A map's music isn't in here: it is the song in `cmd/mkassets/songs.go` with
   the name of the map's folder. A map without one borrows Moonhollow's by night
@@ -51,6 +54,9 @@ ones, which lets a self-hosted game change them without a rebuild.
 - **pickups**: spots where pickups appear, 16 at most. What appears and when is
   in `pickups.json` and `rules.json`. Keep them out of reach of the lanes:
   creeps that strike a hero break the taking off.
+- **springs**: `{"at": [13.5, 86.5], "to": [20, 48]}`, 16 at most. A hero of
+  its team who stands still at `at` is thrown to `to`, over walls and shut gates.
+  Both must be open ground. How long and how fast is `springs` in `rules.json`.
 - **view.turns**: quarter turns, 1 to draw lanes across the screen instead
   of up it. **view.flip** shows team 1 the map from their side.
 
@@ -94,6 +100,7 @@ match.on("gate", (e) => {
 | `match.spawnAt(unit, team, lane, x, y)` | one creep, which starts at a place and joins its lane from there; returns its id in a list |
 | `match.units(filter)`, `match.unit(id)` | `{id, kind, type, team, lane, x, y, level, alive, health, maxHealth}`; `match.units({kind: "hero", team: 0})` |
 | `match.damage(id, n)`, `match.heal(id, n)` | |
+| `match.shell(team, x, y, id, damage, speed)` | fires from a place at a building of the other team's, 20 tiles a second if nothing is said; armor counts. Everyone sees it. Returns whether there was such a building |
 | `match.effect(id, {haste: 0.3, dur: 5})` | any effect a hero's ability can have |
 | `match.openGate(i)` | |
 | `match.points` | `{index, name, team, x, y, from}` each, as they stand now; `team` is -1 for nobody's |

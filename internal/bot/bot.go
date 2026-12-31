@@ -181,6 +181,14 @@ func (b *Brain) Think(w *sim.World) {
 	}
 
 	if p := b.stone(w, u, call, len(foes)); p != nil {
+		if at, ok := b.launch(w, u, p); ok {
+			if at.Dist(me) > w.Data.Rules.Springs.Radius*0.6 {
+				w.Order(b.Seat, nav.Order{Kind: nav.Point, At: at})
+			} else {
+				w.Order(b.Seat, nav.Order{Kind: nav.Stop})
+			}
+			return
+		}
 		if p.Pos.Dist(me) > p.Radius*0.6 {
 			w.Order(b.Seat, nav.Order{Kind: nav.Point, At: p.Pos})
 		} else {
@@ -629,6 +637,23 @@ func (b *Brain) stone(w *sim.World, u *sim.Unit, call *sim.Call, foes int) *sim.
 		}
 	}
 	return best
+}
+
+// launch is a spring of its team's that brings it to a point sooner than its
+// feet would.
+func (b *Brain) launch(w *sim.World, u *sim.Unit, p *sim.Point) (at sim.Vec, ok bool) {
+	best := p.Pos.Dist(u.Pos())
+	for _, s := range w.Map.Springs {
+		from, to := s.At.Vec(), s.To.Vec()
+		if s.Team != u.Team || to.Dist(p.Pos) > p.Radius {
+			continue
+		}
+		r := &w.Data.Rules.Springs
+		if d := from.Dist(u.Pos()) + (r.Wait+to.Dist(from)/r.Speed)*u.Speed(); d < best {
+			at, best, ok = from, d, true
+		}
+	}
+	return at, ok
 }
 
 // pickup is a spot to go and take what its team takes to lie there. As with

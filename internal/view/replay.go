@@ -216,7 +216,7 @@ func (m *matchScene) jump(to float64) {
 	m.fx, m.said, m.feed, m.marks, m.nods = effects{}, nil, nil, nil, nil
 	m.hauls = map[uint16]haul{}
 	m.shake, m.film.part = 0, 0
-	m.over, m.overFor = -1, 0
+	m.over, m.overFor, m.gunAt = -1, 0, nav.Vec{}
 	if at, _, _ := m.c.Place(); m.film.ends > 0 && at-m.c.Late() >= m.film.ends {
 		m.over = m.film.winner
 	}

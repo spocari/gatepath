@@ -20,10 +20,14 @@ the core. "Gatepath" is a working title.
 - Players with accounts can be friends, and up to three friends can form a party
   to play on one team.
 - Players can host custom games on their own machine, relayed by the lobby.
-- Three maps, each with a script; four heroes for each role; bots.
+- Four maps, each with a script; five heroes for each role; bots.
 - On Moon Hollow, by night, a stone wakes after 3 minutes. The team that holds it
   for 30 seconds gets the Nightshift, a monster that pushes the lane the enemy is
   stronger in. The stone wakes again 3 minutes later.
+- On Mainspring, a works of brass and iron, a cannon is loaded after 2:30. The
+  team that holds it for 12 seconds has it fire four shells at the enemy's
+  foremost buildings, the least damaged first. It is loaded again 2:30 later.
+  Stand still on the spring beside your core, and it throws you to the cannon.
 - Pickups appear on the map every 75 seconds: a turret, a golem, a healing ward,
   an escape, stronger spells or faster attacks. Stand still on one to take it.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.

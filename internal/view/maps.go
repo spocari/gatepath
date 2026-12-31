@@ -13,6 +13,7 @@ import (
 	"gatepath/internal/mapfile"
 	"gatepath/internal/nav"
 	"gatepath/internal/proto"
+	"gatepath/internal/sim"
 	"gatepath/maps"
 )
 
@@ -58,8 +59,19 @@ func (a *App) nextMap(id string) string {
 	return a.maps[i].ID
 }
 
-// chartCol is what a tile looks like on a small map.
-func chartCol(h float64, road bool) color.RGBA {
+// chartCol is what a tile looks like on a small map of a look.
+func chartCol(h float64, road bool, from string) color.RGBA {
+	if from == clockwork {
+		switch {
+		case h == nav.Wall:
+			return color.RGBA{44, 30, 26, 255}
+		case road:
+			return shade(color.RGBA{128, 100, 58, 255}, 1+0.15*h)
+		case h != math.Floor(h):
+			return color.RGBA{112, 90, 58, 255}
+		}
+		return shade(color.RGBA{58, 72, 78, 255}, 1+0.34*h)
+	}
 	switch {
 	case h == nav.Wall:
 		return color.RGBA{26, 28, 34, 255}
@@ -98,7 +110,7 @@ func (a *App) drawMap(dst *ebiten.Image, id string, x, y float64, high int) {
 		img = ebiten.NewImage(g.W, g.H)
 		pix := make([]byte, 0, g.W*g.H*4)
 		for i, h := range g.Height {
-			c := chartCol(h, t.path[i])
+			c := chartCol(h, t.path[i], m.Look)
 			if m.Night {
 				c = dark(c)
 			}
@@ -127,7 +139,7 @@ func laneVecs(m *mapfile.Map) (lanes [][]nav.Vec) {
 	return lanes
 }
 
-// Points: a stone in a ring in the colours of whoever holds it, and a row of
+// Points: a stone, or a cannon, in a ring in the colours of whoever holds it, and a row of
 // them under the clock.
 
 func (m *matchScene) sideCol(team uint8) color.RGBA {
@@ -149,9 +161,22 @@ func (m *matchScene) point(i int) proto.Point {
 }
 
 func (m *matchScene) drawPointsFlat(dst *ebiten.Image) {
+	defer func() { m.gearTick = m.ticks }()
 	for i, p := range m.c.Welcome.Map.Points {
 		s := m.point(i)
 		at, col := p.At.Vec(), m.sideCol(s.Team)
+		if p.Look == "cannon" { // on a wheel, which turns while somebody is at it or it fires
+			if m.gears == nil {
+				m.gears = map[int]float64{}
+			}
+			if m.ticks != m.gearTick {
+				if s.By != proto.NoTeam && s.Share > 0 || m.gunAt != (nav.Vec{}) {
+					m.gears[i] += 0.012
+				}
+				m.gears[i] += 0.002
+			}
+			m.cam.spin(dst, cog, at, p.Radius*1.45, m.gears[i])
+		}
 		if !m.opened(i) { // nothing to be had there now
 			m.cam.circle(dst, ring, at, p.Radius, fade(col, 0.3))
 			continue
@@ -195,14 +220,86 @@ func (m *matchScene) drawCountdowns(dst *ebiten.Image) {
 	}
 }
 
-func (m *matchScene) stoneModel(i int) string {
-	switch s := m.point(i); {
-	case s.Team == proto.NoTeam:
-		return "stone"
-	case int(s.Team) == m.c.Team:
-		return "stone_us"
+// pointLook names what stands at a point, model and icon both.
+func (m *matchScene) pointLook(i int) string {
+	if l := m.c.Welcome.Map.Points[i].Look; l != "" {
+		return l
 	}
-	return "stone_them"
+	return "stone"
+}
+
+func (m *matchScene) drawPoint(dst *ebiten.Image, i int, x, y float64) {
+	name, s := m.pointLook(i), m.point(i)
+	angle, size := 0.4, 0.9
+	if name == "cannon" {
+		angle, size = m.cam.angle(m.aimed(i)), 1.5
+	}
+	switch {
+	case s.Team == proto.NoTeam:
+	case int(s.Team) == m.c.Team:
+		name += "_us"
+	default:
+		name += "_them"
+	}
+	m.a.models.work(dst, name, x, y, angle, size, m.cam.tile)
+}
+
+// aimed is where a cannon points: at what it last fired on while it is a
+// team's, else along the row, at neither.
+func (m *matchScene) aimed(i int) float64 {
+	mp, s := m.c.Welcome.Map, m.point(i)
+	if s.Team == proto.NoTeam {
+		return 0
+	}
+	at := mp.Points[i].At.Vec()
+	if m.gunAt != (nav.Vec{}) {
+		return m.gunAt.Sub(at).Angle()
+	}
+	foe := mp.Core.Vec()
+	if s.Team == 0 {
+		foe = mp.Core1.Vec()
+	}
+	return foe.Sub(at).Angle()
+}
+
+// fired has a cannon turn and smoke.
+func (m *matchScene) fired(e *proto.Event) {
+	if u := m.unit(e.Unit); u != nil {
+		m.gunAt = u.Pos
+	}
+	to := m.gunAt.Sub(e.Pos).Norm()
+	mouth := e.Pos.Add(to.Mul(1.3))
+	m.fx.ring(mouth, 1.6, goldCol, 0.35, true)
+	m.fx.burst(mouth, 22, 4, color.RGBA{235, 225, 205, 255})
+	m.fx.burst(mouth, 12, 5, color.RGBA{255, 170, 70, 255})
+	m.shake = min(6, m.shake+4*m.loud(e.Pos))
+	m.a.snd.play("blast", max(0.3, m.loud(e.Pos)))
+}
+
+// shellFell shows a shell come down on a building.
+func (m *matchScene) shellFell(e *proto.Event) {
+	m.fx.ring(e.Pos, 2.4, color.RGBA{255, 150, 60, 255}, 0.5, true)
+	m.fx.burst(e.Pos, 30, 5, color.RGBA{255, 170, 70, 255})
+	m.fx.burst(e.Pos, 16, 3, color.RGBA{150, 145, 140, 255})
+	m.shake = min(8, m.shake+6*m.loud(e.Pos))
+	m.a.snd.play("fall", max(0.25, 0.8*m.loud(e.Pos)))
+}
+
+// shellUp is how high a shell flies: up from the cannon and down on the enemy
+// building it is nearest to.
+func (m *matchScene) shellUp(s *proto.Shot) float64 {
+	from, to := math.Inf(1), math.Inf(1)
+	for _, p := range m.c.Welcome.Map.Points {
+		if p.Look == "cannon" {
+			from = min(from, p.At.Vec().Dist(s.Pos))
+		}
+	}
+	for i := range m.units {
+		if u := &m.units[i]; u.Team != s.Team && u.Kind >= uint8(sim.Tower) && u.Kind <= uint8(sim.Core) {
+			to = min(to, u.Pos.Dist(s.Pos))
+		}
+	}
+	return min(1.2+0.5*from, 3.4, 0.8+0.6*to)
 }
 
 // pointOrder lists the points as the player sees the map, from the top down.
@@ -244,7 +341,7 @@ func (h *hud) newPoints() {
 			if s.By != proto.NoTeam && h.m.ticks/8%2 == 0 { // somebody is at it
 				col = h.m.sideCol(s.By)
 			}
-			ss := append([]sign{{icon: "stone", col: &col}}, h.m.countdown(i)...)
+			ss := append([]sign{{icon: h.m.pointLook(i), col: &col}}, h.m.countdown(i)...)
 			h.m.a.icons.signs(dst, ss, float64(r.Min.X+r.Max.X)/2, float64(r.Min.Y+r.Max.Y)/2, 1, 0)
 		}
 		e.Append(x)
@@ -258,13 +355,21 @@ func (m *matchScene) tookPoint(e *proto.Event) {
 	if e.Value >= 0 {
 		team = uint8(e.Value)
 	}
+	if int(e.Arg) >= len(m.c.Welcome.Map.Points) {
+		return
+	}
+	m.gunAt = nav.Vec{}
 	col := m.sideCol(team)
 	m.fx.ring(e.Pos, 3, col, 0.9, true)
 	m.fx.burst(e.Pos, 20, 3, col)
 	if e.Value < 0 {
 		return
 	}
-	m.news(sign{icon: "stone", col: &col}, sign{text: fmt.Sprint(m.held(team)), col: &col})
+	if name := m.pointLook(int(e.Arg)); name == "stone" {
+		m.news(sign{icon: name, col: &col}, sign{text: fmt.Sprint(m.held(team)), col: &col})
+	} else {
+		m.news(sign{icon: name, col: &col})
+	}
 	switch {
 	case int(team) == m.c.Team:
 		m.a.snd.play("quest", 0.7)

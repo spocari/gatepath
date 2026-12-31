@@ -26,6 +26,7 @@ type HeroState struct {
 	blows        []Blow  // since it came to life, the last of them
 	Held         int     // the pickup it can cast, an index in Set.Pickups, or -1
 	take         float64 // seconds it has been at taking one
+	wind         float64 // seconds it has stood on a spring
 	stood        Vec     // where it was a step ago
 	cast         *casting
 	dash         *dashing
@@ -80,6 +81,7 @@ type dashing struct {
 	hit   []uint16
 	with  []uint16 // whom it brings along
 	scale float64
+	flung bool // by a spring
 }
 
 // Order gives a seat's hero its order until the next one.

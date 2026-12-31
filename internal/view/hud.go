@@ -884,7 +884,7 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 		for y := range ih {
 			for x := range iw {
 				p := m.cam.unturn(nav.Vec{X: float64(x) + 0.5, Y: float64(y) + 0.5})
-				k := chartCol(c.Grid.At(p), m.ground.path[int(p.Y)*c.Grid.W+int(p.X)])
+				k := chartCol(c.Grid.At(p), m.ground.path[int(p.Y)*c.Grid.W+int(p.X)], m.ground.look)
 				if m.ground.night {
 					k = dark(k)
 				}
@@ -912,6 +912,12 @@ func (h *hud) paintMini(dst *ebiten.Image, r image.Rectangle) {
 		if m.lies(i) != nil {
 			dot(p.Vec(), 5, color.RGBA{10, 10, 14, 255})
 			dot(p.Vec(), 3, goldCol)
+		}
+	}
+	for _, s := range c.Welcome.Map.Springs {
+		if s.Team == c.Team {
+			dot(s.At.Vec(), 5, color.RGBA{10, 10, 14, 255})
+			dot(s.At.Vec(), 3, homeCol)
 		}
 	}
 	for pass := range 2 {

@@ -1,8 +1,8 @@
 {
 	"defeat": {
-		"from": 73,
-		"again": 74,
-		"to": 77
+		"from": 88,
+		"again": 89,
+		"to": 92
 	},
 	"highmoor": {
 		"from": 36,
@@ -13,6 +13,11 @@
 		"from": 11,
 		"again": 11,
 		"to": 18
+	},
+	"mainspring": {
+		"from": 68,
+		"again": 68,
+		"to": 82
 	},
 	"menu": {
 		"from": 0,
@@ -30,8 +35,8 @@
 		"to": 35
 	},
 	"victory": {
-		"from": 68,
-		"again": 69,
-		"to": 72
+		"from": 83,
+		"again": 84,
+		"to": 87
 	}
 }

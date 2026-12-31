@@ -240,6 +240,9 @@ func (e *Engine) host(ctx context.Context) ekuma.Value {
 	fn("spawnAt", func(a args) any {
 		return int(w.JoinLane(a.str(0), int(a.num(1)), int(a.num(2)), sim.Vec{X: a.num(3), Y: a.num(4)}))
 	})
+	fn("shell", func(a args) any {
+		return w.Shell(int(a.num(0)), sim.Vec{X: a.num(1), Y: a.num(2)}, a.id(3), a.num(4), a.num(5))
+	})
 	fn("damage", func(a args) any { w.ScriptDamage(a.id(0), a.num(1)); return nil })
 	fn("heal", func(a args) any { w.ScriptHeal(a.id(0), a.num(1)); return nil })
 	fn("effect", func(a args) any {

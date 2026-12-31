@@ -1,6 +1,6 @@
 # Protocol
 
-Version 12 (`proto.Version`). Raise it whenever an older client would misread
+Version 14 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -147,7 +147,8 @@ and carries out again what came after.
 15 a second: the player's own hero in full (exact position, speed, how long
 it can't move, cooldowns, how far a return to spawn or taking a pickup is, the
 pickup held), the seconds left until the match begins, then every unit, projectile and area effect the
-**team** can see. Positions are in 1/256 tile. An ordinary one fits a
+**team** can see. A shell from a map's cannon (look 255) everybody sees: it flies
+from one known place to another. Positions are in 1/256 tile. An ordinary one fits a
 datagram; longer ones are cut in parts of 1100 bytes, and one with a part
 missing is skipped.
 

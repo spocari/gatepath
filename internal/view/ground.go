@@ -33,7 +33,11 @@ type terrain struct {
 	turn int
 
 	night bool
+	look  string
 }
+
+// clockwork is the look of a map built of iron and brass.
+const clockwork = "clockwork"
 
 // dark is a colour of the ground by night.
 func dark(c color.RGBA) color.RGBA {
@@ -84,6 +88,10 @@ func (t *terrain) build() {
 	s := t.tile
 	deep := s * squash
 	grass, road, stone := color.RGBA{88, 112, 74, 255}, color.RGBA{156, 136, 104, 255}, color.RGBA{112, 108, 118, 255}
+	works := t.look == clockwork
+	if works {
+		grass, road, stone = color.RGBA{82, 98, 106, 255}, color.RGBA{150, 120, 76, 255}, color.RGBA{116, 80, 62, 255}
+	}
 	if t.night {
 		grass, road, stone = dark(grass), dark(road), dark(stone)
 	}
@@ -121,7 +129,23 @@ func (t *terrain) build() {
 			}
 			// A little over the edge, so that no line shows between rows.
 			vector.FillRect(img, float32(x), float32(y), float32(s)+0.5, float32(deep)+1.5, shade(col, k), false)
-			if h != nav.Wall && col == grass {
+			if works && h != nav.Wall { // plates two tiles wide, a rivet in each corner
+				seam, rivet := shade(col, k*0.78), shade(col, k*1.3)
+				if c%2 == 0 {
+					vector.FillRect(img, float32(x), float32(y), 1, float32(deep)+1, seam, false)
+				}
+				if r%2 == 0 {
+					vector.FillRect(img, float32(x), float32(y), float32(s)+0.5, 1, seam, false)
+				}
+				rx, ry := x+3, y+3
+				if c%2 == 1 {
+					rx = x + s - 5
+				}
+				if r%2 == 1 {
+					ry = y + deep - 5
+				}
+				vector.FillRect(img, float32(rx), float32(ry), 2, 2, rivet, false)
+			} else if h != nav.Wall && col == grass {
 				for j := range n % 4 {
 					bx, by := math.Mod(float64(n*7+j*11), 19)/19*(s-3), math.Mod(float64(n*5+j*7), 13)/13*(deep-4)
 					vector.FillRect(img, float32(x+bx), float32(y+by), 1, 3, shade(col, 1.25), false)
@@ -301,6 +325,52 @@ var disc, ring = func() (*ebiten.Image, *ebiten.Image) {
 	vector.StrokeCircle(b, 64, 64, 61.5, 3, color.White, true)
 	return a, b
 }()
+
+// cog is a wheel of brass, flat on the ground.
+var cog = func() *ebiten.Image {
+	const n, teeth = 256, 16
+	pix := make([]byte, 0, n*n*4)
+	for y := range n {
+		for x := range n {
+			// Four looks to a pixel, so that its edges are smooth when it turns.
+			var on, light float64
+			for k := range 4 {
+				dx, dy := float64(x)+0.25+0.5*float64(k%2)-n/2, float64(y)+0.25+0.5*float64(k/2)-n/2
+				r, a := math.Hypot(dx, dy)/(n/2), math.Atan2(dy, dx)
+				edge := 0.86
+				if math.Cos(a*teeth) > 0 {
+					edge = 0.985
+				}
+				if r > edge || r > 0.3 && r < 0.66 && math.Abs(math.Sin(a*3)) > 0.3 {
+					continue
+				}
+				on++
+				l := 0.8
+				if r > edge-0.03 || r > 0.66 && r < 0.69 || r < 0.3 && r > 0.27 {
+					l = 1.05
+				}
+				light += l
+			}
+			light /= 4
+			pix = append(pix, byte(min(255, 176*light)), byte(min(255, 134*light)), byte(min(255, 66*light)), byte(255*on/4))
+		}
+	}
+	m := ebiten.NewImage(n, n)
+	m.WritePixels(pix)
+	return m
+}()
+
+// spin draws a picture on the ground, turned.
+func (c *camera) spin(dst, img *ebiten.Image, p nav.Vec, r, angle float64) {
+	x, y := c.screen(p, 0)
+	n := float64(img.Bounds().Dx()) / 2
+	op := ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Translate(-n, -n)
+	op.GeoM.Rotate(angle)
+	op.GeoM.Scale(r*c.tile/n, r*c.tile*squash/n)
+	op.GeoM.Translate(x, y)
+	dst.DrawImage(img, &op)
+}
 
 // glow is light on the ground, which fades towards its edge.
 var glow = func() *ebiten.Image {

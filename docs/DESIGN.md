@@ -24,7 +24,9 @@ From the brief:
   and the team that holds it for 30 seconds gets a large monster, the
   Nightshift. It first pushed the lane its team was stronger in; K then had it
   push the one the opponent is stronger in, to press an advantage less, and the
-  point open again after 3 minutes.
+  point open again after 3 minutes. The fourth is of clockwork: K asked for an
+  area that unlocks, now and again, a cannon that fires at the opposing team's
+  most forward and least damaged structures.
 
 Defaults:
 
@@ -41,16 +43,16 @@ Defaults:
 | Creep waves | every 25 s: 3 blades, 2 slings; every third with a ram | `wave`, `bigWave` |
 | Creeps get stronger | 15% a minute | `creepGrow` |
 
-Three maps ship, and all keep these rules:
+Four maps ship, and all keep these rules:
 
-| | Twin Roads | High Moor | Moon Hollow |
-|---|---|---|---|
-| Size in tiles | 32 by 80 | 44 by 104 | 36 by 88 |
-| Ground | flat | three levels, with ramps | flat, with a hollow in the middle |
-| Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other | nearly straight, alike |
-| Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge | the hollow, with ramps down to it |
-| Points to take | none | the Crown on the hill, a Cairn on either side of it | the Nightstone in the hollow |
-| Between bots a match lasts | 9 minutes | 10 minutes | 13 minutes |
+| | Twin Roads | High Moor | Moon Hollow | Mainspring |
+|---|---|---|---|---|
+| Size in tiles | 32 by 80 | 44 by 104 | 36 by 88 | 40 by 92 |
+| Ground | flat | three levels, with ramps | flat, with a hollow in the middle | flat, with a platform in the middle |
+| Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other | nearly straight, alike | bent inwards around wheels at the rim, alike |
+| Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge | the hollow, with ramps down to it | the platform, with a ramp on each side |
+| Points to take | none | the Crown on the hill, a Cairn on either side of it | the Nightstone in the hollow | the Great Cannon on the platform |
+| Between bots a match lasts | 9 minutes | 10 minutes | 13 minutes | 10 minutes |
 
 **High ground** is hidden from below and sees down. Nobody walks up or down a
 cliff: ramps are the ways. Leaps go over, and so does whoever hangs on a hook;
@@ -74,6 +76,31 @@ stunned. Its numbers are in `units.json`, its choice in
 `maps/moonhollow/map.js`. Over 240 matches between bots, the team that
 got the first one won 78%. With a Nightshift that did no harm it was 62%, as the
 better team tends to take the stone. That was before respawns grew with time.
+
+**The Great Cannon** on Mainspring is loaded at 2:30 and takes 12 s to take, by
+the Nightstone's rules; 2:30 after that it is loaded again. It fires four shells,
+one every 2.2 s, and aims each anew: at the enemy building nearest to the middle
+of the map, and of several as near at the least damaged, chance deciding
+between equals. So a volley is spread over the forward towers of both lanes, and
+goes for those behind once they are gone, then the defenders, and at last the
+core if that can be hurt. A shell does 650 before armor, 481 to a tower: a
+volley wears the forward line down and by itself fells none of four whole
+towers. The numbers are in `maps/mainspring/map.js`. Between bots a match sees
+3 volleys, and their shells finish off 2 buildings. The team that got the first won
+58% of 240 matches, against 55% with shells that did no harm, a difference
+within chance: it opens the map up more than it settles the match. With shells
+of 850 it was 58% as well, but 4 buildings fell to them.
+
+**Springs** throw a hero over the map. Mainspring has one beside each core,
+as K asked, which throws onto the cannon's platform in about 2 s. It works for its
+own team only, at any time once the match has begun, whoever has the cannon.
+One has to stand still on it for 0.6 s, so that nobody is thrown for walking
+by. In the air a hero can't act or be turned aside, but can be hurt, as in a leap.
+Both ends of the flight are known to everybody, so running into an ambush is a
+risk to weigh. The numbers are `springs` in `rules.json`. Bots
+use it to get to the cannon, some 20 times a match. Over 240 matches the first
+volley then came at 3:30, not 3:00, as more is fought over it, and the team that
+got it won 66%, not 58%; matches last as long as without.
 
 **Night** is a matter of looks: nobody sees less far.
 
@@ -271,7 +298,8 @@ breaks off. The rest are defaults:
 The numbers are `pickups` in `rules.json`; the pickups are in `pickups.json`,
 each an ability of the shape area or around that may also summon or bring home.
 At most 8. Where they lie is up to the map: Twin Roads has two spots between
-the lanes, High Moor two at the foot of its hill, Moon Hollow one above and one below
+the lanes, High Moor two at the foot of its hill, Mainspring one on either side of its
+platform, Moon Hollow one above and one below
 its hollow.
 
 ### Return to spawn
@@ -751,7 +779,7 @@ browsers and two Java classes do it for Android.
 - The Android app has been compiled and tried only in parts: its Go code
   against a simulated phone, its Java code against stand-ins for Android's
   classes. It hasn't run on a phone yet.
-- Three maps, twelve heroes.
+- Four maps, fifteen heroes.
 - Replays show one team's view, and only in the version they were made with.
 - No chat or spectators, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.

@@ -248,3 +248,74 @@ func TestMoonHollow(t *testing.T) {
 		}
 	}
 }
+
+// Whoever holds Mainspring's cannon has it fire on the enemy: at the foremost
+// buildings in either lane, evenly, and at those behind once they are gone.
+func TestMainspring(t *testing.T) {
+	set, err := data.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, src, err := mapfile.Load(maps.FS, "mainspring")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for team := range 2 {
+		w, err := sim.New(set, m, []sim.Seat{{Team: 0}, {Team: 1}}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Begin()
+		e, err := New(w, "map.js", src, func(s string) { t.Error(s) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		gun := &w.Points[0]
+		// volley has the team hold the cannon, and counts the shells that
+		// come down on each building.
+		volley := func() map[uint16]int {
+			w.Time = gun.Opens
+			hit := map[uint16]int{}
+			for range int(gun.Take) + 14 {
+				u := w.Heroes[team]
+				u.HP = u.Stats.Health
+				u.Move.Place(gun.Pos)
+				for _, ev := range run(t, w, e, 1) {
+					if ev.Kind == sim.EvShell {
+						hit[ev.Unit]++
+						if int(ev.Arg) != team {
+							t.Errorf("a shell of team %d's", ev.Arg)
+						}
+					}
+				}
+			}
+			return hit
+		}
+		front := map[uint16]bool{} // the towers of the gatepaths nearest to the middle
+		for _, u := range w.Units {
+			if u.Kind == sim.Tower && u.Team != team && u.Pos().Dist(gun.Pos) < 25 {
+				front[u.ID] = true
+			}
+		}
+		hit := volley()
+		if len(front) != 4 || len(hit) != 4 {
+			t.Errorf("team %d: %d forward towers, %d hit", team, len(front), len(hit))
+		}
+		for id := range hit {
+			if !front[id] {
+				t.Errorf("team %d: hit %+v first", team, w.Unit(id))
+			}
+		}
+		if gun.Team != team || w.Open(gun) {
+			t.Errorf("team %d: afterwards the cannon is %+v", team, gun)
+		}
+		for id := range front {
+			w.ScriptDamage(id, 1e6)
+		}
+		for id := range volley() {
+			if u := w.Unit(id); front[id] || u != nil && u.Kind != sim.Tower {
+				t.Errorf("team %d: hit %+v second", team, u)
+			}
+		}
+	}
+}

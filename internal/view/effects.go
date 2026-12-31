@@ -69,6 +69,16 @@ func (e *effects) burst(at nav.Vec, n int, speed float64, col color.RGBA) {
 	}
 }
 
+// smoke is a puff left hanging at a height.
+func (e *effects) smoke(at nav.Vec, up float64) {
+	if len(e.sparks) > 400 {
+		return
+	}
+	k := 0.7 + rand.Float64()*0.4
+	e.sparks = append(e.sparks, spark{at: at, up: up + 0.5, rise: 2, col: shade(color.RGBA{190, 186, 180, 255}, k),
+		span: 0.45 + rand.Float64()*0.3, size: 4 + rand.Float64()*3})
+}
+
 // trail draws a line of sparks from one place to another.
 func (e *effects) trail(a, b nav.Vec, col color.RGBA) {
 	n := int(a.Dist(b)*5) + 2

@@ -95,7 +95,7 @@ type Projectile struct {
 	ID     uint16
 	Team   int
 	Src    uint16
-	Look   uint8 // for the client: 0 basic, 1 tower, 2.. ability slot + 2
+	Look   uint8 // for the client: 0 basic, 1 tower, 2.. ability slot + 2, or ShellLook
 	Pos    Vec
 	Dir    Vec
 	Speed  float64
@@ -111,6 +111,9 @@ type Projectile struct {
 	flown   float64 // tiles behind it
 	unit    int     // basic attacks: the kind of unit that shot it
 }
+
+// ShellLook is the Look of what a map's script fires (see Shell).
+const ShellLook = 255
 
 // Field is an ability that stays on the ground a while.
 type Field struct {
@@ -161,6 +164,9 @@ const (
 	EvTook                      // Unit took pickup Arg at Pos
 	EvPoint                     // point Arg went to team Value, -1 for nobody; Unit took it
 	EvBegin                     // the match begins: gates let their own team through
+	EvFire                      // team Arg's cannon at Pos fired a shell at the building Unit
+	EvShell                     // a shell of team Arg's came down on Unit at Pos
+	EvSpring                    // a spring at Pos threw Unit; with Arg 1 it came down there
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -178,7 +184,7 @@ type Event struct {
 // Global reports whether every player hears of the event wherever it was.
 func (e *Event) Global() bool {
 	switch e.Kind {
-	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid, EvBegin:
+	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid, EvBegin, EvFire, EvShell:
 		return true
 	}
 	return false
@@ -378,6 +384,7 @@ func (w *World) Step() {
 	w.stepShots()
 	w.stepFields()
 	w.stepPoints()
+	w.stepSprings()
 	w.stepPickups()
 	if w.Tick%3 == 0 {
 		w.look()

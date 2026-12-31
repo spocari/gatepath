@@ -65,6 +65,7 @@ type Rules struct {
 	Pings   Pings       `json:"pings"`
 	Points  Points      `json:"points"`
 	Pickups PickupRules `json:"pickups"`
+	Springs SpringRules `json:"springs"`
 
 	WaveFirst float64  `json:"waveFirst"`
 	WaveEvery float64  `json:"waveEvery"`
@@ -88,6 +89,13 @@ type PickupRules struct {
 	Every  float64 `json:"every"`  // seconds from one time to the next
 	Take   float64 `json:"take"`   // seconds of standing still, unhurt
 	Radius float64 `json:"radius"` // how close to the spot
+}
+
+// SpringRules say how a map's springs throw a hero.
+type SpringRules struct {
+	Wait   float64 `json:"wait"`   // seconds of standing still on one
+	Radius float64 `json:"radius"` // how close to it
+	Speed  float64 `json:"speed"`  // through the air, in tiles a second
 }
 
 // Pings are the marks players put on the map for their team.

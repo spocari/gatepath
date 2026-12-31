@@ -666,6 +666,9 @@ func (w *World) stepShot(p *Projectile) bool {
 			return false
 		}
 		if d.Len() <= step+v.Size {
+			if p.Look == ShellLook {
+				w.emit(Event{Kind: EvShell, Unit: v.ID, Arg: uint8(p.Team), Pos: v.Pos()})
+			}
 			w.land(w.byID[p.Src], v, p.Damage, p.unit)
 			return false
 		}
@@ -735,9 +738,9 @@ func (w *World) stepShot(p *Projectile) bool {
 
 // caught reports whether an enemy's field stops a shot on its way from a to
 // b. Whoever shoots from inside it isn't kept from it, and no field stops
-// towers.
+// towers or shells.
 func (w *World) caught(p *Projectile, a, b Vec) bool {
-	if p.Look == 1 {
+	if p.Look == 1 || p.Look == ShellLook {
 		return false
 	}
 	for _, f := range w.Fields {

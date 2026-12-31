@@ -506,7 +506,7 @@ func (m *Match) see(team int) *proto.Snapshot {
 		return 255
 	}
 	for _, p := range w.Shots {
-		if p.Team == team || w.TeamSees(team, p.Pos) {
+		if p.Team == team || p.Look == sim.ShellLook || w.TeamSees(team, p.Pos) {
 			s.Shots = append(s.Shots, proto.Shot{ID: p.ID, Look: p.Look, Team: uint8(p.Team), Hero: hero(p.Src), Pos: p.Pos, Dir: p.Dir.Angle()})
 		}
 	}

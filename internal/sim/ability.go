@@ -372,6 +372,9 @@ func (w *World) stepDash(u *Unit) {
 	if d.ab.Leap {
 		u.Move.Place(w.Grid.Nearest(u.Team, u.Pos()))
 	}
+	if d.flung {
+		w.emit(Event{Kind: EvSpring, Unit: u.ID, Arg: 1, Pos: u.Pos()})
+	}
 	if d.ab.Land > 0 {
 		w.burst(u, &d.ab, uint8(d.slot), u.Pos(), d.ab.Land, d.scale)
 		w.apply(u, u, d.ab.Caster, d.scale, uint8(d.slot)+10, u.Pos())

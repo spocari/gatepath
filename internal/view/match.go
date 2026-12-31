@@ -60,31 +60,34 @@ type matchScene struct {
 	hud    *hud
 	film   *film // a replay is being watched
 
-	order   nav.Order
-	stick   *pointer
-	aim     *aiming
-	attack  *pointer // the attack button being held
-	peek    *nav.Vec // looking elsewhere through the minimap
-	roam    roaming  // looking about while dead
-	lookFor uint16   // whom the attack button chose
-	ticks   int
-	half    bool
-	shake   float64
-	units   []proto.Unit
-	names   map[uint16]string
-	homing  uint16          // the last try to return to spawn
-	homeAt  int             // and the tick it began on
-	hauls   map[uint16]haul // who hangs on a hook
-	over    int             // winner, -1 before the end
-	overFor int
-	said    []saying
-	feed    []saying
-	wheel   *wheel    // a ping being chosen
-	armed   int       // the ping button was pressed: ticks left to say where
-	marks   []mark    // pings on the map
-	tops    []float64 // how high each tile is drawn, as the camera sees the map
-	cover   []bool    // tiles that hide something behind them now
-	nods    []nod
+	order    nav.Order
+	stick    *pointer
+	aim      *aiming
+	attack   *pointer // the attack button being held
+	peek     *nav.Vec // looking elsewhere through the minimap
+	roam     roaming  // looking about while dead
+	lookFor  uint16   // whom the attack button chose
+	ticks    int
+	half     bool
+	shake    float64
+	units    []proto.Unit
+	names    map[uint16]string
+	homing   uint16          // the last try to return to spawn
+	homeAt   int             // and the tick it began on
+	hauls    map[uint16]haul // who hangs on a hook
+	over     int             // winner, -1 before the end
+	gunAt    nav.Vec         // what the map's cannon last fired at, for whoever has it now
+	gears    map[int]float64 // how far round the wheels under points are,
+	gearTick int             // and when they last went on
+	overFor  int
+	said     []saying
+	feed     []saying
+	wheel    *wheel    // a ping being chosen
+	armed    int       // the ping button was pressed: ticks left to say where
+	marks    []mark    // pings on the map
+	tops     []float64 // how high each tile is drawn, as the camera sees the map
+	cover    []bool    // tiles that hide something behind them now
+	nods     []nod
 }
 
 type saying struct {
@@ -111,7 +114,7 @@ func newMatch(a *App, c *netclient.Client) *matchScene {
 		}
 	}
 	night := c.Welcome.Map.Night
-	m.ground = terrain{g: c.Grid, cam: &m.cam, night: night}
+	m.ground = terrain{g: c.Grid, cam: &m.cam, night: night, look: c.Welcome.Map.Look}
 	m.ground.roads(laneVecs(c.Welcome.Map))
 	m.fog = fog{g: c.Grid, cam: &m.cam, night: night}
 	for _, s := range c.Welcome.Seats {
@@ -450,6 +453,12 @@ func (m *matchScene) event(e *proto.Event) {
 		} else {
 			snd.play("cast", 0.4*m.loud(e.Pos))
 		}
+	case sim.EvSpring:
+		m.sprung(e)
+	case sim.EvFire:
+		m.fired(e)
+	case sim.EvShell:
+		m.shellFell(e)
 	case sim.EvPoint:
 		m.tookPoint(e)
 	case sim.EvLaid:
@@ -988,8 +997,15 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 	}
 	for i, p := range c.Welcome.Map.Points {
 		add(p.At.Vec(), 3, func(x, y float64) {
-			m.a.models.work(dst, m.stoneModel(i), x, y, 0.4, 0.9, cam.tile)
+			m.drawPoint(dst, i, x, y)
 		})
+	}
+	for _, s := range c.Welcome.Map.Springs {
+		n := len(things)
+		add(s.At.Vec(), 2, func(x, y float64) { m.drawSpring(dst, s, x, y) })
+		for i := range things[n:] { // under whoever stands on it
+			things[n+i].y -= 0.8
+		}
 	}
 	for i, p := range c.Welcome.Map.Pickups {
 		if x := m.lies(i); x != nil {
@@ -1015,6 +1031,9 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 				name := "tree"
 				if (x*3+y*5)%4 == 0 {
 					name = "rock"
+				}
+				if m.ground.look == clockwork {
+					name = [...]string{"cog", "chimney", "cog", "boiler"}[(x*3+y*5)%4]
 				}
 				if m.ground.night {
 					m.a.models.dim.Scale(0.42, 0.5, 0.8, 1)
@@ -1206,6 +1225,7 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 	}
 	m.drawPointsFlat(dst)
 	m.drawSpotsFlat(dst)
+	m.drawSpringsFlat(dst)
 	m.fx.under(dst, cam)
 	m.drawPingsFlat(dst)
 	if m.order.Kind == nav.Attack {
@@ -1383,8 +1403,11 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 			m.chain(dst, x0, y0-cam.tile*0.55, x, y-cam.tile*0.7)
 		}
 	}
-	if u.Bits&proto.BitDash != 0 {
-		y -= cam.tile * 0.5
+	lift := m.aloft(u)
+	if u.Bits&proto.BitDash == 0 {
+		y -= cam.tile * lift
+	} else {
+		y -= cam.tile * max(0.5, lift)
 		m.fx.burst(u.Pos, 1, 0.5, heroCol(m.c.Set, int(u.Type)))
 	}
 	m.a.models.unit(dst, u.ID, m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, m.ticks*2+btoi(!m.half), u.Flags&sim.FlagHide != 0)
@@ -1443,6 +1466,12 @@ func (m *matchScene) drawShot(dst *ebiten.Image, s *proto.Shot, x, y float64) {
 	col := basicCol
 	r := 2.5
 	switch {
+	case s.Look == sim.ShellLook:
+		col, r = color.RGBA{255, 160, 70, 255}, 8
+		h := m.shellUp(s)
+		m.cam.circle(dst, disc, s.Pos, 0.4, color.NRGBA{0, 0, 0, 90})
+		m.fx.smoke(s.Pos, h)
+		y -= h * m.cam.tile
 	case s.Look == 1:
 		col, r = usCol, 4.5
 		if int(s.Team) != m.c.Team {
@@ -1502,7 +1531,7 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	case sim.Core:
 		w, h, high = t*3.2, 7, 3.3
 	}
-	x, y := m.cam.screen(u.Pos, high)
+	x, y := m.cam.screen(u.Pos, high+m.aloft(u))
 	x, y = math.Round(x-w/2), math.Round(y)
 	col := usCol
 	if u.ID == m.me() {
