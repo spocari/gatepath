@@ -501,6 +501,20 @@ func units() []stack {
 			g.box(wood, 3+2*p.strike, -3.6, 1.4, 1.4, 2, 10+b)
 			g.ball(glow, 3+4*p.strike, -3.6, 11+b, 1.6, 1.6, 1.6)
 		}))
+		// Wide in its robe under a tall hood, with a staff that glows green.
+		out = append(out, animated("priest"+s.suffix, 26, 20, func(g *grid, p pose) {
+			b := p.bob * 0.7
+			white, green := hex(0xf4efe0), hex(0x7ee0a0)
+			g.cone(white, 0, 0, 5, 3, 0, 9+b)
+			g.cone(a, 0, 0, 5.2, 4.9, 0, 2)
+			g.box(d, 3.4, 0, 2.4, 2.2, 1, 9+b)
+			g.cone(a, 0, 0, 3.7, 2.6, 7+b, 10+b)
+			g.ball(white, 0, 0, 11.5+b, 2.9, 2.9, 2.7)
+			g.box(skin, 2.4, 0, 1.6, 2.4, 10+b, 12.4+b)
+			g.cone(white, -0.6, 0, 2.2, 0.5, 13+b, 17+b)
+			g.box(wood, 3.4+2*p.strike, -4.8, 1.4, 1.4, 0, 14+b)
+			g.ball(green, 3.4+2*p.strike, -4.8, 15.5+b, 1.9, 1.9, 1.9)
+		}))
 		out = append(out, animated("golem"+s.suffix, 26, 20, func(g *grid, p pose) {
 			b := p.bob * 0.7
 			clay := hex(0xb07a4e)

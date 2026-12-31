@@ -92,6 +92,10 @@ func (b *Brain) Think(w *sim.World) {
 			b.away(w, u, friends, spawn)
 			b.cast(w, u, 1, me, foe)
 		}
+		if at, ok := b.orb(w, u, 5); ok && len(foes) == 0 {
+			w.Order(b.Seat, nav.Order{Kind: nav.Point, At: at})
+			return
+		}
 		if b.recall(w, u, spawn, len(foes)+foeCreeps) {
 			return
 		}
@@ -169,6 +173,11 @@ func (b *Brain) Think(w *sim.World) {
 			}
 			return
 		}
+	}
+
+	if at, ok := b.orb(w, u, 8); ok && danger(at) == nil {
+		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: at})
+		return
 	}
 
 	if at, ok := b.pickup(w, u, call, len(foes)+foeCreeps); ok && danger(at) == nil {
@@ -637,6 +646,25 @@ func (b *Brain) stone(w *sim.World, u *sim.Unit, call *sim.Call, foes int) *sim.
 		}
 	}
 	return best
+}
+
+// orb is the nearest healing orb worth going to: one its side may take, with
+// somebody near who could do with it.
+func (b *Brain) orb(w *sim.World, u *sim.Unit, far float64) (at sim.Vec, ok bool) {
+	for i := range w.Orbs {
+		o := &w.Orbs[i]
+		d := o.Pos.Dist(u.Pos())
+		if o.Team >= 0 && o.Team != u.Team || d >= far || !w.TeamSees(u.Team, o.Pos) {
+			continue
+		}
+		for _, v := range w.Heroes {
+			if v.Alive && v.Team == u.Team && v.HP < v.Stats.Health*0.88 && v.Pos().Dist(o.Pos) < w.Data.Rules.Orbs.Reach {
+				at, far, ok = o.Pos, d, true
+				break
+			}
+		}
+	}
+	return at, ok
 }
 
 // launch is a spring of its team's that brings it to a point sooner than its

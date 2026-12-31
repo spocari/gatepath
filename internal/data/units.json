@@ -3,6 +3,8 @@
 		"health": 260, "damage": 13, "range": 0.9, "every": 1.1, "windup": 0.35, "speed": 2.6, "sight": 6},
 	{"id": "sling", "kind": "creep", "model": "sling", "size": 0.35, "xp": 10,
 		"health": 170, "damage": 19, "range": 4.5, "every": 1.4, "windup": 0.4, "shot": 11, "speed": 2.6, "sight": 6},
+	{"id": "priest", "kind": "creep", "model": "priest", "size": 0.35, "xp": 5, "tend": 2, "orb": true,
+		"health": 150, "damage": 6, "range": 4.5, "every": 1.8, "windup": 0.4, "shot": 9, "speed": 2.6, "sight": 6},
 	{"id": "ram", "kind": "creep", "model": "ram", "size": 0.55, "xp": 22,
 		"health": 620, "armor": 30, "damage": 60, "range": 5, "every": 2.4, "windup": 0.6, "shot": 9, "speed": 2.3, "sight": 6},
 

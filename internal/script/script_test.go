@@ -65,7 +65,7 @@ func TestDefaultMapSendsWaves(t *testing.T) {
 		t.Errorf("%d creeps before the first wave", n)
 	}
 	run(t, w, e, 2)
-	if n := creeps(w); n != 5*2*2 {
+	if n := creeps(w); n != len(w.Data.Rules.Wave)*2*2 {
 		t.Errorf("%d creeps after the first wave", n)
 	}
 }
@@ -217,6 +217,11 @@ func TestMoonHollow(t *testing.T) {
 		stone := &w.Points[0]
 		w.Time = stone.From - 1
 		run(t, w, e, 2)
+		for _, u := range w.Units { // three minutes of waves came at once, to the most units there can be
+			if u.Kind == sim.Creep {
+				w.ScriptDamage(u.ID, 1e6)
+			}
+		}
 		var got []*sim.Unit
 		said := 0
 		for range 32 {

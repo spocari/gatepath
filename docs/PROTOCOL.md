@@ -1,6 +1,6 @@
 # Protocol
 
-Version 14 (`proto.Version`). Raise it whenever an older client would misread
+Version 15 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -156,6 +156,8 @@ How the map's points stand comes next. Whose they are everybody is told; that
 somebody is taking one, only those who see it. With each goes the second of the
 match it can be taken from. After them, for each spot, the
 pickup the team last knew to lie there: one taken out of its sight stays in.
+Last come the healing orbs the team can see: who may take each (255 for either),
+how much of its time as that is left, and where it lies.
 
 While there are seconds left, no gate lets anybody through, its own team
 neither; the client's prediction has to keep to that. Casts are refused.

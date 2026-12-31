@@ -56,7 +56,7 @@ func (w *World) muster(t, team int, at Vec) *Unit {
 	u.Stats.Health *= k
 	u.Stats.Damage *= k
 	u.HP = u.Stats.Health
-	u.mend = d.Mend * k
+	u.mend, u.tend = d.Mend*k, d.Tend*k
 	u.Move.Place(w.Grid.Nearest(team, at))
 	w.sum(u)
 	return u
@@ -92,6 +92,9 @@ func (w *World) lanePoint(team, lane, i int) Vec {
 
 func (w *World) stepCreep(u *Unit) {
 	u.Walking = false
+	if u.tend > 0 && !u.eff.stun && !u.eff.silence {
+		w.tendTo(u)
+	}
 	if w.hauled(u) || w.stepShove(u) {
 		return
 	}
@@ -129,6 +132,15 @@ func (w *World) stepCreep(u *Unit) {
 		u.way++
 	}
 	w.walk(u, w.lanePoint(u.Team, u.Lane, u.way), 0.3)
+}
+
+// tendTo heals the creeps and summoned units about a priest, but not itself.
+func (w *World) tendTo(u *Unit) {
+	for _, v := range w.Units {
+		if v != u && v.Alive && v.Team == u.Team && (v.Kind == Creep || v.Kind == Turret) && gap(u, v) <= u.Stats.Range {
+			v.HP += max(0, min(u.tend*w.Dt*v.eff.healed, v.Stats.Health-v.HP))
+		}
+	}
 }
 
 // creepTarget picks whom a creep fights: creeps first, then buildings it

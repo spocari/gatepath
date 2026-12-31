@@ -19,6 +19,7 @@ func snapshot(units int) *Snapshot {
 	s.Shots = []Shot{{ID: 9, Look: 2, Team: 1, Hero: 1, Pos: nav.Vec{X: 4, Y: 5}}}
 	s.Fields = []Field{{ID: 10, Radius: 3, Slot: 3, Pos: nav.Vec{X: 4, Y: 5}}}
 	s.Spots = []uint8{3, NoPickup}
+	s.Orbs = []Orb{{Team: 1, Left: 1, Pos: nav.Vec{X: 4, Y: 5}}, {Team: NoTeam, Pos: nav.Vec{X: 6, Y: 5}}}
 	return s
 }
 

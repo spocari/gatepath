@@ -66,6 +66,7 @@ type Rules struct {
 	Points  Points      `json:"points"`
 	Pickups PickupRules `json:"pickups"`
 	Springs SpringRules `json:"springs"`
+	Orbs    OrbRules    `json:"orbs"`
 
 	WaveFirst float64  `json:"waveFirst"`
 	WaveEvery float64  `json:"waveEvery"`
@@ -89,6 +90,15 @@ type PickupRules struct {
 	Every  float64 `json:"every"`  // seconds from one time to the next
 	Take   float64 `json:"take"`   // seconds of standing still, unhurt
 	Radius float64 `json:"radius"` // how close to the spot
+}
+
+// OrbRules are for the healing orbs that some creeps leave.
+type OrbRules struct {
+	Heal  float64 `json:"heal"`  // share of their full health that heroes get
+	Reach float64 `json:"reach"` // how far from whoever takes it
+	Touch float64 `json:"touch"` // how close to its edge a hero takes it
+	Own   float64 `json:"own"`   // seconds it is for the killers' side only
+	Free  float64 `json:"free"`  // seconds it is anybody's after that, before it is gone
 }
 
 // SpringRules say how a map's springs throw a hero.
@@ -136,6 +146,8 @@ type Unit struct {
 	Size  float64 `json:"size"`           // radius to be hit
 	XP    float64 `json:"xp"`             // to each enemy hero near its death
 	Mend  float64 `json:"mend,omitempty"` // turret: healing a second for its side's heroes within Range
+	Tend  float64 `json:"tend,omitempty"` // creep: healing a second for each other creep and summoned unit of its side within Range
+	Orb   bool    `json:"orb,omitempty"`  // creep: leaves a healing orb when killed
 	Stats
 }
 
@@ -403,6 +415,9 @@ func (s *Set) Check() error {
 	}
 	if p := r.Pickups; p.First <= 0 || p.Every <= 0 || p.Take <= 0 || p.Radius <= 0 {
 		return fmt.Errorf("rules: pickups need first, every, take and radius above 0")
+	}
+	if o := &r.Orbs; min(o.Heal, o.Reach, o.Touch, o.Own, o.Free) <= 0 || o.Heal > 1 {
+		return fmt.Errorf("rules: orbs need all their numbers above 0, and heal at most 1")
 	}
 	if r.XPShared < 0 || r.XPShared > 1 {
 		return fmt.Errorf("rules: xpShared must be from 0 to 1")

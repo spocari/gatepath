@@ -40,8 +40,25 @@ Defaults:
 | Spell damage structures take | 40% | `spellToStructures` |
 | Health of a tower, a core defender, the core | 1150, 2300, 3000 | `units.json` |
 | Towers hit the same hero harder each time | +25%, up to +150% | `towerHeat`, `towerHeatMax` |
-| Creep waves | every 25 s: 3 blades, 2 slings; every third with a ram | `wave`, `bigWave` |
+| Creep waves | every 25 s: 3 blades, 2 slings, a priest; every third with a ram | `wave`, `bigWave` |
 | Creeps get stronger | 15% a minute | `creepGrow` |
+
+**Priests** walk with every wave, as K asked. One heals each other creep and
+summoned unit of its team within its range, 4.5 tiles, by 2 health a second,
+growing as creeps do: very slowly, so that it matters in a long standoff and not
+in a fight. It doesn't heal itself, heroes or buildings, nor while stunned or
+silenced. It is weak, with 150 health.
+
+**Healing orbs** are what a killed priest leaves, whoever killed it. For 5 s one
+is for the side that killed the priest; then it is anybody's for 10 s, and then
+gone. A hero takes it by touching it, which heals them and each hero of their team
+within 8 tiles of them by 15% of their full health. A screen shows 25 tiles a side
+or so, and 8 is a third of that. A team is told only of the orbs it can see. Bots
+go for one within 8 tiles that would do some good, but not under an enemy tower. The
+numbers are `orbs` in `rules.json`, and the priest in `units.json`. Over 120
+matches between bots on each map, before and after, matches took about as long:
+9.6 minutes and 9.1 on Twin Roads, 10.0 and 9.7 on High Moor, 13.0 and 12.1 on Moon
+Hollow, 9.7 and 9.8 on Mainspring.
 
 Four maps ship, and all keep these rules:
 
@@ -52,7 +69,7 @@ Four maps ship, and all keep these rules:
 | Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other | nearly straight, alike | bent inwards around wheels at the rim, alike |
 | Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge | the hollow, with ramps down to it | the platform, with a ramp on each side |
 | Points to take | none | the Crown on the hill, a Cairn on either side of it | the Nightstone in the hollow | the Great Cannon on the platform |
-| Between bots a match lasts | 9 minutes | 10 minutes | 13 minutes | 10 minutes |
+| Between bots a match lasts | 9 minutes | 10 minutes | 12 minutes | 10 minutes |
 
 **High ground** is hidden from below and sees down. Nobody walks up or down a
 cliff: ramps are the ways. Leaps go over, and so does whoever hangs on a hook;
@@ -785,12 +802,13 @@ browsers and two Java classes do it for Android.
 - Friends are added by typing their name, not from a match one has just played.
   Nobody can be blocked, only turned down.
 - Bots play fair but plainly. Between bots a match lasts about 9 minutes on
-  Twin Roads, 10 on High Moor and 13 on Moon Hollow; the longest of 432 took 22.
+  Twin Roads, 10 on High Moor and Mainspring and 12 on Moon Hollow; the longest of 480
+  took 25.
   To make matches shorter, structures got half the health they had and creeps
   grow by 15% a minute, not 10%. Heroes' damage was left alone on purpose: no one
   cast should beat a hero at full health, let alone a team. The most one can do is
   67%, by a whole Cinderfall with its last upgrade on a Cinder of level 12 who
-  stays in it. In 1200 matches, 400 on each map, each hero won between 44%
+  stays in it. In 1200 matches before there were priests, 400 on each map, each hero won between 44%
   (Wick, Gloam) and 59% (Hail), the three newest between 49% and 54%. Team 1 won
   634 of them, and 626 of 1200 between two teams of Basalt, Cinder and Wick: it may
   have it a little easier, but that is still within chance. How heroes fare between
@@ -807,7 +825,7 @@ Each works as described above until you say otherwise.
 3. **Leaping shut gates.** Allowed for leaping heroes.
 4. **Pick restrictions.** None: any hero, any number of times. And nothing
    happens to those who leave while picking.
-5. **Match length.** About 9 to 13 minutes, tuned for phones.
+5. **Match length.** About 9 to 12 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
 7. **A licence for this repository.** None is set, so nobody else may use it.

@@ -182,6 +182,14 @@ func TestNoLeaks(t *testing.T) {
 			t.Errorf("team 0 sees %d shots", n)
 		}
 	}
+	// So does an orb, even one the team may take.
+	w.Orbs = append(w.Orbs, sim.Orb{Pos: foe.Pos().Add(nav.Vec{Y: 3}), Team: 0})
+	if n := len(m.see(0).Orbs); n != 0 {
+		t.Errorf("team 0 sees %d orbs", n)
+	}
+	if n := len(m.see(1).Orbs); n != 1 {
+		t.Errorf("team 1 sees %d orbs, not the one beside its hero", n)
+	}
 	// In sight, both see it all.
 	w.Heroes[0].Move.Place(nav.Vec{X: 8, Y: 44})
 	foe.Move.Place(nav.Vec{X: 8, Y: 40})

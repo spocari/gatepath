@@ -455,6 +455,10 @@ func (m *matchScene) event(e *proto.Event) {
 		}
 	case sim.EvSpring:
 		m.sprung(e)
+	case sim.EvOrb:
+		m.fx.ring(e.Pos, m.c.Set.Rules.Orbs.Reach, healCol, 0.7, false)
+		m.fx.ring(e.Pos, 1.2, healCol, 0.4, true)
+		m.fx.burst(e.Pos, 18, 3, healCol)
 	case sim.EvFire:
 		m.fired(e)
 	case sim.EvShell:
@@ -1012,6 +1016,9 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 			add(p.Vec(), 2, func(sx, sy float64) { m.drawPickup(dst, x, sx, sy) })
 		}
 	}
+	for i, o := range m.orbs() {
+		add(o.Pos, 1, func(x, y float64) { m.drawOrb(dst, i, o, x, y) })
+	}
 	for _, f := range c.Fields() {
 		if name := m.wardAt(&f); name != "" {
 			add(f.Pos, 2, func(x, y float64) { m.a.models.work(dst, name, x, y, 0.4, 0.8, cam.tile) })
@@ -1226,6 +1233,7 @@ func (m *matchScene) drawFlat(dst *ebiten.Image) {
 	m.drawPointsFlat(dst)
 	m.drawSpotsFlat(dst)
 	m.drawSpringsFlat(dst)
+	m.drawOrbsFlat(dst)
 	m.fx.under(dst, cam)
 	m.drawPingsFlat(dst)
 	if m.order.Kind == nav.Attack {
@@ -1411,6 +1419,9 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		m.fx.burst(u.Pos, 1, 0.5, heroCol(m.c.Set, int(u.Type)))
 	}
 	m.a.models.unit(dst, u.ID, m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, m.ticks*2+btoi(!m.half), u.Flags&sim.FlagHide != 0)
+	if u.Kind == uint8(sim.Creep) && m.c.Set.Units[u.Type].Tend > 0 {
+		m.drawTending(u)
+	}
 	if u.Flags&sim.FlagStun != 0 {
 		for i := range 3 {
 			t := float64(m.ticks)/6 + float64(i)*2.1

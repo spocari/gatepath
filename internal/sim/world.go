@@ -76,6 +76,7 @@ type Unit struct {
 	life  float64 // summoned: seconds left
 	from  int     // summoned: the slot that did, as in Blow
 	mend  float64 // healing a second for its side's heroes in reach
+	tend  float64 // the same for its side's creeps and summoned units
 
 	hauler uint16 // the hero whose dash is taking it along
 
@@ -167,6 +168,7 @@ const (
 	EvFire                      // team Arg's cannon at Pos fired a shell at the building Unit
 	EvShell                     // a shell of team Arg's came down on Unit at Pos
 	EvSpring                    // a spring at Pos threw Unit; with Arg 1 it came down there
+	EvOrb                       // Unit took a healing orb at Pos
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -207,6 +209,7 @@ type World struct {
 	Calls  []Call  // fresh pings, oldest first
 	Points []Point // as the map has them
 	Spots  []Spot  // for pickups, as the map has them
+	Orbs   []Orb   // lying about, oldest first
 
 	Exposed [2]bool // cores that can be hurt
 	Winner  int     // -1 while it goes on
@@ -386,6 +389,7 @@ func (w *World) Step() {
 	w.stepPoints()
 	w.stepSprings()
 	w.stepPickups()
+	w.stepOrbs()
 	if w.Tick%3 == 0 {
 		w.look()
 	}

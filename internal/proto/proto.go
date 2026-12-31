@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 14
+const Version = 15
 
 // Message types.
 const (
@@ -285,6 +285,14 @@ type Snapshot struct {
 	Fields  []Field
 	Points  []Point // in the map's order
 	Spots   []uint8 // which pickup the team takes to lie at each, in the map's order, or NoPickup
+	Orbs    []Orb
+}
+
+// Orb is a healing orb in a snapshot.
+type Orb struct {
+	Team uint8   // who may take it, NoTeam for either
+	Left float64 // how much of its time as that is left, 0 to 1
+	Pos  nav.Vec
 }
 
 // Event is a sim.Event on its way to a client.
@@ -521,6 +529,7 @@ func (s *Snapshot) code(c *coder) {
 	list(c, &s.Fields, 256, func(f *Field) { f.code(c) })
 	list(c, &s.Points, 16, func(p *Point) { c.u8(&p.Team); c.u8(&p.By); c.fix8(&p.Share, 255); c.u16(&p.Opens) })
 	list(c, &s.Spots, 16, func(p *uint8) { c.u8(p) })
+	list(c, &s.Orbs, 256, func(o *Orb) { c.u8(&o.Team); c.fix8(&o.Left, 255); c.place(&o.Pos) })
 }
 
 func (m *Events) code(c *coder) {

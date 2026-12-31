@@ -528,6 +528,11 @@ func (m *Match) see(team int) *proto.Snapshot {
 		}
 		s.Points = append(s.Points, x)
 	}
+	for i := range w.Orbs {
+		if o := &w.Orbs[i]; w.TeamSees(team, o.Pos) {
+			s.Orbs = append(s.Orbs, proto.Orb{Team: noTeam(o.Team), Left: w.OrbLeft(o), Pos: o.Pos})
+		}
+	}
 	for i := range w.Spots {
 		// Not what lies there, but what the team knows of it.
 		s.Spots = append(s.Spots, pickup(w.Spots[i].Known[team]))

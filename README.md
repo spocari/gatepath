@@ -28,6 +28,9 @@ the core. "Gatepath" is a working title.
   team that holds it for 12 seconds has it fire four shells at the enemy's
   foremost buildings, the least damaged first. It is loaded again 2:30 later.
   Stand still on the spring beside your core, and it throws you to the cannon.
+- A priest walks with each wave and slowly heals the creeps and summons around it.
+  Kill it and it leaves an orb: touch it to heal yourself and the team mates near
+  you by 15%. It is your team's for 5 seconds, then anybody's.
 - Pickups appear on the map every 75 seconds: a turret, a golem, a healing ward,
   an escape, stronger spells or faster attacks. Stand still on one to take it.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.

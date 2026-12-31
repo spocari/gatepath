@@ -63,6 +63,14 @@
 		"radius": 1.2
 	},
 
+	"orbs": {
+		"heal": 0.15,
+		"reach": 8,
+		"touch": 0.7,
+		"own": 5,
+		"free": 10
+	},
+
 	"springs": {
 		"wait": 0.6,
 		"radius": 1.1,
@@ -71,8 +79,8 @@
 
 	"waveFirst": 8,
 	"waveEvery": 25,
-	"wave": ["blade", "blade", "blade", "sling", "sling"],
-	"bigWave": ["ram", "blade", "blade", "blade", "sling", "sling"],
+	"wave": ["blade", "blade", "blade", "sling", "sling", "priest"],
+	"bigWave": ["ram", "blade", "blade", "blade", "sling", "sling", "priest"],
 	"bigEvery": 3,
 	"creepGrow": 0.15
 }

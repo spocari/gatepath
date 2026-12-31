@@ -494,6 +494,10 @@ func (w *World) kill(src, u *Unit) {
 	}
 
 	switch u.Kind {
+	case Creep:
+		if w.Data.Units[u.Type].Orb {
+			w.Orbs = append(w.Orbs, Orb{Pos: u.Pos(), Team: foe})
+		}
 	case Tower:
 		w.Fallen[u.Team]++
 		w.fallen[u.Gate]++
