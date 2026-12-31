@@ -550,6 +550,10 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
 - Mouse: right-click walks and attacks, Q W E R cast at the cursor, G pings, A
   attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores and, with
   them, T everyone's talents and D the last death.
+- **While dead one can look about**: what walks the hero moves the camera instead,
+  the stick or the right button held. Dragging the ground moves it too, and so
+  does the minimap, after which it stays there. It is back on the hero at its
+  respawn. It shows no more than the team sees.
 - Every screen shows the same area of ground, so a large monitor sees no
   further than a phone. Portrait sees further along the lanes, landscape
   further across them.

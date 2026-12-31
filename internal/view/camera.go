@@ -120,9 +120,25 @@ func (c *camera) dir(dx, dy float64) nav.Vec {
 func (c *camera) follow(p nav.Vec, snap bool) {
 	v := c.turn(p)
 	v.Y -= c.raised(p) / squash
+	v.Y -= float64(c.h) / (c.tile * squash) * 0.07
+	v = c.inside(v)
+	if snap || c.at.Dist(v) > 12 {
+		c.at = v
+		return
+	}
+	c.at = c.at.Lerp(v, 0.18)
+}
+
+// pan moves the camera by so many pixels of the screen, as far as the map
+// goes.
+func (c *camera) pan(dx, dy float64) {
+	c.at = c.inside(c.at.Add(nav.Vec{X: dx / c.tile, Y: dy / (c.tile * squash)}))
+}
+
+// inside is the view tile nearest to v that the camera may look at.
+func (c *camera) inside(v nav.Vec) nav.Vec {
 	vh := float64(c.h) / (c.tile * squash)
 	vw := float64(c.w) / c.tile
-	v.Y -= vh * 0.07
 	w, h := c.size()
 	// Don't look far past the map's edge; a map narrower than the screen
 	// stays in the middle.
@@ -134,9 +150,5 @@ func (c *camera) follow(p nav.Vec, snap bool) {
 	}
 	v.X = hold(v.X, vw/2, w, 1)
 	v.Y = hold(v.Y, vh/2, h, 7) // thumbs and buttons cover the bottom
-	if snap || c.at.Dist(v) > 12 {
-		c.at = v
-		return
-	}
-	c.at = c.at.Lerp(v, 0.18)
+	return v
 }

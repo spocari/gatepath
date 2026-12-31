@@ -64,6 +64,7 @@ type matchScene struct {
 	aim     *aiming
 	attack  *pointer // the attack button being held
 	peek    *nav.Vec // looking elsewhere through the minimap
+	roam    roaming  // looking about while dead
 	lookFor uint16   // whom the attack button chose
 	ticks   int
 	half    bool
@@ -161,7 +162,16 @@ func (m *matchScene) update() {
 	if m.peek != nil {
 		at = *m.peek
 	}
-	m.cam.follow(at, m.ticks <= 2)
+	if m.roam.on {
+		if m.peek != nil {
+			m.roam.to = m.peek // and stay there
+		}
+		if m.roam.to != nil {
+			m.cam.follow(*m.roam.to, false)
+		}
+	} else {
+		m.cam.follow(at, m.ticks <= 2)
+	}
 	m.fx.update(1.0 / 60)
 	m.agePings(1.0 / 60)
 	m.shake *= 0.86
@@ -465,7 +475,8 @@ func (m *matchScene) wasWork(id uint16) bool {
 // walks there, tapping an enemy attacks it. Mouse: the right button walks
 // and attacks, Q W E R cast at the cursor, F uses a pickup there, A attacks
 // along the way. G or the
-// middle button pings, as does the ping button and then a place.
+// middle button pings, as does the ping button and then a place. What walks
+// moves the camera while the hero is dead; see roam.go.
 
 func (m *matchScene) alive() bool {
 	l := m.c.Last()
@@ -475,7 +486,7 @@ func (m *matchScene) alive() bool {
 func (m *matchScene) control() {
 	in := &m.a.in
 	if m.stick != nil && m.stick.up {
-		if m.stick.tap() {
+		if m.stick.tap() && m.alive() {
 			m.goTo(m.stick.x, m.stick.y, false)
 		} else {
 			m.order = nav.Order{}
@@ -497,17 +508,23 @@ func (m *matchScene) control() {
 			}
 			continue
 		}
-		if p.use == m && p != m.stick && p.up && p.tap() && p.id != mouseID {
+		if p.use == m && p != m.stick && p.up && p.tap() && p.id != mouseID && m.alive() {
 			m.goTo(p.x, p.y, false)
 		}
 	}
 	m.hud.held()
 	m.turnWheel()
 	if !m.alive() {
-		m.aim, m.stick, m.attack = nil, nil, nil
+		m.aim, m.attack = nil, nil
 		m.order = nav.Order{}
+		if l := m.c.Last(); l != nil && !l.Self.Alive && m.over < 0 {
+			m.lookAbout()
+		} else {
+			m.stick, m.roam = nil, roaming{}
+		}
 		return
 	}
+	m.roam = roaming{}
 	if s := m.stick; s != nil && s.far >= 12 {
 		dx, dy := float64(s.x-s.x0), float64(s.y-s.y0)
 		if l := math.Hypot(dx, dy); l > 8 {
