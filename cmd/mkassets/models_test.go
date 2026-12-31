@@ -53,7 +53,7 @@ func heroModels(t *testing.T, suffix string) map[string]*grid {
 // Every hero has an outline of its own: in black, from any side, no two
 // cover each other by more than this. Colours and faces don't help in a fight.
 func TestOutlines(t *testing.T) {
-	const most = 0.72
+	const most = 0.68
 	ms := heroModels(t, "_us")
 	seen := map[string][]map[[2]int]rgb{}
 	for id, g := range ms {

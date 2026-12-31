@@ -45,7 +45,8 @@ func units() []stack {
 			b := p.bob
 			g.box(rock.mul(0.7), -7+2*p.stride, -4.5, 4.4, 4, 0, 7)
 			g.box(rock.mul(0.7), -7-2*p.stride, 4.5, 4.4, 4, 0, 7)
-			g.box(rock.mul(0.85), 5-2.5*p.stride+4*p.strike, -7.6, 5.4, 5, 5*p.strike*(1.4-p.strike), 10+b)
+			up := 26 * p.strike * (1 - p.strike) // a paw goes up, then down ahead
+			g.box(rock.mul(0.85), 5-2.5*p.stride+3*p.strike, -7.6, 5.4+4*p.strike, 5, up, 10+b+up*0.6-3*math.Floor(p.strike))
 			g.box(rock.mul(0.85), 5+2.5*p.stride, 7.6, 5.4, 5, 0, 10+b)
 			g.ball(rock, -1, 0, 9.5+b, 10.5, 7.4, 5)
 			g.ball(rock.mul(1.1), -3, 0, 12+b, 7.5, 6.6, 5)
@@ -68,39 +69,78 @@ func units() []stack {
 			g.cone(moss.mul(0.8), -7.5, 0, 3.4, 1.6, 17+b, 20+b)
 			g.cone(moss, -7.5, 0, 2.5, 0.4, 20+b, 25+b)
 		}))
-		out = append(out, animated("wick"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// A candle in its dish, with a ring to carry it by.
+		out = append(out, animated("wick"+s.suffix, 26, 26, func(g *grid, p pose) {
 			b := p.bob
-			g.cone(d, 0, 0, 6, 4, 0, 8)
-			g.cone(bone, 0, 0, 4.2, 3.8, 6+b, 14+b)
-			g.cone(a, 0, 0, 5, 4.4, 10+b, 13+b)
-			g.cone(bone.mul(1.05), 0.5, 0, 3.6, 3.2, 14+b, 18+b)
-			g.box(dark, 4, -1.3, 1.4, 1, 15.5+b, 17+b)
-			g.box(dark, 4, 1.3, 1.4, 1, 15.5+b, 17+b)
-			g.cone(dark, 0, 0, 0.8, 0.6, 18+b, 19+b)
-			g.ball(fire, 0, 0, 20.5+b, 2, 2, 2.6)
-			g.ball(glow, 0, 0, 20+b, 1.1, 1.1, 1.8)
-			r := 5 + 3*p.strike
-			g.box(wood, r, 5.5, 1.5, 1.5, 0, 15+b)
-			g.ball(glow, r, 5.5, 16+b+p.strike*2, 1.8+p.strike, 1.8+p.strike, 2)
-			g.box(bone, 3, 5, 5, 2, 9+b, 11+b)
+			tilt := 0.8 * p.stride
+			g.cone(d, 0, 0, 4.6, 7.4, 0, 2)
+			g.cone(a, 0, 0, 7.8, 8.4, 2, 4)
+			g.cone(d.mul(0.7), 0, 0, 6.6, 7, 3, 4)
+			g.fill(a, func(x, y, z float64) bool {
+				l := math.Hypot(x+8.8, z-5.4)
+				return math.Abs(y) < 1.3 && l <= 3.6 && l > 1.9
+			})
+			g.cone(bone, 0, 0, 4.6, 3.9, 3, 16+b)
+			for i := range 5 { // wax that ran down
+				t := float64(i)*math.Pi*2/5 + 0.6
+				g.ball(bone.mul(1.08), 4*math.Cos(t), 4*math.Sin(t), 13.5+b-float64(i%3)*2.6, 1.3, 1.3, 2.8)
+			}
+			g.cone(a, 0, 0, 4.9, 4.7, 6+b, 8+b)
+			g.box(dark, 4.2, -1.5, 1.4, 1.1, 10.6+b, 12.8+b)
+			g.box(dark, 4.2, 1.5, 1.4, 1.1, 10.6+b, 12.8+b)
+			g.cone(dark, 0, 0, 0.8, 0.6, 16+b, 18+b)
+			// The flame leans the way it goes, and leaps ahead to strike.
+			x := -tilt + 5*p.strike
+			g.ball(fire, x*0.6, 0, 19+b, 3+p.strike, 3, 2.8)
+			g.cone(fire, x, 0, 2.4, 0.3, 20.4+b, 25+b)
+			g.ball(glow, x*0.6+0.5, 0, 18.8+b, 1.9+p.strike, 1.8, 2.2)
 		}))
-		out = append(out, animated("cinder"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// All elbows: legs apart, fists alight, hair and scarf blown back.
+		out = append(out, animated("cinder"+s.suffix, 26, 25, func(g *grid, p pose) {
 			b := p.bob
-			g.box(dark, 2.2*p.stride, -2, 3, 2.6, 0, 6)
-			g.box(dark, -2.2*p.stride, 2, 3, 2.6, 0, 6)
-			g.cone(dark.mul(1.35), 0, 0, 3.8, 3.2, 6+b, 14+b)
-			g.cone(a, 0, 0, 4, 4, 12+b, 15+b)
-			g.box(a, -4.5-p.bob, 0, 4, 2, 10+b, 13+b) // scarf
-			g.box(d, -7-p.bob, 0.6, 3, 2, 9+b, 11+b)
-			g.ball(skin, 0.5, 0, 17+b, 2.9, 2.7, 2.7)
-			g.box(dark, 3, 0, 1, 3, 16.6+b, 17.6+b)
-			g.ball(hex(0xe0562e), -0.6, 0, 19+b, 3.2, 3.1, 2.4)
-			g.ball(fire, -1.6, 0, 20.8+b, 1.8, 1.6, 2)
-			r := 2 + 5*p.strike
-			g.box(skin, r, -4.6, 4, 1.8, 10+b, 12+b)
-			g.box(skin, 7-r, 4.6, 4, 1.8, 10+b, 12+b)
-			g.ball(fire, r+3, -4.6, 11.5+b, 1.6, 1.6, 1.6)
-			g.ball(fire, 10-r, 4.6, 11.5+b, 1.6, 1.6, 1.6)
+			for _, k := range []float64{-1, 1} {
+				for i := range 4 { // legs from the hip out to the foot
+					t := float64(i) / 3
+					g.box(dark, -2.6*k*p.stride*(1-t), k*(4.4-2.6*t), 2.8, 2.6, 7*t-0.4, 7*t+2.6)
+				}
+				g.box(d, 0.8-2.6*k*p.stride, 4.6*k, 4.4, 2.8, 0, 2.6)
+			}
+			g.cone(dark.mul(1.35), 0.4, 0, 2.8, 3.6, 7+b, 13+b)
+			g.cone(a, 0.4, 0, 3.6, 3.2, 6.4+b, 9+b)
+			g.cone(a, 0.8, 0, 4, 3.4, 12+b, 14.6+b)
+			for i := range 6 { // the scarf
+				c := a
+				if i > 3 {
+					c = d
+				}
+				g.box(c, -3-1.7*float64(i), 0.8*math.Sin(float64(i)*1.1+3*p.bob+p.stride), 2.2, 2.6, 11.4+b-0.3*float64(i), 13.6+b-0.3*float64(i))
+			}
+			g.ball(skin, 1.6, 0, 16.4+b, 2.9, 2.7, 2.6)
+			g.box(dark, 4, 0, 1, 3.2, 16+b, 17.2+b)
+			hot := hex(0xe0562e)
+			g.ball(hot, 0.4, 0, 18.4+b, 3.3, 3.1, 2.2)
+			for _, l := range []struct{ y, long, up float64 }{{-2.2, 2, 0.6}, {2.2, 2.4, 0.2}, {0, 3.6, 1.2}} { // tongues of fire
+				for i := range 4 {
+					t := float64(i) / 3
+					g.ball(hot, -1-l.long*t, l.y*(1+0.5*t), 18.8+b+l.up*t+p.bob*t, 1.7-0.8*t, 1.6-0.8*t, 1.7-0.7*t)
+				}
+				g.ball(fire, -0.4, l.y*0.9, 20+b+l.up*0.4, 1.4, 0.9, 1.2)
+			}
+			// One fist goes out, the other back.
+			for _, k := range []float64{-1, 1} {
+				x, y := 1.5-2*k*p.stride, 8.6
+				if k < 0 {
+					x, y = x+7*p.strike, y-4*p.strike
+				} else {
+					x -= 4 * p.strike
+				}
+				for i := range 4 {
+					t := float64(i) / 3
+					g.box(skin, 0.6+(x-0.6)*t, k*(3.4+(y-3.4)*t), 2, 2, 11.4+b-1.6*math.Sin(t*math.Pi), 13.2+b-1.6*math.Sin(t*math.Pi))
+				}
+				g.ball(fire, x+0.4, k*y, 13+b, 2.4, 2.3, 2.6)
+				g.ball(glow, x+0.8, k*y, 12.6+b, 1.5, 1.4, 1.5)
+			}
 		}))
 		// A wave about to break, curling over its own head.
 		out = append(out, animated("tarn"+s.suffix, 26, 26, func(g *grid, p pose) {
@@ -157,31 +197,51 @@ func units() []stack {
 				return math.Abs(py+5.4) < 0.9 && math.Hypot(px, pz) <= 4 && math.Hypot(px-1.8, pz) > 3.3
 			})
 		}))
-		out = append(out, animated("sorrel"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// A flower as big as its pot, on a thin stem between two leaves.
+		out = append(out, animated("sorrel"+s.suffix, 26, 27, func(g *grid, p pose) {
 			b := p.bob
 			leafy, stem, petal := hex(0x5fae4a), hex(0x3f7a3a), hex(0xf2a7c3)
-			g.box(stem, 2*p.stride, -1.6, 2, 2, 0, 4)
-			g.box(stem, -2*p.stride, 1.6, 2, 2, 0, 4)
-			g.cone(leafy, 0, 0, 6.6, 3, 3, 10+b)
-			for i := range 6 { // the hem is leaves
-				t := float64(i) * math.Pi / 3
-				g.ball(leafy.mul(1.2), 5.4*math.Cos(t), 5.4*math.Sin(t), 4, 2, 2, 1.6)
+			for _, k := range []float64{-1, 1} { // it walks on its roots
+				g.box(wood.mul(0.8), 0.5+2.4*k*p.stride, 2.4*k, 3.4, 1.8, 0, 2)
 			}
-			g.cone(a, 0, 0, 3.8, 3.4, 9+b, 13+b)
-			g.box(d, -3, 0, 2, 5, 9+b, 12+b)
-			g.ball(skin, 0.6, 0, 15.6+b, 2.8, 2.7, 2.6)
-			g.box(dark, 3.2, -1.1, 1, 0.9, 15+b, 16.4+b)
-			g.box(dark, 3.2, 1.1, 1, 0.9, 15+b, 16.4+b)
-			for i := range 6 {
-				t := float64(i)*math.Pi/3 + 0.5
-				g.ball(petal, -0.4+2.9*math.Cos(t), 2.9*math.Sin(t), 18.4+b, 1.9, 1.9, 1.2)
+			g.cone(a, 0, 0, 3.4, 4.8, 1.4, 6.4)
+			g.cone(d, 0, 0, 5.4, 5.4, 5.4, 7)
+			g.cone(wood.mul(0.6), 0, 0, 4.2, 4.2, 6.4, 7.4)
+			nod := 3.5 * p.strike
+			for z := 7.0; z < 16; z++ {
+				g.box(stem, 0.6*math.Sin(z*0.6)+nod*(z-7)/9, 0, 2, 2, z, z+1.6+b)
 			}
-			g.ball(glow, -0.4, 0, 19.2+b, 1.7, 1.7, 1.3)
-			r := 4.5 + 3.5*p.strike
-			g.box(wood, r, -5.2, 1.4, 1.4, 0, 16+b)
-			g.ball(leafy.mul(1.25), r, -5.2, 17+b+p.strike, 2.2+p.strike*0.8, 2.2+p.strike*0.8, 1.6)
-			g.box(skin, 2.4, -4.4, 4.4, 1.6, 9+b, 10.6+b)
-			g.box(skin, 1.5, 4.2, 3, 1.6, 8+b, 9.8+b)
+			for _, k := range []float64{-1, 1} { // leaves for arms
+				up := 1.2*p.bob + 3*p.strike + k*p.stride
+				g.fill(leafy.mul(1.1), func(x, y, z float64) bool {
+					t := (k*y - 1) / 10.5
+					if t < 0 || t > 1 {
+						return false
+					}
+					return math.Abs(x-1.5*p.strike*t) <= 3.4*math.Sin(math.Pi*min(1, 0.15+t*0.85)) && math.Abs(z-9-(4+up)*math.Sin(t*2.2)) <= 0.9
+				})
+			}
+			// The flower looks ahead and a little up.
+			x0, z0 := 2+nod, 18.6+b
+			at := func(x, y, z float64) (r, deep, t float64) {
+				z -= z0
+				x -= x0 - 0.35*z
+				return math.Hypot(y, z), x, math.Atan2(z, y)
+			}
+			g.fill(petal, func(x, y, z float64) bool {
+				r, deep, t := at(x, y, z)
+				return deep > -1.6 && deep < 0.6 && r <= 6.2+1.5*math.Cos(7*t)
+			})
+			g.fill(a, func(x, y, z float64) bool { // sepals behind
+				r, deep, _ := at(x, y, z)
+				return deep > -3.2 && deep <= -1.6 && r <= 4.4
+			})
+			g.fill(glow, func(x, y, z float64) bool {
+				r, deep, _ := at(x, y, z)
+				return deep > -0.5 && deep < 2 && r <= 3.5
+			})
+			g.box(dark, x0+2, -1.3, 1.6, 1.1, 18.2+b, 20.2+b)
+			g.box(dark, x0+2, 1.3, 1.6, 1.1, 18.2+b, 20.2+b)
 		}))
 		// A gate on its own two posts, tall, thin and open between the bars.
 		out = append(out, animated("hasp"+s.suffix, 26, 29, func(g *grid, p pose) {

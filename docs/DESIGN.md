@@ -181,15 +181,16 @@ apart by outline, before colour or face:
 - **Size says the role.** Tanks are big; damage and support are small.
 - **The body says who.** Each hero has a body plan nobody else has, not another
   outfit on the same one: Basalt goes on all fours, Tarn is a curling wave, Hasp
-  an open gate, Gloam crouches under a crescent, Hail holds a boulder up, Lark is a
-  bird. A new hero starts from a shape that isn't taken: long, hollow, leaning,
+  an open gate, Gloam crouches under a crescent, Hail holds a boulder up, Cinder is
+  all arms and legs, Wick a candle in its dish, Sorrel a flower in its pot, and Lark
+  is a bird. A new hero starts from a shape that isn't taken: long, hollow, leaning,
   many-legged, floating, lopsided.
 - **One thing sticks out** that belongs to what they do: a hook, a flame, a stone.
 - **The side's colour** is on every side of them, but never in the same place for
   all: shoulders on everyone would make them one again.
 
 `go test ./cmd/mkassets` holds models to it: seen in black from four sides, no
-two heroes' outlines may share more than 72%, and at least 11% of each must be in
+two heroes' outlines may share more than 68%, and at least 11% of each must be in
 its side's colour. `-v` lists the pairs that come close.
 
 ### Before the start
