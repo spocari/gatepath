@@ -22,6 +22,6 @@ func (w *World) ScriptHeal(id uint16, amount float64) {
 // ScriptEffect puts an effect on a unit, as if from itself.
 func (w *World) ScriptEffect(id uint16, e data.Effect) {
 	if u := w.byID[id]; u != nil && u.Alive {
-		w.apply(u, u, []data.Effect{e}, 1, 30, u.Pos())
+		w.apply(u, u, []data.Effect{e}, 1, scriptTag, u.Pos())
 	}
 }

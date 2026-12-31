@@ -165,6 +165,12 @@ func (w *World) Vulnerable(u *Unit) bool { return u.Kind != Core || w.Exposed[u.
 // damage hurts u for src, who may be nil or dead, and returns the health and
 // shield it took.
 func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
+	return w.hit(src, u, amount, cause{how: how, unit: -1})
+}
+
+// hit is damage that says more of where it came from, for the recap.
+func (w *World) hit(src, u *Unit, amount float64, c cause) float64 {
+	how := c.how
 	if !u.Alive || amount <= 0 || !w.Vulnerable(u) {
 		return 0
 	}
@@ -188,7 +194,9 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 				if friend := w.byID[b.Src]; friend != nil && friend.Alive {
 					part := amount * b.Share
 					amount -= part
-					w.damage(src, friend, part, shared)
+					on := c
+					on.how = shared
+					w.hit(src, friend, part, on)
 				}
 			}
 		}
@@ -209,6 +217,7 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 	u.HP -= left
 	if u.Hero != nil {
 		u.Hero.recall, u.Hero.take = 0, 0
+		w.remember(src, u, amount, c)
 	}
 	if u.eff.sleep {
 		w.end(u, func(b *Buff) bool { return b.Sleep })
@@ -252,7 +261,7 @@ func (w *World) damage(src, u *Unit, amount float64, how source) float64 {
 		w.kill(src, u)
 	}
 	if how == basic && u.Alive && u.eff.thorns > 0 && src != nil {
-		w.damage(u, src, full*u.eff.thorns, proc)
+		w.hit(u, src, full*u.eff.thorns, cause{how: proc, back: true, unit: u.Type})
 	}
 	return amount
 }
@@ -328,10 +337,10 @@ func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, 
 			return
 		}
 		if e.Damage > 0 {
-			w.damage(src, u, e.Damage*scale, spell)
+			w.hit(src, u, e.Damage*scale, cause{how: spell, tag: tag, unit: -1})
 		}
 		if e.Missing > 0 && u.Alive && !u.Kind.Structure() {
-			w.damage(src, u, e.Missing*(u.Stats.Health-u.HP), spell)
+			w.hit(src, u, e.Missing*(u.Stats.Health-u.HP), cause{how: spell, tag: tag, unit: -1})
 		}
 		if e.Cleanse {
 			w.end(u, (*Buff).harmful)
@@ -432,7 +441,13 @@ func (w *World) stepShove(u *Unit) bool {
 
 // strike lands a basic attack of src on u.
 func (w *World) strike(src, u *Unit, damage float64) {
-	w.damage(src, u, damage, basic)
+	w.land(src, u, damage, -1)
+}
+
+// land is strike for a shot whose shooter, of the given kind of unit, may be
+// gone.
+func (w *World) land(src, u *Unit, damage float64, unit int) {
+	w.hit(src, u, damage, cause{how: basic, unit: unit})
 	if src == nil {
 		return
 	}
@@ -522,7 +537,7 @@ func (w *World) stepSwing(u *Unit) {
 		look = 1
 	}
 	w.shoot(&Projectile{Team: u.Team, Src: u.ID, Look: look, Pos: u.Pos(), Target: v.ID,
-		Dir: v.Pos().Sub(u.Pos()).Norm(), Speed: u.Stats.Shot, Damage: d})
+		Dir: v.Pos().Sub(u.Pos()).Norm(), Speed: u.Stats.Shot, Damage: d, unit: u.Type})
 }
 
 func (w *World) shoot(p *Projectile) {
@@ -563,7 +578,7 @@ func (w *World) stepShot(p *Projectile) bool {
 			return false
 		}
 		if d.Len() <= step+v.Size {
-			w.strike(w.byID[p.Src], v, p.Damage)
+			w.land(w.byID[p.Src], v, p.Damage, p.unit)
 			return false
 		}
 		p.Dir = d.Norm()

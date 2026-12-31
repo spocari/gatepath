@@ -26,7 +26,7 @@ type hud struct {
 	open  bool   // the talents are showing
 	tab   int    // which of them
 	board bool   // the scoreboard is showing
-	other bool   // its other side, everyone's talents
+	side  int    // which of its sides: sideScores and so on
 	shown string // what the scoreboard was last filled with
 	peek  [2]int // the one there being read about: seat and column; -1 for none
 	picks int    // choices taken when the list was last built
@@ -87,7 +87,9 @@ const hudCSS = `
 .n { width: 104px; }
 .v { width: 34px; text-align: right; }
 .wide { width: 62px; text-align: right; }
-.i { width: 20px; height: 14px; }` + actCSS + talentCSS
+.i { width: 20px; height: 14px; }
+.blows { display: flex; gap: 4px; justify-content: center; }
+.blow:hover { background: #232c3a; }` + actCSS + talentCSS
 
 func newHUD(m *matchScene) *hud {
 	doc, err := ui.NewDocument(hudMarkup, hudCSS)
@@ -257,7 +259,10 @@ func (h *hud) update() {
 	showFlex(h.doc.ByID("board"), showBoard)
 	if showBoard {
 		if key(ebiten.KeyT) {
-			h.other = !h.other
+			h.flip(sideTalents)
+		}
+		if key(ebiten.KeyD) {
+			h.flip(sideRecap)
 		}
 		h.buildBoard()
 	}
@@ -305,17 +310,32 @@ func (h *hud) take(i int) {
 	h.m.a.snd.play("click", 0.8)
 }
 
+// The sides of the scoreboard, in the order of their buttons.
+const (
+	sideScores = iota
+	sideTalents
+	sideRecap
+)
+
+// flip turns the scoreboard to a side, or from it back to the scores.
+func (h *hud) flip(side int) {
+	if h.side == side {
+		side = sideScores
+	}
+	h.side = side
+}
+
 // buildBoard fills the scoreboard, anew only when something on it changed.
 func (h *hud) buildBoard() {
 	m := h.m
 	c := m.c
-	if x := h.doc.Hover(); h.other && !m.a.in.touch {
+	if x := h.doc.Hover(); h.side == sideTalents && !m.a.in.touch {
 		h.peek = [2]int{-1, -1}
 		if x != nil && x.Attr("data-talent") != "" {
 			fmt.Sscan(x.Attr("data-talent"), &h.peek[0], &h.peek[1])
 		}
 	}
-	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.over, h.board, h.other, h.peek, c.Scores)
+	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.over, h.board, h.side, h.peek, c.Scores, c.Recap)
 	if k == h.shown {
 		return
 	}
@@ -327,7 +347,7 @@ func (h *hud) buildBoard() {
 		w = 492
 	}
 	rows := w // how wide the talents' rows are
-	if h.other {
+	if h.side == sideTalents {
 		w = min(m.a.w-32, 370)
 		if rows = w; m.a.w >= 640 {
 			w += aboutWide + 8
@@ -336,7 +356,7 @@ func (h *hud) buildBoard() {
 	// The words that come and go under the talents mustn't move the rows.
 	e.SetStyle("top", "50%")
 	e.SetStyle("translate", "-50% -50%")
-	if h.other && m.a.w < 640 {
+	if h.side == sideTalents && m.a.w < 640 {
 		e.SetStyle("top", px(m.a.top+max(4, (m.a.h-m.a.top-m.a.bottom-430)/2)))
 		e.SetStyle("translate", "-50% 0px")
 	}
@@ -351,16 +371,19 @@ func (h *hud) buildBoard() {
 		e.Append(t)
 	}
 	sides := ui.New("div", "pair")
-	for i, b := range []button{{"sword", "scores", "", "Scores"}, {"levelup", "others", "", "Everyone's talents"}} {
-		x := m.a.button(b.icon, b.act, "low", b.hint, (w-6)/2)
-		x.SetClass("main", h.other == (i == 1))
+	for i, b := range []button{{"sword", "scores", "", "Scores"}, {"levelup", "others", "", "Everyone's talents"}, {"skull", "recap", "", "Your last death"}} {
+		x := m.a.button(b.icon, b.act, "low", b.hint, (w-12)/3)
+		x.SetClass("main", h.side == i)
 		x.Paint = m.a.painted(b.icon, 1, nil)
 		sides.Append(x)
 	}
 	e.Append(sides)
-	if h.other {
+	switch h.side {
+	case sideTalents:
 		h.buildTalents(e, rows)
-	} else {
+	case sideRecap:
+		h.buildRecap(e, w)
+	default:
 		h.buildScores(e, wide)
 	}
 	if m.over >= 0 {
@@ -509,7 +532,7 @@ func (h *hud) press(p *pointer) bool {
 		}
 		return true
 	}
-	for _, what := range []string{"data-pick", "data-tab", "data-talent"} {
+	for _, what := range []string{"data-pick", "data-tab", "data-talent", "data-blow"} {
 		if k := e.Closest(what); k != nil {
 			p.use = k
 			return true
@@ -572,6 +595,9 @@ func (h *hud) held() {
 			}
 			continue
 		}
+		if e.Attr("data-blow") != "" {
+			continue // only there to be read
+		}
 		m.a.snd.play("click", 0.6)
 		if k := e.Attr("data-tab"); k != "" {
 			h.turnTo(int(k[0] - '0'))
@@ -592,8 +618,12 @@ func (h *hud) held() {
 			} else {
 				h.openTalents()
 			}
-		case "scores", "others":
-			h.other = e.Attr("data-act") == "others"
+		case "scores":
+			h.side = sideScores
+		case "others":
+			h.side = sideTalents
+		case "recap":
+			h.side = sideRecap
 		case "take":
 			if h.sel >= 0 {
 				h.take(h.sel)

@@ -58,6 +58,12 @@ func TestIcons(t *testing.T) {
 	for _, p := range set.Pickups {
 		need("pickup", p.ID)
 	}
+	for i := range set.Units {
+		need("unit", ic.ofUnit(&set.Units[i]))
+	}
+	for _, n := range blowIcons {
+		need("recap", n)
+	}
 	for _, n := range refusals {
 		need("refusal", n)
 	}

@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 11
+const Version = 12
 
 // Message types.
 const (
@@ -43,6 +43,7 @@ const (
 	MsgPong     byte = 70 // Ping sent back, datagram
 	MsgRefuse   byte = 71 // text: why the server will not have the client
 	MsgNo       byte = 72 // text: why a cast was refused
+	MsgRecap    byte = 73 // Recap, JSON
 )
 
 // MaxMessage is the longest message either side accepts.
@@ -121,6 +122,37 @@ type Scores struct {
 	Time   float64 `json:"time"`
 	Seats  []Score `json:"seats"`
 	Fallen [2]int  `json:"fallen"`
+}
+
+// MaxBlows is the most blows in a Recap.
+const MaxBlows = 8
+
+// Blow is damage the player's hero took: one hit, or a burn from its start.
+type Blow struct {
+	Seat   int `json:"s"` // whose it was, -1 for no player's
+	Unit   int `json:"u"` // else the kind of unit, an index in Set.Units, or -1 if that isn't known
+	How    int `json:"h"` // sim.BlowBasic and so on, or an ability's slot
+	Damage int `json:"d"`
+}
+
+// Recap is what the player's own hero last died of, sent when it does.
+type Recap struct {
+	Span  float64 `json:"span"`  // seconds from the start of the first blow to the death
+	Blows []Blow  `json:"blows"` // the killing one last
+}
+
+// Fits reports whether a recap makes sense in a match of so many seats and
+// kinds of unit.
+func (r *Recap) Fits(seats, units int) bool {
+	if len(r.Blows) > MaxBlows || !(r.Span >= 0) {
+		return false
+	}
+	for _, b := range r.Blows {
+		if b.Seat < -1 || b.Seat >= seats || b.Unit < -1 || b.Unit >= units || b.Damage < 0 || b.Damage > 1e9 {
+			return false
+		}
+	}
+	return true
 }
 
 // Input is the orders of the last few client ticks, newest last. Sending

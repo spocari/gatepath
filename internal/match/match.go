@@ -62,6 +62,7 @@ type seat struct {
 	orders  []proto.SeqOrder // waiting, by Seq
 	ack     uint32
 	kit     proto.Kit // as last sent
+	told    int       // the death whose recap was last sent, counted from 1
 	welcome bool
 }
 
@@ -309,7 +310,7 @@ func (m *Match) take(i incoming) {
 			s.conn.Close(why)
 		}
 		s.conn = i.conn
-		s.orders, s.ack = nil, 0
+		s.orders, s.ack, s.told = nil, 0, 0
 		s.kit = proto.Kit{Ult: -2} // unlike any real one: sent at once
 		_ = s.conn.Send(proto.EncodeWelcome(m.welcome(i.seat)))
 		_ = s.conn.Send(proto.EncodeJSON(proto.MsgScores, m.scores()))
@@ -435,6 +436,7 @@ func (m *Match) send() {
 			_ = s.conn.Send(proto.Encode(&proto.Events{Tick: uint32(m.w.Tick), List: heard[t]}))
 		}
 		m.sendKit(i)
+		m.sendRecap(i)
 		if views[t] != nil {
 			views[t].Self = m.self(i)
 			for _, b := range proto.EncodeSnapshot(views[t]) {
@@ -598,6 +600,20 @@ func (m *Match) sendKit(i int) {
 	}
 	s.kit = k
 	_ = s.conn.Send(proto.EncodeJSON(proto.MsgKit, k))
+}
+
+// sendRecap tells a player, and nobody else, what their hero just died of.
+func (m *Match) sendRecap(i int) {
+	s, h := m.seats[i], m.w.Heroes[i].Hero
+	if h.Score.Deaths == s.told {
+		return
+	}
+	s.told = h.Score.Deaths
+	r := proto.Recap{Span: h.Recap.Span}
+	for _, b := range h.Recap.Blows {
+		r.Blows = append(r.Blows, proto.Blow{Seat: b.Seat, Unit: b.Unit, How: b.How, Damage: int(max(1, math.Round(b.Amount)))})
+	}
+	_ = s.conn.Send(proto.EncodeJSON(proto.MsgRecap, r))
 }
 
 func (m *Match) scores() *proto.Scores {

@@ -1,6 +1,6 @@
 # Protocol
 
-Version 11 (`proto.Version`). Raise it whenever an older client would misread
+Version 12 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -123,6 +123,13 @@ Every message starts with a byte for its type. Numbers are little-endian.
 | | 70 | Pong *D* | the ping, with the server's tick |
 | | 71 | Refuse | text; the connection ends |
 | | 72 | No | why a cast or a call didn't happen |
+| | 73 | Recap | JSON, to the player whose hero died, and again on joining: `span`, the seconds from the start of the first blow to the death, and up to 8 `blows`, the last one last |
+
+A blow is `{"s": 4, "u": -1, "h": 0, "d": 180}`: the seat it came from, or -1
+and the kind of unit; how; and the damage. `h` is an ability's slot, with 3 and 4
+the two ultimates and from 20 the pickups, or below 0: -1 a basic attack, -2
+damage sent back, -3 the map. `u` is -1 as well where it was nobody's. Enemies are
+named even if the team never saw them.
 
 Welcome carries the rules and the map, so changing numbers or maps needs no
 new client.

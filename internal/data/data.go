@@ -50,6 +50,7 @@ type Rules struct {
 	RespawnGrowsFrom float64 `json:"respawnGrowsFrom"` // minutes
 	RespawnMax       float64 `json:"respawnMax"`
 	RecallTime       float64 `json:"recallTime"` // seconds of standing still that bring a hero back to spawn
+	RecapTime        float64 `json:"recapTime"`  // how many seconds before a death its recap goes back
 	FountainRadius   float64 `json:"fountainRadius"`
 	FountainHeal     float64 `json:"fountainHeal"` // share of health a second
 
@@ -359,6 +360,9 @@ func (s *Set) Check() error {
 	}
 	if r.WarmUp < 0 || r.WarmUp > 600 {
 		return fmt.Errorf("rules: warmUp must be from 0 to 600")
+	}
+	if r.RecapTime <= 0 {
+		return fmt.Errorf("rules: recapTime must be above 0")
 	}
 	if r.RecallTime <= 0 {
 		return fmt.Errorf("rules: recallTime must be above 0")

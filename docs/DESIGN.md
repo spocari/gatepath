@@ -548,8 +548,8 @@ A map's `map.js` runs on the match server only; see [MAPS.md](MAPS.md).
   **Cancel** to take it back.
 - Tapping the ground walks there and tapping an enemy attacks it.
 - Mouse: right-click walks and attacks, Q W E R cast at the cursor, G pings, A
-  attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores and T, with
-  them, everyone's talents.
+  attack-moves, S stops, 1 2 3 take an improvement, Tab shows the scores and, with
+  them, T everyone's talents and D the last death.
 - Every screen shows the same area of ground, so a large monitor sees no
   further than a phone. Portrait sees further along the lanes, landscape
   further across them.
@@ -572,6 +572,14 @@ sign-in form.
 - **The scoreboard has a second side** with everyone's talents, level by level,
   the other team's too, as K asked. The words come for the one under the mouse
   or tapped.
+- **Its third side is the player's last death**: a bar for each of the last 8
+  blows in the 5 seconds before it (`recapTime`), as high as its damage, the killing one last. Under a bar is
+  what it was and who did it; over them all the damage and the seconds it
+  took. A burn is one blow, counted from those 5 seconds on, and a summoned unit's are its
+  hero's, under the pickup's icon. It names whoever did
+  damage, hidden or not, by choice: the one thing told of enemies the
+  team can't see, besides who killed whom. It doesn't say where they are, and
+  only the player who died is told.
 - **An upgrade's icon is the ability's own, worked on**, on the ability's
   colour. More range underlines it with a measure, a wider area rings it, less
   cooldown runs a clock hand round it, passing through everyone puts an arrow

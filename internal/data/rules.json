@@ -19,6 +19,7 @@
 	"abilityGrowth": 0.05,
 
 	"recallTime": 5,
+	"recapTime": 5,
 	"respawnBase": 6,
 	"respawnPerLevel": 1.5,
 	"respawnPerMinute": 6,

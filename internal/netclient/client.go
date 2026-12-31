@@ -35,7 +35,8 @@ type Client struct {
 	Kit     proto.Kit
 	Abil    *data.Kit // the hero as improved so far
 	Scores  proto.Scores
-	Refused string // why the last cast was turned down, until read
+	Recap   *proto.Recap // of the player's last death, nil before the first
+	Refused string       // why the last cast was turned down, until read
 
 	snaps  []*proto.Snapshot // oldest first
 	join   proto.Joiner
@@ -203,6 +204,11 @@ func (c *Client) take(b []byte) {
 		var s proto.Scores
 		if proto.DecodeJSON(b, &s) == nil && len(s.Seats) == len(c.Welcome.Seats) {
 			c.Scores = s
+		}
+	case proto.MsgRecap:
+		var r proto.Recap
+		if proto.DecodeJSON(b, &r) == nil && r.Fits(len(c.Welcome.Seats), len(c.Set.Units)) {
+			c.Recap = &r
 		}
 	case proto.MsgRefuse: // once we were in, the only reason there is
 		c.Moved = true

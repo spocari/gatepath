@@ -105,6 +105,7 @@ type Projectile struct {
 
 	bounces int     // walls it still goes back off
 	flown   float64 // tiles behind it
+	unit    int     // basic attacks: the kind of unit that shot it
 }
 
 // Field is an ability that stays on the ground a while.
@@ -420,7 +421,7 @@ func (w *World) tickUnit(u *Unit) {
 			w.heal(from, u, regen*dt, true)
 		}
 		if b.Burn > 0 {
-			w.damage(from, u, b.Burn*dt, burn)
+			w.hit(from, u, b.Burn*dt, cause{how: burn, tag: b.Tag >> 3, unit: -1})
 		}
 	}
 	if !u.Alive {

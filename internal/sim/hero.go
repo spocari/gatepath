@@ -22,6 +22,8 @@ type HeroState struct {
 	Respawn      float64 // seconds left dead
 	Order        nav.Order
 	Score        Score
+	Recap        Recap   // of its last death
+	blows        []Blow  // since it came to life, the last of them
 	Held         int     // the pickup it can cast, an index in Set.Pickups, or -1
 	take         float64 // seconds it has been at taking one
 	stood        Vec     // where it was a step ago
@@ -288,7 +290,7 @@ func (w *World) walk(u *Unit, to Vec, slack float64) {
 func (w *World) revive(u *Unit) {
 	u.Alive = true
 	u.HP = u.Stats.Health
-	u.Buffs, u.hurtBy = nil, nil
+	u.Buffs, u.hurtBy, u.Hero.blows = nil, nil, nil
 	u.Swing, u.Reload, u.Target, u.shove, u.carried = 0, 0, 0, Vec{}, false
 	u.Hero.Respawn, u.Hero.Order = 0, nav.Order{}
 	u.Move.Place(w.SpawnPoint(u.Team, u.Hero.Seat))
@@ -432,6 +434,7 @@ func (w *World) kill(src, u *Unit) {
 	if u.Kind == Hero {
 		h := u.Hero
 		h.Score.Deaths++
+		w.settle(h)
 		h.cast, h.dash = nil, nil
 		h.Held, h.take = -1, 0
 		h.Order = nav.Order{}
