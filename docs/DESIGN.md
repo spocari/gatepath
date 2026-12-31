@@ -173,6 +173,25 @@ caster to an ally or `swap` the two; a dash can `leave` something where it
 began; and what is around a hero can `catch` shots. `internal/data/data.go` documents every field and `go test
 ./internal/data` rejects a file that breaks the rules above.
 
+### How heroes look
+
+Heroes are some 40 pixels high and often in a crowd, so they have to be told
+apart by outline, before colour or face:
+
+- **Size says the role.** Tanks are big; damage and support are small.
+- **The body says who.** Each hero has a body plan nobody else has, not another
+  outfit on the same one: Basalt goes on all fours, Tarn is a curling wave, Hasp
+  an open gate, Gloam crouches under a crescent, Hail holds a boulder up, Lark is a
+  bird. A new hero starts from a shape that isn't taken: long, hollow, leaning,
+  many-legged, floating, lopsided.
+- **One thing sticks out** that belongs to what they do: a hook, a flame, a stone.
+- **The side's colour** is on every side of them, but never in the same place for
+  all: shoulders on everyone would make them one again.
+
+`go test ./cmd/mkassets` holds models to it: seen in black from four sides, no
+two heroes' outlines may share more than 72%, and at least 11% of each must be in
+its side's colour. `-v` lists the pairs that come close.
+
 ### Before the start
 
 As K asked, players can walk about behind their first gates for 10 seconds

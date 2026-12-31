@@ -40,22 +40,33 @@ func units() []stack {
 	fire, glow := hex(0xffb347), hex(0xfff0a8)
 	for _, s := range sides {
 		a, d := s.main, s.deep
-		out = append(out, animated("basalt"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// A hill on all fours: low, long, with a pine on its back.
+		out = append(out, animated("basalt"+s.suffix, 26, 26, func(g *grid, p pose) {
 			b := p.bob
-			g.box(rock.mul(0.75), 2.5*p.stride, -4, 5, 4, 0, 6)
-			g.box(rock.mul(0.75), -2.5*p.stride, 4, 5, 4, 0, 6)
-			g.ball(rock, 0, 0, 11+b, 6.5, 8.5, 6.5)
-			g.ball(rock.mul(1.1), 0, 0, 14+b, 5.5, 9.5, 4)
-			g.box(a, 0, -8.5, 6, 4, 14+b, 18+b) // shoulders in the side's colour
-			g.box(a, 0, 8.5, 6, 4, 14+b, 18+b)
-			g.box(d, -5.5, 0, 2, 9, 9+b, 16+b)
-			g.ball(rock.mul(1.2), 2.5, 0, 19+b, 3.5, 3.5, 3.2)
-			g.box(glow, 5.2, -1.5, 1.6, 1.4, 19+b, 20+b)
-			g.box(glow, 5.2, 1.5, 1.6, 1.4, 19+b, 20+b)
-			g.box(moss, -1, 0, 5, 6, 21+b, 22+b)
-			reach := 7 * p.strike
-			g.box(rock.mul(0.9), 2+reach-2*p.stride, -9, 6, 5, 5+b+3*p.strike, 12+b)
-			g.box(rock.mul(0.9), 2+2*p.stride, 9, 6, 5, 5+b, 12+b)
+			g.box(rock.mul(0.7), -7+2*p.stride, -4.5, 4.4, 4, 0, 7)
+			g.box(rock.mul(0.7), -7-2*p.stride, 4.5, 4.4, 4, 0, 7)
+			g.box(rock.mul(0.85), 5-2.5*p.stride+4*p.strike, -7.6, 5.4, 5, 5*p.strike*(1.4-p.strike), 10+b)
+			g.box(rock.mul(0.85), 5+2.5*p.stride, 7.6, 5.4, 5, 0, 10+b)
+			g.ball(rock, -1, 0, 9.5+b, 10.5, 7.4, 5)
+			g.ball(rock.mul(1.1), -3, 0, 12+b, 7.5, 6.6, 5)
+			for _, c := range []struct { // a blanket in the side's colour
+				c      rgb
+				x0, x1 float64
+			}{{d, -5.6, -4}, {a, -4, 1.4}, {d, 1.4, 3}} {
+				g.fill(c.c, func(x, y, z float64) bool {
+					hill := func(cx, cz, rx, ry, rz float64) float64 {
+						return math.Hypot(math.Hypot((x-cx)/rx, y/ry), (z-cz-b)/rz)
+					}
+					return x >= c.x0 && x < c.x1 && z > 8+b && min(hill(-1, 9.5, 10.5, 7.4, 5)/1.13, hill(-3, 12, 7.5, 6.6, 5)/1.13) <= 1
+				})
+			}
+			g.ball(rock.mul(1.2), 9, 0, 8.5+b, 3.6, 3.6, 3.4) // the head hangs low
+			g.box(glow, 12, -1.6, 1.6, 1.4, 8.6+b, 9.8+b)
+			g.box(glow, 12, 1.6, 1.6, 1.4, 8.6+b, 9.8+b)
+			g.ball(moss, -7, 0, 14+b, 3.4, 4.4, 2.4)
+			g.box(wood, -7.5, 0, 1.4, 1.4, 15+b, 19+b)
+			g.cone(moss.mul(0.8), -7.5, 0, 3.4, 1.6, 17+b, 20+b)
+			g.cone(moss, -7.5, 0, 2.5, 0.4, 20+b, 25+b)
 		}))
 		out = append(out, animated("wick"+s.suffix, 26, 24, func(g *grid, p pose) {
 			b := p.bob
@@ -91,48 +102,59 @@ func units() []stack {
 			g.ball(fire, r+3, -4.6, 11.5+b, 1.6, 1.6, 1.6)
 			g.ball(fire, 10-r, 4.6, 11.5+b, 1.6, 1.6, 1.6)
 		}))
-		out = append(out, animated("tarn"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// A wave about to break, curling over its own head.
+		out = append(out, animated("tarn"+s.suffix, 26, 26, func(g *grid, p pose) {
 			b := p.bob
 			deep, water, foam := hex(0x1d5f6b), hex(0x37a3a5), hex(0xe4fbf4)
-			g.cone(deep, 0, 0, 9.5+0.6*p.stride, 7, 0, 4) // no legs: it flows
-			g.cone(water, 0, 0, 7.5, 6, 3, 9+b)
-			g.ball(water, 0, 0, 11+b, 6.5, 7.8, 5.5)
-			g.ball(deep, -1.5, 0, 13+b, 6, 7, 4.5)
-			g.cone(foam, 0, 0, 8.4+0.6*p.stride, 7.8, 3, 4)
-			g.box(a, 0, -7.6, 5.5, 3.4, 13+b, 17+b)
-			g.box(a, 0, 7.6, 5.5, 3.4, 13+b, 17+b)
-			g.box(d, 5, 0, 2, 7, 7+b, 9+b)
-			g.ball(water.mul(1.15), 1.5, 0, 18+b, 3.8, 3.8, 3.4)
-			g.box(foam, 4.8, -1.6, 1.6, 1.4, 18+b, 19.4+b)
-			g.box(foam, 4.8, 1.6, 1.6, 1.4, 18+b, 19.4+b)
-			g.ball(foam, -1.5, 0, 21+b, 2.8, 1.6, 1.6) // a crest
-			g.box(moss, -3, 2.5, 1, 1, 17+b, 23+b)
-			g.box(moss, -3.5, -2, 1, 1, 17+b, 22+b)
-			r := 2 + 7*p.strike
-			g.ball(water, r-2*p.stride, -8.5, 9+b+2*p.strike, 3, 2.6, 3.4)
-			g.ball(foam, r+2-2*p.stride, -8.5, 7.6+b+2*p.strike, 1.8, 1.8, 1.8)
-			g.ball(water, 2+2*p.stride, 8.5, 9+b, 3, 2.6, 3.4)
-			g.ball(foam, 4+2*p.stride, 8.5, 7.6+b, 1.8, 1.8, 1.8)
+			g.cone(deep, -2, 0, 9.5+0.6*p.stride, 7.4, 0, 3) // no legs: it flows
+			g.cone(foam, -2, 0, 9.8+0.6*p.stride, 9.2, 0, 1)
+			g.ball(water, -5, 0, 4, 6.5, 6.4, 4)
+			// Seen from the side it is a hook; the higher, the narrower.
+			curl := func(c rgb, out, in, wide float64) {
+				g.fill(c, func(x, y, z float64) bool {
+					x -= 0.022 * z * (4*p.strike + p.stride) * z / 6 // it leans in to strike
+					z -= b
+					return math.Abs(y) <= wide*(1-z/70) && z > 1 && math.Hypot(x-0.5, z-12.5) <= out && math.Hypot(x-4, z-11) > in && (z > 16 || x < 2)
+				})
+			}
+			curl(water, 11, 6.6, 8.2)
+			curl(deep, 8.4, 6.6, 8.3)
+			curl(a, 11.6, 10, 2.9) // a sash down its back
+			lean := 3.5 * p.strike
+			for i := range 5 { // foam falls off its edge
+				y := float64(i-2) * 2.6
+				g.ball(foam, 9+lean, y, 18.6+b-float64(i%2), 1.7, 1.6, 1.7)
+			}
+			g.ball(water.mul(1.25), 3.6+lean/2, 0, 7.6+b, 4.4, 4.6, 3.8)
+			g.cone(a, 2.6+lean/3, 0, 5.8, 5.2, 2, 4.6+b)
+			g.cone(d, 2.6+lean/3, 0, 6.2, 6, 1, 2.4)
+			g.box(foam, 7.6+lean/2, -1.9, 1.6, 1.6, 7.6+b, 9.2+b)
+			g.box(foam, 7.6+lean/2, 1.9, 1.6, 1.6, 7.6+b, 9.2+b)
 		}))
-		out = append(out, animated("gloam"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// Crouched under its cloak, with the moon on its back.
+		out = append(out, animated("gloam"+s.suffix, 26, 26, func(g *grid, p pose) {
 			b := p.bob
-			cloak, night, eye := hex(0x5a4a8c), hex(0x221c38), hex(0xf4e9ff)
-			g.box(night, 2.4*p.stride, -1.8, 2.6, 2.2, 0, 4)
-			g.box(night, -2.4*p.stride, 1.8, 2.6, 2.2, 0, 4)
-			g.cone(cloak, -0.6-0.6*math.Abs(p.stride), 0, 5.6, 3.2, 3, 14+b)
-			g.cone(cloak.mul(0.8), -4-math.Abs(p.stride), 0, 3.4, 1.6, 3, 11+b)
-			g.cone(a, 0, 0, 4, 3.8, 12+b, 15+b)
-			g.box(d, -3.6, 0, 2, 5, 11+b, 13+b)
-			g.cone(cloak.mul(1.15), -0.2, 0, 3.4, 0.6, 15+b, 23+b) // the hood
-			g.ball(night, 1.7, 0, 17+b, 2, 2.3, 2)
-			g.box(eye, 3.4, -1, 1, 1, 17+b, 18+b)
-			g.box(eye, 3.4, 1, 1, 1, 17+b, 18+b)
+			cloak, night, eye, moon := hex(0x5a4a8c), hex(0x221c38), hex(0xf4e9ff), hex(0xd9ccff)
+			g.box(night, 1+2.4*p.stride, -2.4, 3, 2.2, 0, 3)
+			g.box(night, 1-2.4*p.stride, 2.4, 3, 2.2, 0, 3)
+			g.cone(cloak, -0.6-0.6*math.Abs(p.stride), 0, 6.4, 3.4, 2, 10+b)
+			g.cone(cloak.mul(0.8), -5-math.Abs(p.stride), 0, 4, 1.4, 2, 8+b)
+			g.cone(a, 0.6, 0, 4.8, 4, 8+b, 11+b)
+			g.box(d, -3.8, 0, 2, 6, 7+b, 10+b)
+			g.fill(moon, func(x, y, z float64) bool {
+				z -= b
+				return math.Abs(x+3.6) < 1.1 && math.Hypot(y, z-15.5) <= 9.4 && math.Hypot(y, z-18.6) > 8.6
+			})
+			g.ball(cloak.mul(1.15), 1.6, 0, 13+b, 3.6, 3.4, 3.6) // the hood, thrust forward
+			g.ball(night, 3.6, 0, 12.6+b, 2, 2.4, 2.2)
+			g.box(eye, 5.3, -1.1, 1, 1, 12.6+b, 13.8+b)
+			g.box(eye, 5.3, 1.1, 1, 1, 12.6+b, 13.8+b)
 			// A crescent blade in the hand.
-			x := 3 + 5*p.strike
-			g.box(night, x-1, -4.6, 4, 1.6, 9+b, 11+b)
+			x := 4 + 5*p.strike
+			g.box(night, x-1, -5, 4, 1.6, 6+b, 8+b)
 			g.fill(steel, func(px, py, pz float64) bool {
-				px, pz = px-x-1.5, pz-10-b
-				return math.Abs(py+5) < 0.9 && math.Hypot(px, pz) <= 5 && math.Hypot(px-2.2, pz) > 4.2
+				px, pz = px-x-1, pz-7-b
+				return math.Abs(py+5.4) < 0.9 && math.Hypot(px, pz) <= 4 && math.Hypot(px-1.8, pz) > 3.3
 			})
 		}))
 		out = append(out, animated("sorrel"+s.suffix, 26, 24, func(g *grid, p pose) {
@@ -161,60 +183,68 @@ func units() []stack {
 			g.box(skin, 2.4, -4.4, 4.4, 1.6, 9+b, 10.6+b)
 			g.box(skin, 1.5, 4.2, 3, 1.6, 8+b, 9.8+b)
 		}))
-		out = append(out, animated("hasp"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// A gate on its own two posts, tall, thin and open between the bars.
+		out = append(out, animated("hasp"+s.suffix, 26, 29, func(g *grid, p pose) {
 			b := p.bob
 			iron, rust, plank := hex(0x59626f), hex(0xa8653a), hex(0x7b5230)
-			g.box(iron.mul(0.8), 2.5*p.stride, -3.8, 4.4, 3.6, 0, 6)
-			g.box(iron.mul(0.8), -2.5*p.stride, 3.8, 4.4, 3.6, 0, 6)
-			g.box(plank, 0, 0, 7, 15, 6+b, 18+b) // a gate for a body
-			for _, y := range []float64{-5, 0, 5} {
-				g.box(plank.mul(0.7), 3.4, y, 1, 0.9, 6+b, 18+b)
+			for _, k := range []float64{-1, 1} {
+				g.box(iron.mul(0.8), 1-2.5*k*p.stride, 7.4*k, 9, 4.8, 0, 3.4) // feet
+				g.box(plank, -1.2*k*p.stride, 7.4*k, 5, 3.6, 2, 23+b)
+				g.box(iron, -1.2*k*p.stride, 7.4*k, 6, 4.4, 9+b, 10.6+b)
+				g.box(a, 0, 7.4*k, 6.4, 4.8, 18+b, 22+b)
+				g.cone(a, 0, 7.4*k, 3.2, 0.5, 23+b, 28+b)
 			}
-			g.box(iron, 0, 0, 8.4, 16, 8+b, 9.6+b)
-			g.box(iron, 0, 0, 8.4, 16, 15+b, 16.6+b)
-			g.box(rust, 4.4, 0, 1.2, 3, 11+b, 14+b) // the lock
-			g.box(dark, 5, 0, 1, 1, 11.6+b, 13+b)
-			g.box(a, 0, -9, 6, 3.6, 14+b, 19+b)
-			g.box(a, 0, 9, 6, 3.6, 14+b, 19+b)
-			g.box(d, -4.4, 0, 1.6, 11, 9+b, 15+b)
-			g.box(iron.mul(1.15), 1, 0, 6, 6, 18+b, 22.5+b) // a helmet of bars
-			g.box(dark, 4, 0, 1, 4.6, 19+b, 21.4+b)
-			g.box(glow, 4.2, -1.3, 1, 1, 19.8+b, 20.8+b)
-			g.box(glow, 4.2, 1.3, 1, 1, 19.8+b, 20.8+b)
-			g.box(iron, 4.6, 0, 1, 0.9, 19+b, 21.4+b)
-			g.box(iron, 1+2*p.stride, 9.4, 4.6, 4, 6+b, 11+b)
+			g.box(plank.mul(1.15), 0, 0, 5, 12, 20+b, 23+b) // the beam
+			for _, y := range []float64{-4, 0, 4} {
+				g.box(iron.mul(1.1), 0, y, 1.4, 1.2, 4+b, 20+b)
+				g.box(steel, 0, y, 1.2, 0.8, 2.6+b, 4+b)
+			}
+			g.box(iron, 0, 0, 1.6, 12, 6+b, 7.4+b)
+			g.box(a, 1.6, 0, 1.4, 8, 7+b, 13+b) // a cloth on the bars
+			g.box(d, -1.6, 0, 1.4, 8, 7+b, 13+b)
+			g.box(iron.mul(1.2), 1, 0, 6, 5.4, 14+b, 19+b) // and a helmet
+			g.box(dark, 4, 0, 1, 4.6, 15.4+b, 17.6+b)
+			g.box(glow, 4.4, -1.2, 1, 1, 15.8+b, 17+b)
+			g.box(glow, 4.4, 1.2, 1, 1, 15.8+b, 17+b)
 			// The hook, swung out on its chain.
-			r := 3 + 6*p.strike
-			g.box(iron, 1+2*p.strike-2*p.stride, -9.4, 4.6, 4, 6+b+3*p.strike, 11+b+3*p.strike)
-			g.box(rust, r, -9.4, 5, 1, 7.6+b+3*p.strike, 8.8+b+3*p.strike)
+			r, z := 1.5+6*p.strike, 12+b-1.5*p.strike
+			g.box(rust, r/2, -11, r+1.5, 1.2, z+3, z+4.4)
 			g.fill(steel.mul(1.1), func(px, py, pz float64) bool {
-				px, pz = px-r-3, pz-7-b-3*p.strike
+				px, pz = px-r-0.5, pz-z
 				l := math.Hypot(px, pz)
-				return math.Abs(py+9.4) < 1 && l <= 3.6 && l > 1.9 && (px > -0.5 || pz < 0)
+				return math.Abs(py+11) < 1.2 && l <= 4.4 && l > 2.4 && (px > -0.5 || pz < 0)
 			})
 		}))
-		out = append(out, animated("hail"+s.suffix, 26, 24, func(g *grid, p pose) {
+		// Short and round, holding up a boulder of ice.
+		out = append(out, animated("hail"+s.suffix, 26, 27, func(g *grid, p pose) {
 			b := p.bob
-			coat, fur, ice, scarf := hex(0x5b86ad), hex(0xf2f6fa), hex(0xbfeaff), a
-			g.box(dark, 2.3*p.stride, -1.9, 2.8, 2.4, 0, 4)
-			g.box(dark, -2.3*p.stride, 1.9, 2.8, 2.4, 0, 4)
-			g.cone(coat, 0, 0, 5, 3.4, 3.5+b, 13+b)
-			g.cone(fur, 0, 0, 5.5, 5.2, 3.5+b, 5.4+b)
-			g.cone(scarf, 0, 0, 4, 3.8, 12+b, 14.6+b)
-			g.box(d, -4.4-p.bob, 1, 3.6, 2, 9+b, 13+b)
-			g.ball(fur, -0.4, 0, 17+b, 4, 3.9, 3.7) // a hood of fur
-			g.ball(skin, 1.8, 0, 16.6+b, 2.3, 2.4, 2.3)
-			g.box(dark, 3.9, -1, 0.9, 0.9, 16.4+b, 17.6+b)
-			g.box(dark, 3.9, 1, 0.9, 0.9, 16.4+b, 17.6+b)
-			g.cone(coat.mul(1.2), -1.4, 0, 2, 0.8, 19.6+b, 23+b)
-			// A sling, wound up behind and let go ahead.
-			r := -3 + 11*p.strike
-			g.box(coat.mul(0.85), 0.5+2.5*p.strike, -4.8, 4, 2, 9+b+2*p.strike, 11+b+2*p.strike)
-			g.box(wood, (1.5+r)/2, -5, math.Abs(r-1.5)+1, 0.9, 11.6+b, 12.4+b)
-			g.ball(ice, r, -5, 12+b, 2.3, 2.3, 2.3)
-			g.ball(hex(0xffffff), r+0.6, -5.4, 13+b, 1, 1, 1)
-			g.box(coat.mul(0.85), 2.4, 4.6, 4, 2, 9+b, 11+b)
-			g.ball(ice, -3, 4.8, 6+b, 2, 2, 2) // more of them in a bag
+			coat, fur, ice := hex(0x5b86ad), hex(0xf2f6fa), hex(0xbfeaff)
+			g.box(dark, 2.3*p.stride, -2.6, 3.4, 2.8, 0, 3)
+			g.box(dark, -2.3*p.stride, 2.6, 3.4, 2.8, 0, 3)
+			g.ball(coat, 0, 0, 6.4+b, 6, 6.2, 5)
+			g.cone(fur, 0, 0, 5.6, 6, 2.4+b, 4+b)
+			g.cone(a, 0, 0, 6.2, 6.4, 4+b, 5.4+b)
+			g.cone(a, 0, 0, 5, 4.4, 8.6+b, 11.4+b) // a scarf
+			g.box(d, -5.6-p.bob, 1, 3.6, 2.4, 6+b, 10.4+b)
+			g.ball(fur, -0.2, 0, 13+b, 4, 4, 3.2) // a hood of fur
+			g.ball(skin, 1.8, 0, 12.6+b, 2.5, 2.6, 2.2)
+			g.box(dark, 4, -1.1, 0.9, 0.9, 12.4+b, 13.8+b)
+			g.box(dark, 4, 1.1, 0.9, 0.9, 12.4+b, 13.8+b)
+			// It goes from over the head out ahead.
+			x, z := -2.6+10.6*p.strike, 21.4+b-8*p.strike
+			for _, k := range []float64{-1, 1} {
+				for i := range 5 {
+					t := float64(i) / 4
+					c := coat.mul(0.85)
+					if i > 2 {
+						c = a // mittens
+					}
+					g.ball(c, (x-1)*t, k*(5.6-1.4*t), 8+b+(z-9-b)*t, 1.3, 1.2, 1.4)
+				}
+			}
+			g.ball(ice, x, 0, z, 4.6, 5, 4.4)
+			g.ball(hex(0xffffff), x+1, -1.8, z+2.4, 1.8, 1.8, 1.8)
+			g.box(ice.mul(0.82), x-1, 3, 4, 3, z-2, z+1)
 		}))
 		out = append(out, animated("lark"+s.suffix, 26, 24, func(g *grid, p pose) {
 			b := p.bob

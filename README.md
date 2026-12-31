@@ -216,7 +216,8 @@ the game it was made with.
 - The patch's name: `internal/data/patch.json`.
 - Pickups: `internal/data/pickups.json`; when they appear is `pickups` in `rules.json`.
 - Ratings, ranks and matchmaking: `internal/rating/ladder.json`.
-- Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`.
+- Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`,
+  whose test says if it looks too much like another.
 - Icons: `internal/view/icons.txt`, drawn in text.
 - Maps: `maps/`; [docs/MAPS.md](docs/MAPS.md) says how.
 
