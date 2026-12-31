@@ -89,15 +89,19 @@ type matchScene struct {
 	tops     []float64 // how high each tile is drawn, as the camera sees the map
 	cover    []bool    // tiles that hide something behind them now
 	nods     []nod
+	jeers    map[uint16]jeer // taunts over heroes, by unit
+	mutes    map[uint16]bool // players not to hear from, by unit; see mute
 }
 
 type saying struct {
 	signs []sign
 	left  float64
+	by    uint16 // whose ping or taunt it tells of, or 0
+	jeer  bool   // it is a taunt
 }
 
 func newMatch(a *App, c *netclient.Client) *matchScene {
-	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}, hauls: map[uint16]haul{}, homing: uint16(rand.Uint32())}
+	m := &matchScene{a: a, c: c, over: -1, names: map[uint16]string{}, hauls: map[uint16]haul{}, jeers: map[uint16]jeer{}, mutes: map[uint16]bool{}, homing: uint16(rand.Uint32())}
 	v := c.Welcome.Map.View
 	turns := v.Turns
 	if v.Flip && c.Team == 1 {
@@ -127,14 +131,14 @@ func newMatch(a *App, c *netclient.Client) *matchScene {
 
 // say puts signs in the middle of the screen for a while, news at its edge.
 func (m *matchScene) say(ss ...sign) {
-	m.said = append(m.said, saying{ss, 2.6})
+	m.said = append(m.said, saying{signs: ss, left: 2.6})
 	if len(m.said) > 3 {
 		m.said = m.said[1:]
 	}
 }
 
 func (m *matchScene) news(ss ...sign) {
-	m.feed = append(m.feed, saying{ss, 6})
+	m.feed = append(m.feed, saying{signs: ss, left: 6})
 	if len(m.feed) > 4 {
 		m.feed = m.feed[1:]
 	}
@@ -182,6 +186,7 @@ func (m *matchScene) update() {
 	dt := m.pace() / 60
 	m.fx.update(dt)
 	m.agePings(dt)
+	m.ageJeers(dt)
 	m.shake *= 0.86
 	for _, l := range []*[]saying{&m.said, &m.feed} {
 		keep := (*l)[:0]
@@ -484,14 +489,19 @@ func (m *matchScene) event(e *proto.Event) {
 		m.laid(e)
 	case sim.EvTook:
 		m.took(e, seat(e.Unit))
+	case sim.EvJeer:
+		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.JeerKinds) && !m.mutes[e.Unit] {
+			m.jeered(s, sim.JeerKind(e.Arg))
+		}
 	case sim.EvCall:
-		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) {
+		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) && !m.mutes[e.Unit] {
 			m.pinged(s, sim.CallKind(e.Arg), e.Pos, e.Src)
 		}
 	case sim.EvAnswer:
-		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) {
+		if s := seat(e.Unit); s != nil && e.Arg < uint8(sim.CallKinds) && !m.mutes[e.Unit] {
 			m.nods = append(m.nods, nod{unit: e.Unit, kind: sim.CallKind(e.Arg)})
 			m.news(m.emblem(s), sign{icon: "check"}, pings[e.Arg].sign())
+			m.feed[len(m.feed)-1].by = e.Unit
 		}
 	}
 }
@@ -508,7 +518,8 @@ func (m *matchScene) wasWork(id uint16) bool {
 // walks there, tapping an enemy attacks it. Mouse: the right button walks
 // and attacks, Q W E R cast at the cursor, F uses a pickup there, A attacks
 // along the way. G or the
-// middle button pings, as does the ping button and then a place. What walks
+// middle button pings, as does the ping button and then a place. V or the
+// taunt button taunts. What walks
 // moves the camera while the hero is dead; see roam.go.
 
 func (m *matchScene) alive() bool {
@@ -533,6 +544,10 @@ func (m *matchScene) control() {
 	for _, p := range in.pointers {
 		if p.down && p.use == nil {
 			if m.armed > 0 && m.openWheel(p.x, p.y, p) {
+				p.use = m.wheel
+				continue
+			}
+			if m.openJeers(p.x, p.y, p) {
 				p.use = m.wheel
 				continue
 			}
@@ -1130,6 +1145,7 @@ func (m *matchScene) draw(dst *ebiten.Image) {
 	}
 	m.drawCountdowns(dst)
 	m.drawPings(dst)
+	m.drawJeers(dst)
 	m.hud.draw(dst)
 	m.drawWheel(dst)
 }

@@ -56,6 +56,17 @@
 		"retreat": 7
 	},
 
+	"taunts": {
+		"burst": 2,
+		"every": 4,
+		"shown": 3,
+		"boast": 0.35,
+		"reply": 0.25,
+		"bait": 0.35,
+		"mad": 5,
+		"cool": 12
+	},
+
 	"points": {
 		"take": 5,
 		"more": 0.5,

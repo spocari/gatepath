@@ -170,6 +170,7 @@ const (
 	EvSpring                    // a spring at Pos threw Unit; with Arg 1 it came down there
 	EvOrb                       // Unit took a healing orb at Pos
 	EvMount                     // Unit began to mount up at Pos; with Arg 1 it did, with 2 it is on foot again
+	EvJeer                      // Unit's player made JeerKind Arg, for all to see
 )
 
 // Event is something that happened in a step, for clients to show and
@@ -187,7 +188,7 @@ type Event struct {
 // Global reports whether every player hears of the event wherever it was.
 func (e *Event) Global() bool {
 	switch e.Kind {
-	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid, EvBegin, EvFire, EvShell:
+	case EvGate, EvExposed, EvAnnounce, EvEnd, EvPoint, EvLaid, EvBegin, EvFire, EvShell, EvJeer:
 		return true
 	}
 	return false
@@ -248,7 +249,7 @@ func New(set *data.Set, m *mapfile.Map, seats []Seat, seed uint64) (*World, erro
 		}
 		h := &set.Heroes[s.Hero]
 		u := w.add(&Unit{Kind: Hero, Type: s.Hero, Team: s.Team, Lane: -1, Size: h.Size,
-			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1, Held: -1, calls: set.Rules.Pings.Burst}})
+			Hero: &HeroState{Seat: i, Level: 1, Kit: data.NewKit(h), Ult: -1, Held: -1, calls: set.Rules.Pings.Burst, jeers: set.Rules.Jeers.Burst}})
 		u.Stats = u.Hero.Kit.At(1)
 		u.HP = u.Stats.Health
 		u.Move.Place(w.SpawnPoint(s.Team, i))
@@ -364,6 +365,7 @@ func (w *World) Step() {
 		return
 	}
 	w.stepCalls()
+	w.stepJeers()
 	for _, u := range w.Units {
 		if u.Alive {
 			w.tickUnit(u)

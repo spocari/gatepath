@@ -298,6 +298,62 @@ func TestPingsStayInTheTeam(t *testing.T) {
 	}
 }
 
+// A taunt goes to everybody, but tells nobody where a hero is.
+func TestTauntsReachEverybody(t *testing.T) {
+	t.Parallel()
+	m, ctx := start(t)
+	a, b := join0(t, m, ctx, "a", nil), join0(t, m, ctx, "b", nil)
+	go m.Run(ctx)
+	asked := false
+	var heard [2]int
+	tick(2*time.Second, func() {
+		a.Update(nav.Order{})
+		b.Update(nav.Order{})
+		for i, c := range []*netclient.Client{a, b} {
+			for _, e := range c.Events() {
+				if sim.EventKind(e.Kind) != sim.EvJeer {
+					continue
+				}
+				if heard[i]++; sim.JeerKind(e.Arg) != sim.Dare || e.Unit != a.Welcome.Seats[0].Unit || e.Pos != (nav.Vec{}) || e.Src != 0 {
+					t.Errorf("client %d heard %+v", i, e)
+				}
+			}
+		}
+		if a.Last() != nil && !asked {
+			asked = true
+			a.Jeer(uint8(sim.Dare))
+		}
+	})
+	if heard != [2]int{1, 1} {
+		t.Errorf("heard %v times", heard)
+	}
+}
+
+// Not even one who hides is left out, and it stays hidden.
+func TestTauntWhileHidden(t *testing.T) {
+	m, _ := start(t)
+	w := m.World()
+	foe := w.Heroes[3]
+	foe.Buffs = append(foe.Buffs, sim.Buff{Effect: data.Effect{Hide: true, Dur: 60}, Left: 60})
+	m.Step()
+	if w.Jeer(3, sim.Laugh) != sim.OK {
+		t.Fatal("it can't")
+	}
+	m.Step()
+	n := 0
+	for _, e := range m.heard(0) {
+		if e.Unit != foe.ID {
+			continue
+		}
+		if n++; sim.EventKind(e.Kind) != sim.EvJeer || e.Pos != (nav.Vec{}) {
+			t.Errorf("heard %+v", e)
+		}
+	}
+	if n != 1 || !foe.Hidden() || foe.Seen[0] {
+		t.Errorf("heard %d; hidden %v, seen %v", n, foe.Hidden(), foe.Seen[0])
+	}
+}
+
 // Whose a point is both teams are told; that one is being taken, only the
 // team doing it, unless the other sees the place.
 func TestPointsKeepSecrets(t *testing.T) {

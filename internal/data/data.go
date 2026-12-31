@@ -64,6 +64,7 @@ type Rules struct {
 	AttackBuildingsGap float64 `json:"attackBuildingsGap"` // how big a structure is to walk up to
 
 	Pings   Pings       `json:"pings"`
+	Jeers   Jeers       `json:"taunts"`
 	Points  Points      `json:"points"`
 	Pickups PickupRules `json:"pickups"`
 	Springs SpringRules `json:"springs"`
@@ -128,6 +129,21 @@ type Pings struct {
 	Defend  float64 `json:"defend"`
 	Attack  float64 `json:"attack"`
 	Retreat float64 `json:"retreat"`
+}
+
+// Jeers are the taunts players show everybody.
+type Jeers struct {
+	Burst float64 `json:"burst"` // as many as this at once,
+	Every float64 `json:"every"` // then one in so many seconds
+	Shown float64 `json:"shown"` // seconds over the hero
+	// What bots do about them: how likely they taunt for a takedown, answer an
+	// enemy's or fall for it; for how many seconds they are after them then, and
+	// how many go by before they take notice of another.
+	Boast float64 `json:"boast"`
+	Reply float64 `json:"reply"`
+	Bait  float64 `json:"bait"`
+	Mad   float64 `json:"mad"`
+	Cool  float64 `json:"cool"`
 }
 
 // Stats are what a unit has before any effect on it.
@@ -424,6 +440,12 @@ func (s *Set) Check() error {
 	}
 	if r.Pings.Burst < 1 || r.Pings.Every <= 0 {
 		return fmt.Errorf("rules: pings need a burst of 1 or more, and every above 0")
+	}
+	if j := r.Jeers; j.Burst < 1 || j.Every <= 0 || j.Shown <= 0 {
+		return fmt.Errorf("rules: taunts need a burst of 1 or more, and every and shown above 0")
+	}
+	if j := r.Jeers; min(j.Boast, j.Reply, j.Bait, j.Mad, j.Cool) < 0 || j.Boast > 1 || j.Reply+j.Bait > 1 {
+		return fmt.Errorf("rules: taunts need boast, and reply and bait together, from 0 to 1, and mad and cool not below 0")
 	}
 	if r.Points.Take <= 0 || r.Points.Fade <= 0 {
 		return fmt.Errorf("rules: points need take and fade above 0")

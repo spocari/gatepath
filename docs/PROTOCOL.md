@@ -1,6 +1,6 @@
 # Protocol
 
-Version 17 (`proto.Version`). Raise it whenever an older client would misread
+Version 18 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -116,6 +116,7 @@ Every message starts with a byte for its type. Numbers are little-endian.
 | | 4 | Pick | option, how many the client had taken |
 | | 5 | Ping *D* | client's clock |
 | | 6 | Call | what players know as a ping: kind, place, unit it is on or 0 |
+| | 7 | Jeer | what players know as a taunt: its kind |
 | server | 65 | Welcome | gzipped JSON: seats, map, and all rules, units and heroes |
 | | 66 | Snapshot *D* | tick, part, parts, bytes |
 | | 67 | Events | tick, list |
@@ -162,6 +163,8 @@ how much of its time as that is left, and where it lies.
 
 While there are seconds left, no gate lets anybody through, its own team
 neither; the client's prediction has to keep to that. Casts are refused.
+
+A taunt goes to both teams as an event with the unit it is from and no place.
 
 What a team can't see isn't in there, nor in Events. `internal/match` has a
 test that holds every message against the true state.

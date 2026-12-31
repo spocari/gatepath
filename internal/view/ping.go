@@ -48,6 +48,7 @@ type wheel struct {
 	at     nav.Vec
 	on     uint16
 	mini   bool // it began on the minimap
+	jeer   bool // it is for a taunt: what kind gives is a sim.JeerKind, in the same order
 }
 
 // kind is what the slide says so far; off is that it went too far.
@@ -73,6 +74,7 @@ type mark struct {
 	kind sim.CallKind
 	at   nav.Vec
 	on   uint16
+	by   uint16
 	age  float64
 }
 
@@ -120,6 +122,9 @@ func (m *matchScene) turnWheel() {
 	if m.wheel == nil && !in.touch && (key(ebiten.KeyG) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonMiddle)) {
 		m.openWheel(in.mx, in.my, nil)
 	}
+	if m.wheel == nil && !in.touch && key(ebiten.KeyV) {
+		m.openJeers(in.mx, in.my, nil)
+	}
 	w := m.wheel
 	if w == nil {
 		return
@@ -127,8 +132,9 @@ func (m *matchScene) turnWheel() {
 	var up bool
 	if w.p != nil {
 		w.x, w.y, up = w.p.x, w.p.y, w.p.up
+	} else if w.x, w.y = in.mx, in.my; w.jeer {
+		up = !ebiten.IsKeyPressed(ebiten.KeyV)
 	} else {
-		w.x, w.y = in.mx, in.my
 		up = !ebiten.IsKeyPressed(ebiten.KeyG) && !ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle)
 	}
 	if m.over >= 0 || in.touch && w.p == nil {
@@ -136,7 +142,9 @@ func (m *matchScene) turnWheel() {
 		return
 	}
 	if up {
-		if k, off := w.kind(); !off {
+		if k, off := w.kind(); w.jeer && !off {
+			m.c.Jeer(uint8(k))
+		} else if !off {
 			m.c.Call(uint8(k), w.at, w.on)
 		}
 		m.wheel = nil
@@ -148,8 +156,9 @@ func (m *matchScene) pinged(by *proto.Seat, k sim.CallKind, at nav.Vec, on uint1
 	if len(m.marks) > 11 {
 		m.marks = m.marks[1:]
 	}
-	m.marks = append(m.marks, mark{kind: k, at: at, on: on})
+	m.marks = append(m.marks, mark{kind: k, at: at, on: on, by: by.Unit})
 	m.news(m.emblem(by), pings[k].sign())
+	m.feed[len(m.feed)-1].by = by.Unit
 	m.a.snd.play(pings[k].sound, 0.7)
 }
 
@@ -191,8 +200,7 @@ func (m *matchScene) drawPingsFlat(dst *ebiten.Image) {
 }
 
 // pingDisc draws a kind's icon on a dark disc with an edge of its colour.
-func (ic *icons) pingDisc(dst *ebiten.Image, k sim.CallKind, x, y float64) {
-	p := &pings[k]
+func (ic *icons) pingDisc(dst *ebiten.Image, p *pingLook, x, y float64) {
 	ic.once(dst, "ping "+p.word, 17, x, y, func(dst *ebiten.Image, x, y float64) {
 		vector.FillCircle(dst, float32(x), float32(y), 14, color.NRGBA{16, 20, 28, 235}, true)
 		vector.StrokeCircle(dst, float32(x), float32(y), 14, 2, p.col, true)
@@ -223,7 +231,7 @@ func (m *matchScene) drawPings(dst *ebiten.Image) {
 				vector.StrokeLine(dst, float32(cx+dx*t-dy*w), float32(cy+dy*t+dx*w), float32(cx+dx*t+dy*w), float32(cy+dy*t-dx*w), 2, pings[k.kind].col, false)
 			}
 		}
-		a.icons.pingDisc(dst, k.kind, cx, cy)
+		a.icons.pingDisc(dst, &pings[k.kind], cx, cy)
 	}
 	for _, n := range m.nods {
 		if u := m.unit(n.unit); u != nil {
@@ -252,23 +260,27 @@ func (m *matchScene) drawWheel(dst *ebiten.Image) {
 		x = max(x, float64(m.hud.doc.ByID("mini").Rect.Max.X+r+24))
 	}
 	now, off := w.kind()
+	looks := pings[:]
+	if w.jeer {
+		looks = jeers[:]
+	}
 	vector.FillCircle(dst, float32(x), float32(y), float32(r+18), color.NRGBA{10, 13, 18, 150}, true)
-	for k := range sim.CallKinds {
-		p := &pings[k]
+	for k := range looks {
+		p := &looks[k]
 		px, py := x+float64(p.dx*r), y+float64(p.dy*r)
-		if k == now && !off {
+		if k == int(now) && !off {
 			vector.FillCircle(dst, float32(px), float32(py), 19, fade(p.col, 0.45), true)
 			vector.StrokeCircle(dst, float32(px), float32(py), 19, 2, color.RGBA{255, 246, 220, 255}, true)
 		}
-		ic.pingDisc(dst, k, px, py)
+		ic.pingDisc(dst, p, px, py)
 	}
 	if off {
 		ic.draw(dst, "cross", x, y, 2, look{col: &painCol})
 		return
 	}
-	word := pings[now].word
+	word := looks[now].word
 	half := float64(ui.TextWidth(word))/2 + 4
-	label(dst, word, max(half, min(float64(m.a.w)-half, x)), y-float64(r)-36, 1, fade(pings[now].col, 1))
+	label(dst, word, max(half, min(float64(m.a.w)-half, x)), y-float64(r)-36, 1, fade(looks[now].col, 1))
 }
 
 // paintRecall is the button for going back to spawn, filling up on the way.

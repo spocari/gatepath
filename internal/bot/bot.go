@@ -21,6 +21,7 @@ type Brain struct {
 	till float64  // when it is done with it
 	back uint16   // counts its returns to spawn and mountings
 	tryT float64  // no other before this
+	temper
 }
 
 // Think gives the seat's orders, a few times a second.
@@ -44,6 +45,7 @@ func (b *Brain) Think(w *sim.World) {
 			w.Choose(b.Seat, w.Rand().IntN(n))
 		}
 	}
+	b.boast(w, u)
 	if !u.Alive || w.Time < b.next {
 		return
 	}
@@ -113,6 +115,7 @@ func (b *Brain) Think(w *sim.World) {
 		return
 	}
 	b.support(w, u, friends)
+	b.provoked(w, u, foes)
 
 	danger := func(p sim.Vec) *sim.Unit { // an enemy tower that would shoot at p
 		for _, v := range w.Units {
@@ -141,6 +144,9 @@ func (b *Brain) Think(w *sim.World) {
 			b.away(w, u, friends, spawn)
 		}
 		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: b.behind(w, u)})
+		return
+	}
+	if b.baited(w, u, foes, friends) {
 		return
 	}
 	// Asked to attack, with somebody at its side, it dares more.

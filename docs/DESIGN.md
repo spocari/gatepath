@@ -342,8 +342,8 @@ goes 40% faster (`mount` in `rules.json`: `calm`, `channel`, `speed`). It is
 haste like any other: only the strongest counts, and slows work on it.
 
 - **What ends it**, and breaks the 3 seconds off: any damage, through a shield
-  too; a stun, sleep, taunt or root; starting a basic attack; any ability or pickup used, helpful ones too; and
-  being moved by anything but its own feet: a push, a pull, a change of places, a
+  too; a stun, sleep, taunt or root; starting a basic attack; any ability or pickup used, helpful ones too;
+  a taunt of its own; and being moved by anything but its own feet: a push, a pull, a change of places, a
   team mate's dash, a spring, the return to spawn. Walking
   breaks off the 3 seconds only. A slow leaves a hero mounted, but as an
   enemy's effect it is combat, so it breaks the 3 seconds off. Dying ends it.
@@ -401,6 +401,43 @@ they do:
 
 A bot that is badly hurt goes home first, and none walks past a tower alone.
 Bots don't ping themselves.
+
+### Taunts
+
+A wheel like that of the pings, but for everybody, the other team too: a face or
+a gesture over one's hero for 3 s. Hold V, or press the button with the laughing
+face, slide, let go.
+
+| Slide | |
+|---|---|
+| none | laugh |
+| left | wave goodbye |
+| right | yawn |
+| up | dare them |
+| down | cry |
+
+- **It gets the hero off its mount**, and breaks mounting up off. It does nothing
+  else to the match: it isn't combat, so one can mount up again at once, and
+  who hides stays hidden. The dead can taunt too.
+- **It tells nobody where a hero is.** Who sees the hero sees the bubble; the rest
+  see who it was in the news and hear it faintly. The server sends no place with it.
+- **It can't be used to flood anybody.** Each player has two at once and gets another
+  every 4 s (`taunts` in `rules.json`). In the news a player's new taunt takes the
+  place of the one before.
+- **Bots taunt** for a takedown (`boast`, 35%), and now and then answer an enemy's
+  taunt or dare somebody from under their own tower (`reply`, 25%).
+- **Bots can be baited.** An enemy's taunt that a bot sees has a 35% chance (`bait`) to
+  make it go after them for 5 s (`mad`), whatever the odds and under any tower. It
+  dares them back, which shows that it worked. It gives up when they are out
+  of sight, when it is badly hurt, or when a team mate pings a retreat. A bot takes
+  notice of a taunt only once in 12 s (`cool`), so that nobody can bait one over
+  and over.
+- **Players can be muted** in the scores: of an enemy that mutes the taunts, of a
+  team mate the taunts and the pings, with a bot's answers to them. Bots can be too. What they said
+  goes at once. Only the player's own client does it, for that match, until the page is
+  loaded again; nobody is told, and bots go on acting on a muted team mate's pings.
+
+In the code they are jeers: a taunt there is the effect that makes somebody attack.
 
 ## Programs
 

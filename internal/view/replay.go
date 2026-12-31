@@ -214,7 +214,7 @@ func (m *matchScene) roll() {
 func (m *matchScene) jump(to float64) {
 	m.c.Seek(to)
 	m.fx, m.said, m.feed, m.marks, m.nods = effects{}, nil, nil, nil, nil
-	m.hauls = map[uint16]haul{}
+	m.hauls, m.jeers = map[uint16]haul{}, map[uint16]jeer{}
 	m.shake, m.film.part = 0, 0
 	m.over, m.overFor, m.gunAt = -1, 0, nav.Vec{}
 	if at, _, _ := m.c.Place(); m.film.ends > 0 && at-m.c.Late() >= m.film.ends {
@@ -328,7 +328,7 @@ func (h *hud) layFilmBar() {
 	a, on := h.m.a, h.m.film != nil
 	e := h.doc.ByID("film")
 	showFlex(e, on)
-	for _, id := range []string{"ping", "recall", "mount", "net"} {
+	for _, id := range []string{"ping", "recall", "mount", "taunt", "net"} {
 		show(h.doc.ByID(id), !on)
 	}
 	if !on {

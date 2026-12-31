@@ -300,6 +300,9 @@ func (c *Client) Call(kind uint8, at nav.Vec, on uint16) {
 	_ = c.conn.Send(proto.Encode(&proto.Call{Kind: kind, Pos: at, On: on}))
 }
 
+// Jeer shows everybody a taunt.
+func (c *Client) Jeer(kind uint8) { _ = c.conn.Send(proto.Encode(&proto.Jeer{Kind: kind})) }
+
 func (c *Client) snapshot(s *proto.Snapshot) {
 	if n := len(c.snaps); n > 0 && s.Tick <= c.snaps[n-1].Tick {
 		return

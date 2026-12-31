@@ -31,9 +31,12 @@ type HeroState struct {
 	cast         *casting
 	dash         *dashing
 	casts        int
-	calls        float64 // pings it may make now
-	recall       float64 // seconds until it is back at spawn, 0 without a return under way
-	mounting     float64 // seconds until it is mounted, 0 when not at it
+	calls        float64  // pings it may make now
+	jeers        float64  // taunts it may make now
+	jeer         JeerKind // the one it is about to make, counted from 1, or 0
+	JeerAt       float64  // when it last made one
+	recall       float64  // seconds until it is back at spawn, 0 without a return under way
+	mounting     float64  // seconds until it is mounted, 0 when not at it
 	mounted      bool
 	fray         float64 // seconds until it counts as out of combat
 	tried        uint16  // the last Home or Mount order acted on: one broken off doesn't start again

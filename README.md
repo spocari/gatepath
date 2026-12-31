@@ -40,6 +40,8 @@ the core. "Gatepath" is a working title.
   until it is hurt, stunned, rooted, attacks, uses an ability or is moved by something,
   a team mate too.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.
+- Taunts: laugh, wave, yawn, dare, cry. Both teams see them.
+  Bots taunt too, and a taunt may bait them into a fight they can't win.
 - Heroes are picked in a lobby of 30 seconds before each match. It begins with
   10 seconds to walk about behind the first gates.
 
@@ -216,11 +218,13 @@ the game it was made with.
 | Take a pickup | stand still on it, 2.5 seconds unhurt | the same |
 | Use a pickup | its gold button: tap, or drag to aim | F at the cursor |
 | Ping | ping button, then press a place and slide | hold G or the middle button at a place and slide |
+| Taunt, for all to see | press the laughing face and slide | hold V and slide |
 | Return to spawn | house button, then 5 seconds unhurt and still | B |
 | Mount up | steed button, 5 seconds after combat, then 3 seconds still | Z |
 | Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
 | Talents, taken and to come | tap your level | click your level |
 | Scores and menu | tap the menu | Tab, Esc |
+| Mute a player | in the scores, tap their row | in the scores, the speaker beside them |
 | Everyone's talents | the arrows on top of the scores | the same, or T |
 | What is this? | rest a finger on it | point at it |
 

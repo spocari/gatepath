@@ -75,6 +75,10 @@ func TestMessages(t *testing.T) {
 	if err := Decode(Encode(call), got); err != nil || *got != *call {
 		t.Errorf("%+v, %v", got, err)
 	}
+	j, jv := &Jeer{Kind: 2}, &Jeer{}
+	if err := Decode(Encode(j), jv); err != nil || *jv != *j {
+		t.Errorf("%+v, %v", jv, err)
+	}
 	ev := &Events{Tick: 4, List: []Event{{Kind: 1, Unit: 2, Value: 3.5, Text: "hello"}}}
 	ov := &Events{}
 	if err := Decode(Encode(ev), ov); err != nil || !reflect.DeepEqual(ev, ov) {
@@ -90,6 +94,7 @@ func FuzzDecode(f *testing.F) {
 		_ = Decode(b, &Input{})
 		_ = Decode(b, &Cast{})
 		_ = Decode(b, &Call{})
+		_ = Decode(b, &Jeer{})
 		_ = Decode(b, &Events{})
 		var j Joiner
 		_, _ = j.Add(b)

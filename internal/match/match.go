@@ -370,6 +370,14 @@ func (m *Match) take(i incoming) {
 		if r := m.w.Call(i.seat, sim.CallKind(c.Kind), c.Pos, c.On); r != sim.OK {
 			_ = s.conn.Send(append([]byte{proto.MsgNo}, r...))
 		}
+	case proto.MsgJeer:
+		var j proto.Jeer
+		if proto.Decode(i.msg, &j) != nil {
+			return
+		}
+		if r := m.w.Jeer(i.seat, sim.JeerKind(j.Kind)); r != sim.OK {
+			_ = s.conn.Send(append([]byte{proto.MsgNo}, r...))
+		}
 	case proto.MsgPick:
 		var p proto.PickMsg
 		if proto.Decode(i.msg, &p) != nil {
@@ -593,7 +601,7 @@ func (m *Match) heard(team int) []proto.Event {
 		case sim.EvLevel, sim.EvRespawn:
 			seen = u != nil && (u.Team == team || u.Seen[team])
 		}
-		if u != nil && u.Team != team && u.Hidden() && !u.Seen[team] && e.Kind != sim.EvDeath {
+		if u != nil && u.Team != team && u.Hidden() && !u.Seen[team] && e.Kind != sim.EvDeath && e.Kind != sim.EvJeer {
 			seen = false // or its healing and the like would give it away
 		}
 		if !seen {

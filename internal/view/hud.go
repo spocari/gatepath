@@ -56,6 +56,7 @@ const hudMarkup = `
 <div id="b3" class="ab" data-slot="3"></div>
 <div id="b4" class="ab" data-slot="4"></div>
 <div id="ping" data-act="ping" data-hint="Ping"></div>
+<div id="taunt" data-hint="Taunt: everybody sees it. Press and slide"></div>
 <div id="recall" data-act="recall" data-hint="Return to spawn: stand still, unhurt"></div>
 <div id="mount" data-act="mount" data-hint="Mount up, a while after combat: stand still. Faster until you are hurt, stunned, rooted, thrown, attack or cast"></div>
 <div id="tip"></div>
@@ -78,7 +79,7 @@ const hudCSS = `
 #net { position: absolute; right: 52px; top: 10px; width: 18px; height: 14px; }
 .small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; background: #10141ccc; border: 1px solid #39424f; }
 #levelup { position: absolute; }
-.ab, #attack, #ping, #recall, #mount { position: absolute; }
+.ab, #attack, #ping, #recall, #mount, #taunt { position: absolute; }
 #tip { position: absolute; background: #10141cee; border: 1px solid #46536a; padding: 6px; width: 230px; pointer-events: none; }
 #me { position: absolute; pointer-events: none; }
 #drop { position: absolute; left: 50%; translate: -50% 0px; width: 64px; height: 64px; background: #5a1c1ccc; border: 1px solid #ff5c54; }
@@ -106,6 +107,7 @@ func newHUD(m *matchScene) *hud {
 	doc.ByID("attack").Paint = h.paintAttack
 	doc.ByID("mini").Paint = h.paintMini
 	doc.ByID("ping").Paint = h.paintPing
+	doc.ByID("taunt").Paint = h.paintJeer
 	doc.ByID("recall").Paint = h.paintRecall
 	doc.ByID("mount").Paint = h.paintMount
 	doc.ByID("me").Paint = h.paintMe
@@ -171,6 +173,7 @@ func (h *hud) update() {
 		place(h.doc.ByID("ping"), w-52, ht-196, 44)
 		place(h.doc.ByID("recall"), w-112, ht-164, 44)
 		place(h.doc.ByID("mount"), w-166, ht-150, 44)
+		place(h.doc.ByID("taunt"), w-100, ht-212, 44)
 	} else {
 		show(h.doc.ByID("attack"), false)
 		place(h.doc.ByID("b4"), max(22, w/2-78-52), ht-26, 40)
@@ -178,9 +181,9 @@ func (h *hud) update() {
 			place(h.doc.ByID(fmt.Sprintf("b%d", i)), w/2-78+i*52, ht-32, 48)
 		}
 		x, y := w/2-78+4*52, ht-28
-		for _, id := range []string{"ping", "recall", "mount"} {
-			if x+20 > w { // no more room in this row: on top of it
-				x, y = w/2-78+4*52, y-44
+		for _, id := range []string{"ping", "recall", "mount", "taunt"} {
+			if x+20 > w { // no more room in this row: on top of it, clear of the health
+				x, y = w/2-78+4*52+8, y-44
 			}
 			place(h.doc.ByID(id), x, y, 40)
 			x += 44
@@ -346,7 +349,7 @@ func (h *hud) buildBoard() {
 			fmt.Sscan(x.Attr("data-talent"), &h.peek[0], &h.peek[1])
 		}
 	}
-	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.over, h.board, h.side, h.peek, c.Scores, c.Recap, m.a.last.saved)
+	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.mutes, m.over, h.board, h.side, h.peek, c.Scores, c.Recap, m.a.last.saved)
 	if k == h.shown {
 		return
 	}
@@ -465,6 +468,27 @@ func (h *hud) buildScores(e *ui.Element, wide bool) {
 			if wide {
 				r.Append(cell("wide", fmt.Sprint(x.Creeps)), cell("wide", fmt.Sprint(x.Damage)), cell("wide", fmt.Sprint(x.Healing)))
 			}
+			hush := cell("i", "")
+			finger := m.a.in.touch && m.over < 0 // which needs the whole row to mute somebody
+			if finger {
+				r.SetStyle("padding", "6px 4px")
+			}
+			if m.canMute(i) {
+				hint := "Mute their taunts"
+				if team == c.Team {
+					hint = "Mute their pings and taunts"
+				}
+				hush = icon("i", "sound", nil)
+				if m.mutes[s.Unit] {
+					hint, hush = "Muted. Hear them again", icon("i", "mute", &painCol)
+				}
+				on := hush
+				if finger {
+					on = r
+				}
+				on.Attrs = map[string]string{"data-act": "hush", "data-seat": fmt.Sprint(i), "data-hint": hint}
+			}
+			r.Append(hush)
 			e.Append(r)
 		}
 	}
@@ -661,6 +685,11 @@ func (h *hud) held() {
 			}
 		case "board", "menu":
 			h.board = !h.board
+		case "hush":
+			var i int
+			if _, err := fmt.Sscan(e.Attr("data-seat"), &i); err == nil {
+				m.mute(i)
+			}
 		case "sound":
 			m.a.setMuted(!m.a.snd.muted)
 		case "leave":
