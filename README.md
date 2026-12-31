@@ -141,6 +141,34 @@ people with a heart, then the one with a plus, and type your friend's name. Once
 they have said yes, the button beside their name asks them into your party, and
 whoever began it starts the match for all of you.
 
+### Watch a match again
+
+Every match is recorded while you play it. When it is over, the arrow into the
+tray beside **Continue** saves it as a `.gpreplay` file, about 130 KB for each
+minute. The film on the first page opens such a file, and also has the match you
+played last, until you leave the game or play another. In a browser and in the
+window you can drop a file on the game instead.
+
+A browser downloads the file, the app asks where to put it, and the window
+writes it to `replays/` where it was started; there it asks for the file to open
+on the terminal. The window can also start with one:
+
+```sh
+go run ./cmd/client -replay replays/gatepath-twinroads-2026-12-31-1504.gpreplay
+```
+
+You see what your team saw. A replay can be watched only with the version of
+the game it was made with.
+
+| In a replay | Touch | Mouse and keys |
+|---|---|---|
+| Stop, go on | the first button | the same, or Space |
+| Faster, up to 8x, then half speed | the second button | the same, or Up |
+| Go elsewhere | press or drag on the bar; marks are heroes' deaths | the same, or Left and Right for 10 seconds |
+| Look about | drag the ground, or the minimap | the same |
+| Go with the hero again | the person | the same |
+| Leave | the door | the same |
+
 ## Controls
 
 | | Touch | Mouse and keys |

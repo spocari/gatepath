@@ -15,6 +15,12 @@ type Device interface {
 	// Account opens a form to sign in at a lobby, or, for somebody signed in
 	// under a name, to sign out. False means that there is none here.
 	Account(lobby, session, name string) bool
+	// SaveFile gives the player a file to keep. Where the player is asked
+	// for a place first, it doesn't wait for that.
+	SaveFile(name string, data []byte) error
+	// OpenFile has the player choose a file. If they do, then is called with
+	// what is in it, or why it can't be read, from any goroutine.
+	OpenFile(then func([]byte, error))
 }
 
 // AskKind helps a phone bring up the right keyboard.

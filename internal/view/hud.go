@@ -61,6 +61,7 @@ const hudMarkup = `
 <div id="me"></div>
 <div id="level" data-act="talents" data-hint="Talents"></div>
 <div id="drop"></div>
+` + filmMarkup + `
 <div id="board"></div>
 <div id="hint"></div>`
 
@@ -87,7 +88,7 @@ const hudCSS = `
 .n { width: 104px; }
 .v { width: 34px; text-align: right; }
 .wide { width: 62px; text-align: right; }
-.i { width: 20px; height: 14px; }
+.i { width: 20px; height: 14px; }` + filmCSS + `
 .blows { display: flex; gap: 4px; justify-content: center; }
 .blow:hover { background: #232c3a; }` + actCSS + talentCSS
 
@@ -110,6 +111,7 @@ func newHUD(m *matchScene) *hud {
 	doc.ByID("levelup").Paint = h.paintLevelUp
 	doc.ByID("net").Paint = h.paintNet
 	h.newPoints()
+	h.newFilmBar()
 	doc.ByID("menu").Paint = m.a.painted("menu", 1, nil)
 	doc.ByID("drop").Paint = m.a.painted("cross", 3, nil)
 	return h
@@ -151,6 +153,10 @@ func (h *hud) update() {
 		h.sent = 46 // put off for long enough
 	}
 	touch := a.in.touch
+	h.layFilmBar()
+	if m.film != nil {
+		touch, ht = false, ht-filmHigh
+	}
 	show(h.doc.ByID("b4"), m.carried() != nil && m.over < 0)
 	if touch {
 		place(h.doc.ByID("b4"), w-186, ht-98, 50)
@@ -335,7 +341,7 @@ func (h *hud) buildBoard() {
 			fmt.Sscan(x.Attr("data-talent"), &h.peek[0], &h.peek[1])
 		}
 	}
-	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.over, h.board, h.side, h.peek, c.Scores, c.Recap)
+	k := fmt.Sprint(m.a.w, m.a.h, m.a.top, m.a.bottom, m.a.in.touch, m.a.snd.muted, m.over, h.board, h.side, h.peek, c.Scores, c.Recap, m.a.last.saved)
 	if k == h.shown {
 		return
 	}
@@ -355,6 +361,9 @@ func (h *hud) buildBoard() {
 	}
 	// The words that come and go under the talents mustn't move the rows.
 	e.SetStyle("top", "50%")
+	if m.film != nil {
+		e.SetStyle("top", px((m.a.h-m.a.bottom-filmHigh)/2)) // clear of the bar
+	}
 	e.SetStyle("translate", "-50% -50%")
 	if h.side == sideTalents && m.a.w < 640 {
 		e.SetStyle("top", px(m.a.top+max(4, (m.a.h-m.a.top-m.a.bottom-430)/2)))
@@ -387,7 +396,7 @@ func (h *hud) buildBoard() {
 		h.buildScores(e, wide)
 	}
 	if m.over >= 0 {
-		e.Append(m.a.button("check", "leave", "main", "Continue", w))
+		h.endButtons(e, w)
 	} else if h.board {
 		sound := "sound"
 		if m.a.snd.muted {
@@ -545,6 +554,8 @@ func (h *hud) press(p *pointer) bool {
 			m.lookFor = 0
 		case "mini":
 			h.drag = p
+		case "ftrack":
+			m.film.scrub = p
 		case "ping":
 			m.arm()
 			p.use = k
@@ -624,6 +635,14 @@ func (h *hud) held() {
 			h.side = sideTalents
 		case "recap":
 			h.side = sideRecap
+		case "fplay":
+			m.pause()
+		case "fspeed":
+			m.faster()
+		case "ftie":
+			m.film.tied = true
+		case "save":
+			m.a.saveReplay()
 		case "take":
 			if h.sel >= 0 {
 				h.take(h.sel)

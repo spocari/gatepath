@@ -1,8 +1,10 @@
 package play
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"gatepath/internal/data"
@@ -40,6 +42,28 @@ func TestAccount(t *testing.T) {
 	srv.Close()
 	if _, err := account(srv.URL, other, "login", "kay", "", "battery staple"); err == nil || err.Error() != cantReach {
 		t.Errorf("no server: %v", err)
+	}
+}
+
+// A file goes to whoever asked for one last, once, and what the app does with
+// its bytes afterwards doesn't matter.
+func TestOpened(t *testing.T) {
+	defer func() { game.open = nil }()
+	var got []string
+	ask := func() {
+		game.opened++
+		game.open = func(b []byte, err error) { got = append(got, fmt.Sprint(string(b), err)) }
+	}
+	ask()
+	ask()
+	Opened(game.opened-1, []byte("old"), "")
+	b := []byte("new")
+	Opened(game.opened, b, "")
+	Opened(game.opened, b, "")
+	ask()
+	Opened(game.opened, nil, "too long")
+	if want := []string{"new<nil>", "too long"}; !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }
 

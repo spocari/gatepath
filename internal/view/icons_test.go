@@ -73,6 +73,9 @@ func TestIcons(t *testing.T) {
 	for _, n := range []string{"party", "befriend", "more"} {
 		need("friends", n)
 	}
+	for _, n := range []string{"film", "open", "save", "pause", "go"} {
+		need("replays", n)
+	}
 	for _, p := range pings {
 		need("ping", p.icon)
 		if _, err := assets.FS.ReadFile("sfx_" + p.sound + ".it"); err != nil {

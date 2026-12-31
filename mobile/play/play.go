@@ -19,6 +19,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"gatepath/internal/proto"
+	"gatepath/internal/replay"
 	"gatepath/internal/view"
 )
 
@@ -34,6 +35,11 @@ type Phone interface {
 	// SignIn opens the form to sign in, or, for somebody signed in under a
 	// name, the one to sign out. It works through Account.
 	SignIn(name string)
+	// SaveFile has the player choose where to keep a file.
+	SaveFile(name string, data []byte)
+	// OpenFile has the player choose a file. The app gives what is in it to
+	// Opened with the same number, or nothing at all if the player cancels.
+	OpenFile(number int)
 }
 
 var game = &shell{} // bind.go hands it to Ebitengine
@@ -55,6 +61,27 @@ func Start(p Phone, lobby string) {
 
 // Answer is what the player wrote into the box with this number.
 func Answer(number int, text string) { game.later(number, text) }
+
+// Opened is what is in the file the player chose. If it couldn't be read, or
+// is longer than MaxFile, failed says so in words for the player.
+func Opened(number int, data []byte, failed string) {
+	game.mu.Lock()
+	open := game.open
+	if number != game.opened || open == nil {
+		game.mu.Unlock()
+		return
+	}
+	game.open = nil
+	game.mu.Unlock()
+	if failed != "" {
+		open(nil, errors.New(failed))
+		return
+	}
+	open(bytes.Clone(data), nil) // the app's bytes are only lent
+}
+
+// MaxFile is how many bytes a file to open can have.
+const MaxFile = replay.MaxFile
 
 // Insets says how much room at the top and bottom of the screen a notch
 // takes, in dp.
@@ -123,6 +150,8 @@ type shell struct {
 	asked       int
 	then        func(string) // waits for the answer to the box asked last
 	ready       []func()     // to be run by Update
+	opened      int
+	open        func([]byte, error) // waits for the file asked for last
 
 	signLobby, session string // of the sign-in form
 }
@@ -212,6 +241,20 @@ func (p *phone) Ask(kind view.AskKind, what, was string, then func(string)) {
 	game.then = then
 	game.mu.Unlock()
 	p.get().Ask(n, string(kind), what, was)
+}
+
+func (p *phone) SaveFile(name string, data []byte) error {
+	p.get().SaveFile(name, data)
+	return nil
+}
+
+func (p *phone) OpenFile(then func([]byte, error)) {
+	game.mu.Lock()
+	game.opened++
+	n := game.opened
+	game.open = then
+	game.mu.Unlock()
+	p.get().OpenFile(n)
 }
 
 func (p *phone) Insets() (top, bottom int) {

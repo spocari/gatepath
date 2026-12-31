@@ -58,6 +58,7 @@ type matchScene struct {
 	fog    fog
 	fx     effects
 	hud    *hud
+	film   *film // a replay is being watched
 
 	order   nav.Order
 	stick   *pointer
@@ -151,7 +152,9 @@ func (m *matchScene) update() {
 	m.hud.update()
 	m.control()
 	m.half = !m.half
-	if m.half {
+	if m.film != nil {
+		m.roll()
+	} else if m.half {
 		m.tick()
 		m.c.Between(0)
 	} else {
@@ -172,13 +175,14 @@ func (m *matchScene) update() {
 	} else {
 		m.cam.follow(at, m.ticks <= 2)
 	}
-	m.fx.update(1.0 / 60)
-	m.agePings(1.0 / 60)
+	dt := m.pace() / 60
+	m.fx.update(dt)
+	m.agePings(dt)
 	m.shake *= 0.86
 	for _, l := range []*[]saying{&m.said, &m.feed} {
 		keep := (*l)[:0]
 		for _, s := range *l {
-			if s.left -= 1.0 / 60; s.left > 0 {
+			if s.left -= dt; s.left > 0 {
 				keep = append(keep, s)
 			}
 		}
@@ -219,33 +223,39 @@ func (m *matchScene) tick() {
 		return
 	}
 	if m.ticks%6 == 0 {
-		var eyes []eye
-		foes := 0
-		for i := range m.units {
-			u := &m.units[i]
-			if int(u.Team) != c.Team {
-				if u.Kind == uint8(sim.Hero) && u.Pos.Dist(c.Me()) < 10 {
-					foes++
-				}
-				continue
-			}
-			s := 0.0
-			switch {
-			case u.ID == m.me():
-				s = c.Abil.Base.Sight
-			case u.Kind == uint8(sim.Hero):
-				s = c.Set.Heroes[u.Type].Stats.Sight
-			default:
-				s = c.Set.Units[u.Type].Sight
-			}
-			eyes = append(eyes, eye{u.Pos, s})
-		}
-		m.fog.update(eyes)
-		m.a.snd.intensity(min(1, float64(foes)*0.5))
+		m.lightUp()
 	}
 	if m.ticks%300 == 0 {
 		m.a.models.forget(m.ticks)
 	}
+}
+
+// lightUp lifts the fog from what the player's team sees now.
+func (m *matchScene) lightUp() {
+	c := m.c
+	var eyes []eye
+	foes := 0
+	for i := range m.units {
+		u := &m.units[i]
+		if int(u.Team) != c.Team {
+			if u.Kind == uint8(sim.Hero) && u.Pos.Dist(c.Me()) < 10 {
+				foes++
+			}
+			continue
+		}
+		s := 0.0
+		switch {
+		case u.ID == m.me():
+			s = c.Abil.Base.Sight
+		case u.Kind == uint8(sim.Hero):
+			s = c.Set.Heroes[u.Type].Stats.Sight
+		default:
+			s = c.Set.Units[u.Type].Sight
+		}
+		eyes = append(eyes, eye{u.Pos, s})
+	}
+	m.fog.update(eyes)
+	m.a.snd.intensity(min(1, float64(foes)*0.5))
 }
 
 // refusals are the icons for why a cast didn't happen.
@@ -480,10 +490,14 @@ func (m *matchScene) wasWork(id uint16) bool {
 
 func (m *matchScene) alive() bool {
 	l := m.c.Last()
-	return l != nil && l.Self.Alive && m.over < 0
+	return l != nil && l.Self.Alive && m.over < 0 && m.film == nil
 }
 
 func (m *matchScene) control() {
+	if m.film != nil {
+		m.direct()
+		return
+	}
 	in := &m.a.in
 	if m.stick != nil && m.stick.up {
 		if m.stick.tap() && m.alive() {
@@ -1513,7 +1527,9 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 
 // leave goes back to the menu.
 func (m *matchScene) leave() {
-	m.a.home.leftMatch()
+	if m.film == nil {
+		m.a.home.leftMatch()
+	}
 	m.shut()
 }
 

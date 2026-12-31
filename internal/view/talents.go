@@ -46,7 +46,7 @@ func (h *hud) talents() []data.Talent {
 // due is which of them is waiting to be chosen, or -1. A choice just sent
 // counts as made for a moment, until the server has answered.
 func (h *hud) due() int {
-	if len(h.m.c.Kit.Picks) == 0 || h.m.over >= 0 || h.sent >= 0 && h.sent <= 45 {
+	if len(h.m.c.Kit.Picks) == 0 || h.m.film != nil || h.m.over >= 0 || h.sent >= 0 && h.sent <= 45 {
 		return -1
 	}
 	return len(h.m.c.Kit.Taken)

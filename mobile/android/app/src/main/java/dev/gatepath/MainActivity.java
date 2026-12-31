@@ -2,10 +2,13 @@ package dev.gatepath;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Insets;
 import android.graphics.Rect;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -19,8 +22,13 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Collections;
 
 import dev.gatepath.play.EbitenView;
@@ -31,6 +39,10 @@ import dev.gatepath.play.Play;
 public class MainActivity extends Activity implements Phone {
     private SharedPreferences kept;
     private EbitenView game;
+
+    private static final int SAVE = 1, OPEN = 2; // what the file picker is for
+    private byte[] toSave;
+    private long opening; // the number of the file asked for
 
     @Override
     protected void onCreate(Bundle state) {
@@ -212,6 +224,89 @@ public class MainActivity extends Activity implements Phone {
             showWithKeyboard(d);
             line.requestFocus();
         });
+    }
+
+    @Override
+    public void saveFile(String name, byte[] data) {
+        runOnUiThread(() -> {
+            toSave = data;
+            pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).putExtra(Intent.EXTRA_TITLE, name), SAVE);
+        });
+    }
+
+    @Override
+    public void openFile(long number) {
+        runOnUiThread(() -> {
+            opening = number;
+            pick(new Intent(Intent.ACTION_OPEN_DOCUMENT), OPEN);
+        });
+    }
+
+    @SuppressWarnings("deprecation") // the new way needs a library
+    private void pick(Intent what, int why) {
+        // Any type: phones don't know a replay's.
+        what.addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(why == SAVE ? "application/octet-stream" : "*/*");
+        try {
+            startActivityForResult(what, why);
+        } catch (ActivityNotFoundException e) {
+            toast("There is no app for files");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int why, int result, Intent answer) {
+        super.onActivityResult(why, result, answer);
+        byte[] data = toSave;
+        long number = opening;
+        if (why == SAVE) {
+            toSave = null;
+        }
+        Uri at = result == RESULT_OK && answer != null ? answer.getData() : null;
+        if (at == null) {
+            return;
+        }
+        if (why == SAVE && data != null) {
+            new Thread(() -> write(at, data)).start();
+        } else if (why == OPEN) {
+            new Thread(() -> read(at, number)).start();
+        }
+    }
+
+    private void write(Uri to, byte[] data) {
+        try (OutputStream out = getContentResolver().openOutputStream(to)) {
+            if (out == null) {
+                throw new IOException();
+            }
+            out.write(data);
+        } catch (IOException | RuntimeException e) {
+            toast("The replay couldn't be saved");
+        }
+    }
+
+    private void read(Uri from, long number) {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        try (InputStream in = getContentResolver().openInputStream(from)) {
+            if (in == null) {
+                throw new IOException();
+            }
+            byte[] part = new byte[1 << 16];
+            for (int n; (n = in.read(part)) >= 0; ) {
+                all.write(part, 0, n);
+                if (all.size() > Play.MaxFile) {
+                    Play.opened(number, new byte[0], "That is no replay");
+                    return;
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            Play.opened(number, new byte[0], "That file can't be read");
+            return;
+        }
+        Play.opened(number, all.toByteArray(), "");
+    }
+
+    private void toast(String what) {
+        runOnUiThread(() -> Toast.makeText(this, what, Toast.LENGTH_LONG).show());
     }
 
     static void showWithKeyboard(AlertDialog d) {

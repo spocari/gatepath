@@ -43,6 +43,7 @@ type home struct {
 	ticked  int           // the last second of picking that hasn't been heard yet
 	howto   bool          // how to host is showing
 	asked   bool          // for the address of a lobby
+	films   bool          // the page of replays is showing
 	friends bool          // the friends page is showing,
 	page    int           // this part of it
 	sure    string        // the friend a second press takes away
@@ -236,7 +237,7 @@ func (h *home) moveTo(s string) {
 // nested says whether a page is open that one can go back from without
 // leaving a queue or a room.
 func (h *home) nested() bool {
-	return (h.custom || h.friends) && h.conn != nil && h.last.Room == nil && h.last.State == "idle"
+	return h.filmsOpen() || (h.custom || h.friends) && h.conn != nil && h.last.Room == nil && h.last.State == "idle"
 }
 
 // net keeps the connection to the lobby up, also during a match.
@@ -373,7 +374,9 @@ func (h *home) update() {
 		h.act("lobby")
 	}
 	if a.in.back && h.nested() {
-		if h.friends {
+		if h.filmsOpen() {
+			h.films = false
+		} else if h.friends {
 			h.friends = false
 		} else {
 			h.custom = false
@@ -447,7 +450,7 @@ func (h *home) update() {
 }
 
 func (h *home) act(what string) {
-	if h.friendly(what) {
+	if h.friendly(what) || h.filmed(what) {
 		return
 	}
 	switch what {
@@ -528,7 +531,7 @@ func (h *home) build() {
 	h.doc.ByID("sign").Attrs["data-hint"] = hint
 	h.doc.ByID("err").Text = h.err
 
-	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w, a.h, a.opt.Lobby, s.Around, s.Friends, s.Party, s.Invites, h.friends, h.page, h.sure})
+	key, _ := json.Marshal([]any{s.State, s.Queued, s.Waited, s.Room, s.Reach, h.custom, h.where, h.anyone, h.conn != nil, a.snd.muted, s.Pick != nil && s.Pick.Begun, h.ready(), a.away, h.howto, a.w, a.h, a.opt.Lobby, s.Around, s.Friends, s.Party, s.Invites, h.friends, h.page, h.sure, h.filmsOpen(), a.last.rec != nil, a.last.saved})
 	if string(key) == h.shown {
 		return
 	}
@@ -589,8 +592,12 @@ func (h *home) build() {
 	if s.Account == "" {
 		friends.hint = "Sign in to have friends"
 	}
+	films := button{"film", "films", "", "Replays"}
 	switch {
+	case h.filmsOpen():
+		h.buildFilms(row)
 	case h.conn == nil:
+		row(films)
 		if !a.opt.ChooseLobby {
 			line(40, "Connecting", sign{icon: "plug"}, sign{text: "..."})
 			break
@@ -656,13 +663,13 @@ func (h *home) build() {
 	case !h.leads():
 		h.buildParty(e)
 		line(34, "The party's leader starts", sign{icon: "crown"}, sign{icon: "hourglass"})
-		row(friends, button{"people", "custom", "", "Custom game"}, sound)
+		row(friends, button{"people", "custom", "", "Custom game"}, films, sound)
 	default:
 		h.buildParty(e)
 		row(play)
-		row(friends, button{"robot", "bots", "", "Practice with bots"}, button{h.where, "map", "", "To practice on: " + a.mapName(h.where)}, button{"people", "custom", "", "Custom game"}, whom, sound)
+		row(friends, button{"robot", "bots", "", "Practice with bots"}, button{h.where, "map", "", "To practice on: " + a.mapName(h.where)}, button{"people", "custom", "", "Custom game"}, whom, films, sound)
 	}
-	if h.conn != nil && s.Pick == nil && s.State != "match" {
+	if h.conn != nil && s.Pick == nil && s.State != "match" && !h.filmsOpen() {
 		h.buildInvites(e)
 	}
 }

@@ -26,6 +26,8 @@ type Options struct {
 	Map   string // for practice and rooms of one's own
 	Bots  bool   // start a match with bots at once
 
+	Replay []byte // a replay to begin with
+
 	// ChooseLobby lets the player say where the lobby is. What they said
 	// last is used while Lobby is empty.
 	ChooseLobby bool
@@ -50,6 +52,8 @@ type App struct {
 	home        *home
 	match       *matchScene
 	joining     <-chan joined
+	films       chan joined       // replays that have been read
+	last        taping            // of the match played last
 	ticket      proto.LobbyTicket // of the match being played or joined
 	away        string            // a match this player went on with on another device
 	ticks       int
@@ -63,7 +67,7 @@ func New(opt Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{opt: opt, dev: opt.Device, set: set, w: 390, h: 844}
+	a := &App{opt: opt, dev: opt.Device, set: set, w: 390, h: 844, films: make(chan joined, 1)}
 	if a.dev == nil {
 		a.dev = thisDevice()
 	}
@@ -85,6 +89,9 @@ func New(opt Options) (*App, error) {
 	a.setMuted(a.dev.Load("muted") == "1")
 	if a.home, err = newHome(a); err != nil {
 		return nil, err
+	}
+	if opt.Replay != nil {
+		a.watch(opt.Replay, nil)
 	}
 	return a, nil
 }
@@ -116,6 +123,7 @@ func (a *App) Update() error {
 	a.in.back = a.back.Swap(false) || key(ebiten.KeyEscape)
 	defer func() { a.inside.Store(a.match != nil || a.home.nested()) }()
 	a.home.net()
+	a.screening()
 	if a.match != nil {
 		a.match.update()
 		if a.match != nil && a.match.c.Err != nil && a.match.over < 0 {
@@ -142,6 +150,7 @@ func (a *App) Update() error {
 				break
 			}
 			a.fails = 0
+			a.tape(j.c)
 			a.match = newMatch(a, j.c)
 			a.home.err = ""
 			a.in.cancel()

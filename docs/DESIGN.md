@@ -317,6 +317,7 @@ Bots don't ping themselves.
 | `internal/account` | names, passwords, who is signed in, friends |
 | `internal/rating` | ratings, ranks, how far the queue looks |
 | `internal/netclient` | prediction and interpolation |
+| `internal/replay` | recordings of matches, as files |
 | `internal/view` | drawing, sound, touch, menus |
 
 ### What each library is for
@@ -452,7 +453,7 @@ there") and get back what their team can see.
 | Mobile networks | Late inputs stall all six | Lost packets are covered by the next |
 | Coming back after a drop | Replay the match so far | One snapshot |
 | Bandwidth | Very low, whatever the unit count | Grows with units in sight |
-| Determinism | Must hold to the last bit across browsers and CPUs | Only wanted for tests and replays |
+| Determinism | Must hold to the last bit across browsers and CPUs | Only wanted for tests |
 | Your own hero | Moves after a round trip or more | Moves at once, by prediction |
 | Server cost | Almost none | A core runs many matches, but not free |
 
@@ -528,6 +529,40 @@ It is in `internal/account/friends.go` and `internal/lobby/party.go`.
 A bot takes a hero over as soon as its connection drops, and gives it back
 when the player returns. A reload finds the match again. When everyone has
 been gone for a minute the match ends.
+
+### Replays
+
+A replay is what the server told one player, message for message, with the tick
+each came at (`internal/replay`). The client records it and plays it back to
+itself (`internal/netclient/watch.go`): the same scene draws it, with a film in
+place of a server.
+
+The other way is to keep the seed and all orders and have `internal/sim` play the
+match again. That file would be far smaller and show both sides, but:
+
+- any change to a rule, a number or a bot would spoil every older replay. A
+  recording has the rules and the map in it;
+- the client would have to carry the simulation, scripts and bots;
+- only the server has all orders, so it would have to store and hand out files.
+  As it is, servers do nothing for replays, and those that players run
+  themselves need no change;
+- it would show what a team couldn't see. A recording can't leak anything: its
+  player was told all of it.
+
+What follows from that:
+
+- It shows one team's view. Where the enemy went unseen, so it does again.
+- Snapshots are whole, so any place can be gone to at once: the last few
+  snapshots before it, and the last word on talents, scores and the last death.
+- Nothing is predicted. The player's own hero is drawn from snapshots, as late as
+  all others.
+- A minute is about 130 KB, packed. It is kept in memory until the player saves
+  it. A page loaded anew in the middle of a match has only the rest; after a lost
+  connection the recording goes on, with a gap.
+- A file is read only by a client of the same `proto.Version`. It may come from
+  anybody, so nothing in it is trusted: lengths are checked, and what it unpacks to
+  is limited.
+- A match that is found or running comes before a replay: the replay closes.
 
 ## Map scripts
 
@@ -605,11 +640,12 @@ borrows that of another that works like it, and a hero its role's.
 `tools/android` has ebitenmobile make a library of `mobile/play`, then Gradle
 the app in `mobile/android`. The view asks for what a page or a phone has to do
 for it through one interface, `view.Device`: keep settings, ask for a line of
-text, say where the notch is, open the sign-in form. The page does it for
+text, say where the notch is, open the sign-in form, save and open a file. The page does it for
 browsers and two Java classes do it for Android.
 
 - **Text** comes from Android's own boxes, never the game's, so keyboards and
   password managers work. The game doesn't wait for the answer.
+- **Files** go through Android's own picker, so the app needs no permission.
 - **Back** does what Escape does. Where there is nothing to close the app goes
   to the background; a match goes on without its player, as in a browser.
 - **The lobby's address** is built in or asked for. Each lobby gets a session
@@ -627,7 +663,8 @@ browsers and two Java classes do it for Android.
   against a simulated phone, its Java code against stand-ins for Android's
   classes. It hasn't run on a phone yet.
 - Three maps, nine heroes, one song.
-- No chat, spectators or replays, and no way to mute a team mate's pings.
+- Replays show one team's view, and only in the version they were made with.
+- No chat or spectators, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.
   Nobody can be blocked, only turned down.
 - Bots play fair but plainly. Between bots a match lasts about 9 minutes on

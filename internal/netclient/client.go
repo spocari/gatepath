@@ -14,6 +14,7 @@ import (
 	"gatepath/internal/data"
 	"gatepath/internal/nav"
 	"gatepath/internal/proto"
+	"gatepath/internal/replay"
 	"gatepath/internal/transport"
 )
 
@@ -26,6 +27,9 @@ type Client struct {
 	conn transport.Conn
 	msgs chan []byte
 	end  chan error
+	raw  []byte           // the welcome as it came
+	rec  *replay.Recorder // takes down what the server says, or nil
+	film *film            // where that comes from instead of a server, or nil
 
 	Welcome *proto.Welcome
 	Set     *data.Set
@@ -125,7 +129,7 @@ func (c *Client) welcome(b []byte) error {
 	if c.Grid, err = w.Map.Grid(); err != nil {
 		return err
 	}
-	c.Welcome, c.Set = w, w.Set
+	c.Welcome, c.Set, c.raw = w, w.Set, b
 	me := w.Seats[w.Seat]
 	c.Team, c.Hero = me.Team, &w.Set.Heroes[me.Hero]
 	c.Kit.Ult = -1
@@ -150,6 +154,10 @@ func (c *Client) Close() { c.conn.Close("left") }
 // Update takes in what has arrived and moves on by one client tick, which
 // must run at the server's tick rate. order is what the player wants now.
 func (c *Client) Update(order nav.Order) {
+	if c.film != nil {
+		c.play()
+		return
+	}
 	for more := true; more; {
 		select {
 		case b := <-c.msgs:
@@ -183,6 +191,9 @@ func (c *Client) Update(order nav.Order) {
 func (c *Client) take(b []byte) {
 	if len(b) == 0 {
 		return
+	}
+	if c.rec != nil {
+		c.rec.Add(b)
 	}
 	switch b[0] {
 	case proto.MsgSnapshot:
@@ -301,7 +312,9 @@ func (c *Client) snapshot(s *proto.Snapshot) {
 	for i := range c.Grid.Gates {
 		c.Grid.Gates[i].Open = s.Gates>>i&1 != 0
 	}
-	c.reconcile(s)
+	if c.film == nil {
+		c.reconcile(s)
+	}
 }
 
 // Last is the newest snapshot, or nil before the first.
@@ -323,7 +336,11 @@ func (c *Client) advance() {
 	} else {
 		c.clock += d * 0.05
 	}
-	// Forget what is behind, but for the one just before.
+	c.forget()
+}
+
+// forget drops the snapshots that are behind, but for the one just before.
+func (c *Client) forget() {
 	for len(c.snaps) > 2 && float64(c.snaps[1].Tick) <= c.clock-1 {
 		c.snaps = c.snaps[1:]
 	}
@@ -497,7 +514,9 @@ func (c *Client) Units() []proto.Unit {
 			u.Pos = o.Pos.Lerp(u.Pos, t)
 			u.Face = turn(o.Face, u.Face, t)
 		}
-		if u.ID == me {
+		if u.ID == me && c.film != nil {
+			u.Pos = c.MeDrawn()
+		} else if u.ID == me {
 			// Its health and state from the newest snapshot, too.
 			if n := c.find(me); n != nil {
 				u = *n

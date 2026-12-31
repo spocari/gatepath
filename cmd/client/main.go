@@ -6,6 +6,7 @@ package main
 import (
 	"flag"
 	"log"
+	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -19,7 +20,15 @@ func main() {
 	flag.StringVar(&o.Hero, "hero", "", "hero to start with")
 	flag.StringVar(&o.Map, "map", "", "map for practice and your own rooms; empty for the one you last chose")
 	flag.BoolVar(&o.Bots, "bots", false, "start a match with bots at once")
+	film := flag.String("replay", "", "a replay to watch")
 	flag.Parse()
+	if *film != "" {
+		b, err := os.ReadFile(*film)
+		if err != nil {
+			log.Fatal(err)
+		}
+		o.Replay = b
+	}
 	a, err := view.New(o)
 	if err != nil {
 		log.Fatal(err)
