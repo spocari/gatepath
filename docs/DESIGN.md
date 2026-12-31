@@ -36,9 +36,10 @@ Defaults:
 | Losing the core loses the match | | `internal/sim/hero.go` |
 | Everyone sees their own core at the bottom of the screen | on | `view.flip` in `map.json` |
 | Spell damage structures take | 40% | `spellToStructures` |
+| Health of a tower, a core defender, the core | 1150, 2300, 3000 | `units.json` |
 | Towers hit the same hero harder each time | +25%, up to +150% | `towerHeat`, `towerHeatMax` |
 | Creep waves | every 25 s: 3 blades, 2 slings; every third with a ram | `wave`, `bigWave` |
-| Creeps get stronger | 10% a minute | `creepGrow` |
+| Creeps get stronger | 15% a minute | `creepGrow` |
 
 Three maps ship, and all keep these rules:
 
@@ -49,7 +50,7 @@ Three maps ship, and all keep these rules:
 | Lanes | straight, alike | winding; each crosses a ridge on one half and runs low on the other | nearly straight, alike |
 | Between the lanes | broken ground | a hill two levels high, a terrace behind each forward gate, a sunken way behind each ridge | the hollow, with ramps down to it |
 | Points to take | none | the Crown on the hill, a Cairn on either side of it | the Nightstone in the hollow |
-| Between bots a match lasts | 11 minutes | 14 minutes | 15 minutes |
+| Between bots a match lasts | 9 minutes | 10 minutes | 13 minutes |
 
 **High ground** is hidden from below and sees down. Nobody walks up or down a
 cliff: ramps are the ways. Leaps go over, and so does whoever hangs on a hook;
@@ -629,12 +630,15 @@ browsers and two Java classes do it for Android.
 - No chat, spectators or replays, and no way to mute a team mate's pings.
 - Friends are added by typing their name, not from a match one has just played.
   Nobody can be blocked, only turned down.
-- Bots play fair but plainly. Between bots a match lasts about 11 minutes on
-  Twin Roads, 14 on High Moor and 15 on Moon Hollow. Of 720, 86 took over 20
-  minutes and 7 over 30; with the time dead not growing with the match's, it was
-  161 and 60. In 840 matches, half on Twin Roads and half on High Moor, each
+- Bots play fair but plainly. Between bots a match lasts about 9 minutes on
+  Twin Roads, 10 on High Moor and 13 on Moon Hollow; the longest of 432 took 22.
+  To make matches shorter, structures got half the health they had and creeps
+  grow by 15% a minute, not 10%. Heroes' damage was left alone on purpose: no one
+  cast should beat a hero at full health, let alone a team. The most one can do is
+  67%, by a whole Cinderfall with its last upgrade on a Cinder of level 12 who
+  stays in it. In 840 matches, half on Twin Roads and half on High Moor, each
   hero won between 46% and 55%, and the sides 421 and 419; that was before
-  pickups and longer respawns. How heroes fare
+  pickups, longer respawns and weaker structures. How heroes fare
   between people is not known yet.
 - The lobby keeps everything in memory: restarting it forgets rooms, parties
   and the queue (ratings, accounts and friends are kept), and it can't be spread over several machines.
@@ -648,7 +652,7 @@ Each works as described above until you say otherwise.
 3. **Leaping shut gates.** Allowed for leaping heroes.
 4. **Pick restrictions.** None: any hero, any number of times. And nothing
    happens to those who leave while picking.
-5. **Match length.** About 11 to 15 minutes, tuned for phones.
+5. **Match length.** About 9 to 13 minutes, tuned for phones.
 6. **Direct connections for self-hosted games** (WebRTC), against relaying
    everything.
 7. **A licence for this repository.** None is set, so nobody else may use it.

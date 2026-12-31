@@ -68,5 +68,5 @@
 	"wave": ["blade", "blade", "blade", "sling", "sling"],
 	"bigWave": ["ram", "blade", "blade", "blade", "sling", "sling"],
 	"bigEvery": 3,
-	"creepGrow": 0.1
+	"creepGrow": 0.15
 }
