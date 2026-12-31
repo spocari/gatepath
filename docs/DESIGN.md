@@ -316,6 +316,7 @@ Bots don't ping themselves.
 | `internal/lobby` | queue, rooms, parties, picking heroes, relaying |
 | `internal/account` | names, passwords, who is signed in, friends |
 | `internal/rating` | ratings, ranks, how far the queue looks |
+| `internal/stats` | how matches went, by patch, and the page `/balance` |
 | `internal/netclient` | prediction and interpolation |
 | `internal/replay` | recordings of matches, as files |
 | `internal/view` | drawing, sound, touch, menus |
@@ -563,6 +564,32 @@ What follows from that:
   anybody, so nothing in it is trusted: lengths are checked, and what it unpacks to
   is limited.
 - A match that is found or running comes before a replay: the replay closes.
+
+### Balance
+
+To see which heroes and talents are too strong, too weak or never picked, the
+lobby keeps how each match went and sums it up on `/balance` (`internal/stats`).
+
+- **From the server, not from replays.** A replay has one team's view, lies on a
+  player's machine and can be changed there. The match server knows all six heroes
+  and all they took, so it says so with its result.
+- **Not kept:** matches nobody won, and those on players' own machines, whose
+  results nobody can check. Custom games and practice are kept, but marked.
+- **A patch** is the name in `patch.json` and a fingerprint of the rules, units,
+  heroes and maps, words left out. So a changed number never mixes with what came
+  before, and going back to old numbers goes on with the old patch. The file has
+  each patch's heroes and talents by name, as later ones may have others.
+- **The file** only grows, a line for each match, about 1.2 KB. The lobby
+  has all of it in memory; 100,000 matches take 1.6 s to sum up, once after each
+  new match for each choice of filters.
+- **People and bots are apart.** A person who had left by the end counts as
+  neither. Bots choose talents by chance, so how often they take one says nothing.
+- **Talents are measured against their level:** everyone who chose at that
+  level with that hero. Whoever got to choose at level 12 was in a long match,
+  which says more about the match than about the talent. An ultimate's last
+  upgrade counts only for those who had that ultimate.
+- **Chance is shown.** Each win rate has its 95% range, rows with few matches are
+  grey, and flags need 99%.
 
 ## Map scripts
 

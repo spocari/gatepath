@@ -10,6 +10,7 @@ import (
 	"gatepath/internal/data"
 	"gatepath/internal/host"
 	"gatepath/internal/match"
+	"gatepath/internal/stats"
 )
 
 // Before every match its players meet to pick their heroes. The match starts
@@ -319,7 +320,13 @@ func (l *Lobby) launch(d *draft) {
 			l.tellTheirFriends(d)
 			return
 		}
-		m := &running{id: cfg.ID, run: run, custom: d.room != nil, began: time.Now()}
+		mode := stats.Practice
+		if d.room != nil {
+			mode = stats.Custom
+		} else if d.counts {
+			mode = stats.Queue
+		}
+		m := &running{id: cfg.ID, run: run, custom: d.room != nil, mode: mode, began: time.Now()}
 		l.matches[m.id] = m
 		l.cfg.Log(fmt.Sprintf("match %.8s: %d people, custom %v", m.id, len(d.members), m.custom))
 		for i, x := range d.members {

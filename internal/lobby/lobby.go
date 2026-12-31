@@ -23,6 +23,7 @@ import (
 	"gatepath/internal/match"
 	"gatepath/internal/proto"
 	"gatepath/internal/rating"
+	"gatepath/internal/stats"
 	"gatepath/internal/transport"
 	"gatepath/maps"
 )
@@ -39,6 +40,7 @@ type Config struct {
 	Ladder     *rating.Ladder
 	Book       *rating.Book   // everyone's ratings; nil keeps them in memory
 	Accounts   *account.Store // nil keeps them in memory
+	Stats      *stats.Store   // how matches went; nil keeps it in memory
 	Proxy      bool           // the lobby is behind a proxy: X-Forwarded-For says who asks
 	MaxMatches int            // running at once on Host
 	NoRemote   bool           // don't let players host rooms on their own machines
@@ -66,6 +68,7 @@ type Lobby struct {
 
 	limits limits
 	maps   []string // ids of those there are
+	patch  *stats.Patch
 }
 
 type player struct {
@@ -96,6 +99,7 @@ type running struct {
 	id     string
 	run    host.Running
 	custom bool
+	mode   string // to stats
 	began  time.Time
 	rated  []rated // whose ratings its result moves
 }
@@ -125,6 +129,13 @@ func New(cfg Config) *Lobby {
 	if cfg.Accounts == nil {
 		cfg.Accounts, _ = account.Open("")
 	}
+	if cfg.Stats == nil {
+		cfg.Stats, _ = stats.Open("")
+	}
+	patch, err := stats.PatchOf(cfg.Set, maps.FS)
+	if err != nil {
+		panic(err) // they are built in, and a test reads them
+	}
 	if cfg.PickFor == 0 {
 		cfg.PickFor = time.Duration(cfg.Set.Rules.PickTime * float64(time.Second))
 	}
@@ -138,7 +149,7 @@ func New(cfg Config) *Lobby {
 		cfg.Log = func(string) {}
 	}
 	l := &Lobby{cfg: cfg, players: map[*player]bool{}, rooms: map[string]*room{}, drafts: map[*draft]bool{}, picking: map[string]*draft{}, matches: map[string]*running{},
-		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, here: map[string][]*player{}, parties: map[string]*party{}, invited: map[string][]*invite{}, limits: newLimits(), maps: mapfile.List(maps.FS)}
+		byKey: map[string]*ticket{}, remotes: map[*host.Remote]bool{}, here: map[string][]*player{}, parties: map[string]*party{}, invited: map[string][]*invite{}, limits: newLimits(), maps: mapfile.List(maps.FS), patch: patch}
 	l.ctx, l.stop = context.WithCancel(context.Background())
 	go func() {
 		t := time.NewTicker(time.Second)
@@ -175,6 +186,7 @@ func (l *Lobby) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /account/{what}", l.serveAccount)
 	mux.HandleFunc("GET /m/{id}", l.serveMatch)
 	mux.HandleFunc("GET /status", l.serveStatus)
+	l.cfg.Stats.Routes(mux)
 	mux.HandleFunc("GET /host", l.serveHost)
 	mux.HandleFunc("GET /host/relay", l.serveRelay)
 }
@@ -565,6 +577,7 @@ func (l *Lobby) watch(m *running) {
 	res := <-m.run.Done()
 	l.cfg.Log(fmt.Sprintf("match %.8s: over after %.0f s, winner %d, custom %v", m.id, res.Seconds, res.Winner, m.custom))
 	l.rate(m, res)
+	l.note(m, res)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.matches, m.id)
@@ -597,6 +610,23 @@ func (l *Lobby) rate(m *running, res match.Result) {
 		if err := l.cfg.Book.Save(); err != nil {
 			l.cfg.Log("ratings not saved: " + err.Error())
 		}
+	}
+}
+
+// note keeps how a match went for the balance page. Those on players' own
+// machines come without: nobody could tell whether it is true.
+func (l *Lobby) note(m *running, res match.Result) {
+	s := res.Stats
+	if s == nil {
+		return
+	}
+	if s.Patch != l.patch.ID {
+		l.cfg.Log("match not kept for the balance page: its server is of patch " + s.Patch + ", the lobby of " + l.patch.ID + ". Restart the lobby")
+		return
+	}
+	s.Mode, s.When = m.mode, time.Now().Unix()
+	if err := l.cfg.Stats.Add(l.patch, *s); err != nil {
+		l.cfg.Log("match not kept for the balance page: " + err.Error())
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-//go:embed rules.json units.json pickups.json heroes
+//go:embed patch.json rules.json units.json pickups.json heroes
 var files embed.FS
 
 // Rules are the numbers of the match itself. Times are in seconds,
@@ -280,6 +280,7 @@ const MaxPickups = 8
 
 // Set is everything a match needs.
 type Set struct {
+	Patch   string `json:"-"` // what this state of the game is called, for internal/stats
 	Rules   Rules
 	Units   []Unit
 	Heroes  []Hero
@@ -292,6 +293,15 @@ func Load() (*Set, error) { return LoadFS(files) }
 // LoadFS reads and checks data laid out as the built-in data is.
 func LoadFS(fsys fs.FS) (*Set, error) {
 	s := &Set{}
+	var patch struct {
+		Name string `json:"name"`
+	}
+	if err := read(fsys, "patch.json", &patch); err != nil {
+		return nil, err
+	}
+	if s.Patch = patch.Name; s.Patch == "" {
+		return nil, fmt.Errorf("patch.json: the patch has no name")
+	}
 	if err := read(fsys, "rules.json", &s.Rules); err != nil {
 		return nil, err
 	}

@@ -24,6 +24,7 @@ import (
 	"gatepath/internal/proto"
 	"gatepath/internal/script"
 	"gatepath/internal/sim"
+	"gatepath/internal/stats"
 	"gatepath/internal/transport"
 )
 
@@ -53,6 +54,7 @@ type Result struct {
 	Winner  int           `json:"winner"` // -1 if it was abandoned
 	Seconds float64       `json:"seconds"`
 	Seats   []proto.Score `json:"seats"`
+	Stats   *stats.Match  `json:"stats,omitempty"` // for balancing, if somebody won
 }
 
 type seat struct {
@@ -77,6 +79,7 @@ type incoming struct {
 type Match struct {
 	cfg    Config
 	set    *data.Set
+	patch  string // see stats.Patch
 	w      *sim.World
 	script *script.Engine
 	seats  []*seat
@@ -105,7 +108,11 @@ func New(cfg Config, set *data.Set, mapFS fs.FS, log func(string)) (*Match, erro
 	if err != nil {
 		return nil, err
 	}
-	m := &Match{cfg: cfg, set: set, in: make(chan incoming, 1024), done: make(chan struct{}), log: log, nextW: set.Rules.WaveFirst}
+	patch, err := stats.PatchOf(set, mapFS)
+	if err != nil {
+		return nil, err
+	}
+	m := &Match{cfg: cfg, set: set, patch: patch.ID, in: make(chan incoming, 1024), done: make(chan struct{}), log: log, nextW: set.Rules.WaveFirst}
 	var ss []sim.Seat
 	for i, c := range cfg.Seats {
 		h := set.Hero(c.Hero)
@@ -290,7 +297,16 @@ func (m *Match) everyone() bool {
 }
 
 func (m *Match) result() Result {
-	return Result{ID: m.cfg.ID, Winner: m.w.Winner, Seconds: m.w.Clock(), Seats: m.scores().Seats}
+	r := Result{ID: m.cfg.ID, Winner: m.w.Winner, Seconds: m.w.Clock(), Seats: m.scores().Seats}
+	if m.w.Winner >= 0 {
+		x := stats.Of(m.w, m.patch)
+		x.ID = m.cfg.ID
+		for i, s := range m.seats {
+			x.Seats[i].Bot, x.Seats[i].Left = s.Token == "", r.Seats[i].Gone
+		}
+		r.Stats = &x
+	}
+	return r
 }
 
 func (m *Match) take(i incoming) {

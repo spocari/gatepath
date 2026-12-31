@@ -12,12 +12,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"gatepath/internal/bot"
 	"gatepath/internal/data"
 	"gatepath/internal/mapfile"
 	"gatepath/internal/script"
 	"gatepath/internal/sim"
+	"gatepath/internal/stats"
 	"gatepath/maps"
 )
 
@@ -27,6 +29,7 @@ func main() {
 	seed := flag.Uint64("seed", 1, "first seed")
 	only := flag.String("heroes", "", "ids of those who play, with commas between; empty for everyone. One of each role gives both teams the same, which shows whether a side has it easier")
 	both := flag.Bool("both", false, "play each pair of teams twice, with sides swapped the second time")
+	record := flag.String("record", "", "file to add the matches to, for the lobby's page /balance: its matches.jsonl")
 	flag.Parse()
 	set, err := data.Load()
 	if err != nil {
@@ -69,6 +72,12 @@ func main() {
 	}
 	wg.Wait()
 
+	if *record != "" {
+		if err := keep(*record, set, out, *seed); err != nil {
+			log.Fatal(err)
+		}
+	}
+
 	wins, mins := [3]int{}, []float64{}
 	type sum struct {
 		n, won, k, d, a, lvl, own, dmg, heal float64
@@ -103,6 +112,30 @@ func main() {
 		fmt.Printf("%-8s %3.0f played  won %2.0f%%  level %.1f  own xp %.0f%%  kills %.1f  deaths %.1f  assists %.1f  damage %.0f  healing %.0f\n",
 			set.Heroes[i].Name, s.n, 100*s.won/each, s.lvl/each, s.own/each, s.k/each, s.d/each, s.a/each, s.dmg/each, s.heal/each)
 	}
+}
+
+// keep adds matches to a stats file. The same match played again, by the
+// same bots with the same seed and numbers, is there already.
+func keep(path string, set *data.Set, ws []*sim.World, seed uint64) error {
+	s, err := stats.Open(path)
+	if err != nil {
+		return err
+	}
+	p, err := stats.PatchOf(set, maps.FS)
+	if err != nil {
+		return err
+	}
+	var ms []stats.Match
+	for i, w := range ws {
+		m := stats.Of(w, p.ID)
+		m.ID, m.Mode, m.When = fmt.Sprint("bots-", m.Map, "-", seed+uint64(i)), stats.Bots, time.Now().Unix()
+		for j := range m.Seats {
+			m.Seats[j].Bot = true
+			m.ID += "-" + m.Seats[j].Hero
+		}
+		ms = append(ms, m)
+	}
+	return s.Add(p, ms...)
 }
 
 // draw gives both teams a hero of each role, by chance.

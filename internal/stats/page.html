@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gatepath balance</title>
+<style>
+:root {
+	color-scheme: light dark;
+	--bg: #f4f5f7; --panel: #ffffff; --ink: #191919; --soft: #5d6470; --line: #d9dde3; --head: #eceff3;
+	--good: #257de0; --bad: #ec4647; --bar: #b6d5f8; --focus: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #12161d; --panel: #191e27; --ink: #efefef; --soft: #a2abb8; --line: #2e3643; --head: #222935;
+		--good: #338ced; --bad: #eb6263; --bar: #1757ac; --focus: #6aabf1;
+	}
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+header { padding: 10px 14px 0; }
+h1 { font-size: 17px; margin: 0 14px 0 0; display: inline; }
+#sum { color: var(--soft); }
+form { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0; align-items: end; }
+label { display: grid; gap: 1px; color: var(--soft); font-size: 11px; }
+label.tick { display: flex; align-items: center; gap: 5px; font-size: 13px; padding-bottom: 5px; }
+select, input[type=number], button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 7px; min-height: 29px; max-width: 240px; }
+input[type=number] { width: 72px; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+nav { display: flex; gap: 2px; overflow-x: auto; }
+nav button { border-bottom: 0; border-radius: 4px 4px 0 0; background: none; border-color: transparent; color: var(--soft); white-space: nowrap; padding: 5px 12px; }
+nav button[aria-selected=true] { background: var(--panel); border-color: var(--line); color: var(--ink); font-weight: 600; }
+main { flex: 1; min-height: 0; background: var(--panel); border-top: 1px solid var(--line); overflow: auto; }
+main[aria-busy=true] { opacity: .6; }
+table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 9px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { position: sticky; top: 0; z-index: 2; background: var(--head); font-weight: 600; font-size: 12px; }
+th button { all: unset; cursor: pointer; }
+th button:focus-visible { outline: 2px solid var(--focus); }
+th.t, td.t { text-align: left; }
+td:first-child, th:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; font-weight: 600; }
+th:first-child { z-index: 3; background: var(--head); }
+tbody tr:hover td { box-shadow: inset 0 1px var(--soft), inset 0 -1px var(--soft); }
+tr.thin td, td.thin { color: var(--soft); }
+small { color: var(--soft); font-size: 11px; font-weight: 400; }
+.share { display: inline-block; position: relative; width: 64px; height: 9px; margin-left: 7px; background: var(--head); vertical-align: middle; }
+.share i { position: absolute; inset: 0 auto 0 0; background: var(--good); border-radius: 0 2px 2px 0; }
+.share b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--ink); }
+.flag { display: inline-block; border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; margin-right: 4px; font-size: 11px; }
+.flag.up { border-color: var(--good); } .flag.down { border-color: var(--bad); }
+.none { padding: 40px 20px; text-align: center; color: var(--soft); }
+.none p { max-width: 560px; margin: 0 auto 12px; }
+h2 { font-size: 13px; margin: 0; padding: 14px 10px 6px; position: sticky; left: 0; width: max-content; max-width: 100vw; }
+h2 small { display: block; }
+.grid table { margin-bottom: 8px; } .grid th { top: 0; }
+details { padding: 5px 14px; border-top: 1px solid var(--line); color: var(--soft); max-height: 40vh; overflow: auto; }
+details p { margin: 4px 0; max-width: 900px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Gatepath balance</h1><span id="sum" role="status">Loading…</span>
+	<form id="f">
+		<label>Patch <select name="patch"></select></label>
+		<label data-for="heroes talents">Compared with <select name="base"></select></label>
+		<label>Map <select name="map"></select></label>
+		<label>Matches <select name="mode">
+			<option value="">All</option><option value="queue">Queue</option><option value="custom">Custom games</option>
+			<option value="practice">Practice</option><option value="bots">Bots only (botmatch)</option></select></label>
+		<label>Played by <select name="who">
+			<option value="people">People</option><option value="bots">Bots</option><option value="all">Both</option></select></label>
+		<label>Hero <select name="hero"></select></label>
+		<label title="Rows with fewer are grey and sort after the rest">Enough matches <input name="min" type="number" min="1" max="100000" step="1"></label>
+		<label class="tick" data-for="builds"><input name="full" type="checkbox"> Finished builds only</label>
+		<label data-for="pairs">Show <select name="pair"><option value="against">Against each hero</option><option value="with">Together with each hero</option></select></label>
+		<label data-for="patches">Show <select name="show"><option value="win">Win rate</option><option value="share">Share of picks</option></select></label>
+		<button type="button" id="csv" title="Download this table for a spreadsheet">Save as CSV</button>
+	</form>
+	<nav role="tablist" id="tabs"></nav>
+</header>
+<main id="main" role="tabpanel" tabindex="0"></main>
+<details>
+	<summary>How to read this</summary>
+	<p><b>Range</b>: where the true win rate probably is (95%). Two heroes whose ranges overlap may well be equally good.</p>
+	<p><b>Flags</b> are only given where chance is an unlikely reason (99%). Heroes are measured against 50%, talents against everyone who chose at the same level with the same hero, as late talents are only seen in long matches. “Rarely taken” and “mostly taken” mean under 0.7 and over 1.5 times an even share. Among this many rows one or two flags can still be luck.</p>
+	<p><b>Share</b>: for a hero, of all picks. For a talent, of those who could have taken it; the line marks an even share. An ultimate's last upgrade counts only for those with that ultimate.</p>
+	<p><b>People</b> leaves out bots and those who had left by the end. A hero played on both sides of a match wins once and loses once.</p>
+	<p><b>A patch</b> is its name and the numbers it was played with: any change to rules, heroes or maps begins a new one. Matches nobody won, and those on players' own servers, are not kept.</p>
+</details>
+<script>
+'use strict'
+const $ = id => document.getElementById(id), form = $('f'), main = $('main')
+const TABS = { heroes: 'Heroes', talents: 'Talents', builds: 'Builds', pairs: 'Matchups', maps: 'Maps', patches: 'Patch history' }
+const START = { tab: 'heroes', patch: 'latest', base: 'before', map: '', mode: '', who: 'people', hero: '', min: '20', full: '', pair: 'against', show: 'win', sort: '' }
+let st = { ...START }, data = null, asked = 0, sheet = []
+
+// Numbers.
+const rate = t => t && t.n ? t.w / t.n : NaN
+const wilson = (w, n, z = 1.96) => {
+	if (!n) return [0, 1]
+	const p = w / n, d = 1 + z * z / n, c = (p + z * z / 2 / n) / d, h = z / d * Math.sqrt(p * (1 - p) / n + z * z / 4 / n / n)
+	return [c - h, c + h]
+}
+const pct = (x, d = 1) => isFinite(x) ? (100 * x).toFixed(d) + '%' : '–'
+const diff = x => { const n = Math.round(1000 * x) / 10; return isFinite(n) ? (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(1) : '–' }
+const num = (x, d = 0) => isFinite(x) ? x.toLocaleString('en', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–'
+const clock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '–'
+const day = t => t ? new Date(t * 1000).toISOString().slice(0, 10) : '–'
+const min = () => Math.max(1, +st.min || 1)
+
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e }
+// tint colours a cell by how far it is from the middle; the number says it too.
+const tint = (td, d, most) => {
+	if (isFinite(d)) td.style.background = `color-mix(in srgb, var(--${d > 0 ? 'good' : 'bad'}) ${Math.round(Math.min(1, Math.abs(d) / most) * 45)}%, var(--panel))`
+}
+const patchName = p => `${p.name} · ${p.id.slice(p.name.length + 1)}`
+
+// A column: name, what it says on pointing at it, its value for sorting and
+// spreadsheets, and how to show it.
+const col = (name, tip, v, show, o = {}) => ({ name, tip, v, show: show || ((td, r) => td.append(String(v(r)))), ...o })
+const text = (name, tip, v, show) => col(name, tip, v, show, { text: true })
+const count = (name, tip, v) => col(name, tip, v, (td, r) => td.append(num(v(r))))
+const winCol = (t, mid, name = 'Win', tip = 'Share of matches won') => col(name, tip, r => rate(t(r)), (td, r) => {
+	const x = t(r)
+	td.append(pct(rate(x)))
+	if (x && x.n >= min()) tint(td, rate(x) - mid(r), .15)
+}, { rate: true })
+const rangeCol = t => col('Range', 'Where the true win rate probably is (95%)', r => { const [a, b] = wilson(t(r).w, t(r).n); return b - a },
+	(td, r) => { const x = t(r); if (!x.n) return void td.append('–'); const [a, b] = wilson(x.w, x.n); td.append(`${(100 * a).toFixed(0)}–${(100 * b).toFixed(0)}%`) },
+	{ csv: r => wilson(t(r).w, t(r).n).map(x => pct(x)).join(' to ') })
+const mapCols = (of, mid) => data.maps.map(m => col(m.name, `Win rate on ${m.name}, and matches`, r => rate(of(r, m.id)), (td, r) => {
+	const t = of(r, m.id)
+	if (!t || !t.n) return void td.append('–')
+	td.append(pct(rate(t), 0), ' ', el('small', '', num(t.n)))
+	if (t.n >= min()) tint(td, rate(t) - mid(r), .15); else td.classList.add('thin')
+}, { rate: true, n: r => of(r, m.id)?.n || 0 }))
+const deltaCol = (name, tip, v, n) => col(name, tip, v, (td, r) => { td.append(diff(v(r))); if (n(r) >= min()) tint(td, v(r), .15) }, { rate: true, n })
+const flagCol = f => text('Flags', 'What stands out more than chance explains', r => f(r).map(x => x[0]).join(', '),
+	(td, r) => td.append(...f(r).map(([s, up]) => el('span', 'flag ' + (up ? 'up' : 'down'), (up ? '▲ ' : '▼ ') + s))))
+
+const heroOf = id => data.heroes.find(h => h.id === id) || { id, name: id, role: '', tiers: [] }
+const optionOf = (hero, id) => { for (const t of heroOf(hero).tiers) for (const o of t.options) if (o.id === id) return { ...o, level: t.level, of: t.options } }
+const base = () => {
+	if (st.base === 'none' || !data.patch) return null
+	if (st.base !== 'before') return data.patches.find(p => p.id === st.base) || null
+	const i = data.patches.findIndex(p => p.id === data.patch)
+	return data.patches.slice(i + 1).find(p => p.matches) || null
+}
+const picked = rows => st.hero ? rows.filter(r => (r.hero || r.id) === st.hero) : rows
+
+function heroes() {
+	const seats = data.rows.reduce((a, r) => a + r.n, 0), even = 1 / data.rows.length, b = base()
+	const old = r => b?.heroes[r.id], half = () => .5
+	const flags = r => {
+		const out = [], [lo, hi] = wilson(r.w, r.n, 2.58), [a, z] = wilson(r.n, seats, 2.58)
+		if (r.n >= min() && lo > .5) out.push(['wins', true])
+		if (r.n >= min() && hi < .5) out.push(['loses', false])
+		if (seats >= min() * 5 && z < .7 * even) out.push(['rarely picked', false])
+		if (seats >= min() * 5 && a > 1.5 * even) out.push(['mostly picked', true])
+		return out
+	}
+	const each = (name, tip, k, d) => col(name, tip, r => r[k] / r.n, (td, r) => td.append(num(r[k] / r.n, d)))
+	const pace = (name, tip, k, d) => col(name, tip, r => r[k] / r.seconds * 60, (td, r) => td.append(num(r[k] / r.seconds * 60, d)))
+	const cs = [
+		text('Hero', '', r => heroOf(r.id).name), text('Role', '', r => heroOf(r.id).role),
+		count('Played', 'Times played', r => r.n),
+		shareCol('Share', 'Of all picks; the line is an even share', r => r.n / seats, () => even),
+		winCol(r => r, half), rangeCol(r => r), flagCol(flags),
+	]
+	if (b) cs.push(deltaCol('Win ±', `Points of win rate since ${patchName(b)}`, r => rate(r) - rate(old(r)), r => Math.min(r.n, old(r)?.n || 0)),
+		deltaCol('Share ±', `Points of share since ${patchName(b)}`, r => r.n / seats - (old(r)?.n || 0) / b.seats, () => Math.min(seats, b.seats)))
+	cs.push(...mapCols((r, m) => r.maps[m], half),
+		each('Kills', 'A match', 'kills', 1), each('Deaths', 'A match', 'deaths', 1), each('Assists', 'A match', 'assists', 1),
+		col('KDA', 'Kills and assists for each death', r => (r.kills + r.assists) / Math.max(1, r.deaths), (td, r) => td.append(r.n ? num((r.kills + r.assists) / Math.max(1, r.deaths), 2) : '–')),
+		pace('Damage/min', 'A minute of the match', 'damage'), pace('Healing/min', 'A minute of the match', 'healing'), pace('Creeps/min', 'A minute of the match', 'creeps', 1),
+		each('Level', 'At the end', 'level', 1))
+	table(picked(data.rows), cs, r => r.n < min(), 'Played')
+}
+
+const shareCol = (name, tip, v, even) => col(name, tip, v, (td, r) => {
+	const x = v(r)
+	td.append(pct(x))
+	if (!isFinite(x)) return
+	const i = el('i'), b = el('b')
+	i.style.width = Math.min(100, x * 100 / Math.min(1, 3 * even(r))) + '%'
+	b.style.left = 100 / Math.min(3, 1 / even(r)) + '%'
+	td.append(el('span', 'share', i, b))
+}, { rate: true })
+
+// even is a talent's share if all were taken alike by those they are on offer to.
+const even = r => { const o = optionOf(r.hero, r.id); return 1 / Math.max(1, o.needs ? 2 : o.of.filter(x => !x.needs).length + (o.of.some(x => x.needs) ? 1 : 0)) }
+function talents() {
+	const b = base(), key = r => r.hero + '/' + r.id, old = r => b?.talents[key(r)]
+	const flags = r => {
+		const out = []
+		if (r.of.n < min()) return out
+		const e = even(r), [a, z] = wilson(r.n, r.of.n, 2.58), [lo, hi] = wilson(r.w, r.n, 2.58)
+		if (z < .7 * e) out.push(['rarely taken', false])
+		if (a > Math.min(.95, 1.5 * e)) out.push(['mostly taken', true])
+		if (r.n >= min() && lo > rate(r.of)) out.push(['wins', true])
+		if (r.n >= min() && hi < rate(r.of)) out.push(['loses', false])
+		return out
+	}
+	const mid = r => rate(r.of), sh = t => t && t.of.n ? t.n / t.of.n : NaN
+	const cs = [
+		text('Hero', '', r => heroOf(r.hero).name),
+		col('Level', 'It is chosen at', r => optionOf(r.hero, r.id).level),
+		text('Talent', '', r => optionOf(r.hero, r.id).name, (td, r) => { const o = optionOf(r.hero, r.id); td.append(o.name); td.title = o.text }),
+		count('Taken', 'Times taken', r => r.n), count('Of', 'Times it was on offer', r => r.of.n),
+		shareCol('Share', 'Of the times it was on offer; the line is an even share', sh, even),
+		winCol(r => r, mid), rangeCol(r => r),
+		deltaCol('Against level', 'Points of win rate above everyone who chose at this level with this hero', r => rate(r) - mid(r), r => r.n),
+		flagCol(flags),
+	]
+	if (b) cs.push(deltaCol('Win ±', `Points of win rate since ${patchName(b)}`, r => rate(r) - rate(old(r)), r => Math.min(r.n, old(r)?.n || 0)),
+		deltaCol('Share ±', `Points of share since ${patchName(b)}`, r => sh(r) - sh(old(r)), r => Math.min(r.of.n, old(r)?.of.n || 0)))
+	cs.push(...mapCols((r, m) => r.maps[m], mid),
+		text('What it does', '', r => optionOf(r.hero, r.id).text))
+	table(picked(data.talents), cs, r => r.of.n < min(), '')
+}
+
+function builds() {
+	const played = Object.fromEntries(data.rows.map(r => [r.id, r])), most = Math.max(0, ...data.heroes.map(h => h.tiers.length))
+	let rows = picked(data.builds)
+	if (st.full) rows = rows.filter(r => r.talents.length >= heroOf(r.hero).tiers.length)
+	const cs = [text('Hero', '', r => heroOf(r.hero).name)]
+	for (let i = 0; i < most; i++) {
+		const l = data.heroes[0]?.tiers[i]?.level
+		cs.push(text('Level ' + l, '', r => r.talents[i] ? optionOf(r.hero, r.talents[i])?.name || r.talents[i] : '–',
+			(td, r) => { const o = r.talents[i] && optionOf(r.hero, r.talents[i]); td.append(o ? o.name : r.talents[i] || '–'); if (o) td.title = o.text }))
+	}
+	cs.push(count('Played', 'Times played', r => r.n), col('Share', "Of the hero's matches", r => r.n / played[r.hero].n, (td, r) => td.append(pct(r.n / played[r.hero].n))),
+		winCol(r => r, r => rate(played[r.hero])), rangeCol(r => r),
+		deltaCol('Against hero', "Points of win rate above the hero's", r => rate(r) - rate(played[r.hero]), r => r.n))
+	table(rows, cs, r => r.n < min(), 'Played', data.cut ? `The ${num(data.cut)} rarest builds are left out.` : '')
+}
+
+function matrix(title, note, rows, cols, head, cell, mid, most) {
+	const t = el('table'), tr = el('tr'), body = el('tbody'), out = [[head, ...cols.map(c => c.name)]]
+	tr.append(el('th', 't', head), ...cols.map(c => { const th = el('th', '', c.name); th.scope = 'col'; if (c.tip) th.title = c.tip; return th }))
+	for (const r of rows) {
+		const line = el('tr', '', el('td', 't', r.name)), csv = [r.name]
+		if (r.tip) line.firstChild.title = r.tip
+		for (const c of cols) {
+			const x = cell(r, c), td = el('td')
+			if (!x || !x.n) td.append('–')
+			else {
+				td.append(pct(x.v, x.n < min() ? 0 : 1), ' ', el('small', '', num(x.n)))
+				if (x.n >= min()) tint(td, x.v - mid(r, c), most); else td.classList.add('thin')
+			}
+			csv.push(x && x.n ? pct(x.v) : '')
+			line.append(td)
+		}
+		body.append(line)
+		out.push(csv)
+	}
+	t.append(el('thead', '', tr), body)
+	main.append(el('h2', '', title, el('small', '', note)), t)
+	sheet.push(...out, [])
+}
+
+function pairs() {
+	main.className = 'grid'
+	const hs = data.heroes, by = Object.fromEntries(data.rows.map(r => [r.id, r])), vs = st.pair === 'against'
+	matrix(vs ? 'Win rate of the hero on the left against the one on top' : 'Win rate of the hero on the left with the one on top in the team',
+		vs ? 'Small numbers are how often they met. Coloured by the distance from 50%.' : "Small numbers are how often they played together. Coloured by the distance from the left hero's own win rate.",
+		picked(hs), hs, 'Hero', (r, c) => { const t = by[r.id][st.pair][c.id]; return t && { v: rate(t), n: t.n } }, r => vs ? .5 : rate(by[r.id]), .15)
+}
+
+function maps() {
+	const cs = [
+		text('Map', '', r => r.name), count('Matches', '', r => r.matches),
+		col('Average', 'How long a match lasts', r => r.seconds / r.matches, (td, r) => td.append(clock(r.seconds / r.matches))),
+		col('Short', 'A tenth of matches are shorter', r => r.matches ? r.short : NaN, (td, r) => td.append(clock(r.matches ? r.short : NaN))),
+		col('Long', 'A tenth of matches are longer', r => r.matches ? r.long : NaN, (td, r) => td.append(clock(r.matches ? r.long : NaN))),
+		winCol(r => ({ n: r.matches, w: r.first }), () => .5, 'First side wins', 'The team whose heroes come first on the scoreboard'),
+		rangeCol(r => ({ n: r.matches, w: r.first })),
+	]
+	table(data.maps.filter(m => !st.map || m.id === st.map), cs, r => r.matches < min(), 'Matches')
+}
+
+function patches() {
+	main.className = 'grid'
+	const ps = data.patches, cols = ps.map(p => ({ ...p, name: patchName(p), tip: `${day(p.first)} to ${day(p.last)}` })), win = st.show === 'win'
+	const cs = [
+		text('Patch', '', r => patchName(r)), text('First match', '', r => day(r.first)), text('Last match', '', r => day(r.last)),
+		count('Matches', '', r => r.matches),
+		col('Average', 'How long a match lasts', r => r.seconds / r.matches, (td, r) => td.append(clock(r.seconds / r.matches))),
+	]
+	main.append(el('h2', '', 'Patches', el('small', '', 'With the filters for map, matches and players.')))
+	table(ps, cs, r => r.matches < min(), 'First match')
+	sheet.push([])
+	matrix(win ? 'Heroes: win rate' : 'Heroes: share of picks', 'The latest patch first. Small numbers are how often it was played.', picked(data.every), cols, 'Hero',
+		(r, p) => { const t = p.heroes[r.id]; return t && { v: win ? rate(t) : t.n / p.seats, n: t.n } }, (r, p) => win ? .5 : 1 / Math.max(1, Object.keys(p.heroes).length), win ? .15 : .1)
+	const rows = picked(data.every).flatMap(h => h.tiers.flatMap(t => t.options.map(o => ({ key: h.id + '/' + o.id, name: `${h.name} ${t.level}: ${o.name}`, tip: o.text }))))
+	matrix(win ? 'Talents: win rate' : 'Talents: share of those who could take it', win ? 'Coloured by the distance from everyone who chose at that level.' : 'Small numbers are how often it was on offer. Coloured by the distance from an even share.', rows, cols, 'Talent',
+		(r, p) => { const t = p.talents[r.key]; return t && { v: win ? rate(t) : t.n / t.of.n, n: win ? t.n : t.of.n } },
+		(r, p) => { const t = p.talents[r.key], [hero, id] = r.key.split('/'); return win ? rate(t.of) : evenOf(hero, id) }, win ? .15 : .3)
+}
+const evenOf = (hero, id) => {
+	const t = data.every.find(h => h.id === hero).tiers.find(t => t.options.some(o => o.id === id)), o = t.options.find(o => o.id === id)
+	return 1 / (o.needs ? 2 : t.options.filter(x => !x.needs).length + (t.options.some(x => x.needs) ? 1 : 0))
+}
+
+// table shows rows that can be sorted by a press on a column's name.
+function table(rows, cs, thin, first, note) {
+	let [name, dir] = st.sort.split('~')
+	let c = cs.find(c => c.name === name)
+	if (!c) { c = cs.find(c => c.name === first); dir = 'down' }
+	if (c) {
+		const up = dir === 'up' ? 1 : -1, few = r => c.rate && (c.n ? c.n(r) < min() : thin(r)), key = new Map(rows.map(r => [r, c.v(r)]))
+		rows = [...rows].sort((a, b) => {
+			const x = key.get(a), y = key.get(b)
+			if (c.text) return ((x === '') - (y === '')) || up * String(x).localeCompare(String(y))
+			return (few(a) - few(b)) || (isNaN(x) - isNaN(y)) || up * (x - y) || 0
+		})
+	}
+	const tr = el('tr')
+	for (const x of cs) {
+		const b = el('button', '', x.name + (x === c ? dir === 'up' ? ' ▴' : ' ▾' : '')), th = el('th', x.text ? 't' : '', b)
+		th.scope = 'col'
+		if (x.tip) th.title = x.tip
+		if (x === c) th.ariaSort = dir === 'up' ? 'ascending' : 'descending'
+		b.onclick = () => set({ sort: x.name + '~' + (x === c ? dir === 'up' ? 'down' : 'up' : x.text ? 'up' : 'down') })
+		tr.append(th)
+	}
+	const body = el('tbody')
+	for (const r of rows) {
+		const line = el('tr', thin(r) ? 'thin' : '')
+		for (const x of cs) { const td = el('td', x.text ? 't' : ''); x.show(td, r); line.append(td) }
+		body.append(line)
+	}
+	main.append(el('table', '', el('thead', '', tr), body))
+	if (note) main.append(el('h2', '', el('small', '', note)))
+	sheet.push(cs.map(x => x.name), ...rows.map(r => cs.map(x => {
+		if (x.csv) return x.csv(r)
+		const v = x.v(r)
+		return typeof v === 'number' ? isFinite(v) ? +v.toFixed(4) : '' : v
+	})))
+}
+
+function options(name, list) {
+	const s = form.elements[name]
+	s.replaceChildren(...list.map(([v, t]) => new Option(t, v)))
+	if (![...s.options].some(o => o.value === st[name])) st[name] = START[name]
+	s.value = st[name]
+}
+
+function draw() {
+	const top = main.scrollTop, left = main.scrollLeft
+	main.replaceChildren(); main.className = ''; sheet = []
+	$('tabs').replaceChildren(...Object.entries(TABS).map(([k, t]) => {
+		const b = el('button', '', t)
+		b.role = 'tab'; b.ariaSelected = String(k === st.tab)
+		b.onclick = () => { main.scrollTo(0, 0); set({ tab: k, sort: '' }) }
+		return b
+	}))
+	for (const e of form.querySelectorAll('[data-for]')) e.style.display = e.dataset.for.split(' ').includes(st.tab) ? '' : 'none'
+	if (!data) return
+	options('patch', [['latest', 'Latest'], ...data.patches.map(p => [p.id, `${patchName(p)} (${num(p.matches)})`]), ['all', 'All together']])
+	options('base', [['before', 'The one before'], ['none', 'Nothing'], ...data.patches.map(p => [p.id, patchName(p)])])
+	options('map', [['', 'All'], ...data.maps.map(m => [m.id, m.name])])
+	options('hero', [['', 'All'], ...data.every.map(h => [h.id, h.name]).sort((a, b) => a[1].localeCompare(b[1]))])
+	for (const k of ['mode', 'who', 'min', 'pair', 'show']) form.elements[k].value = st[k]
+	form.elements.full.checked = !!st.full
+	const p = data.patches.find(p => p.id === data.patch), b = base()
+	$('sum').textContent = `${p ? 'Patch ' + patchName(p) : 'All patches'} · ${num(data.matches)} matches · ${num(data.rows.reduce((a, r) => a + r.n, 0))} picks` + (b && 'heroes talents'.includes(st.tab) ? ` · compared with ${patchName(b)}` : '')
+	if (!data.matches && st.tab !== 'patches') {
+		const box = el('div', 'none', el('p', '', data.patches.length ? 'No matches fit these filters.' : 'No matches yet. They appear here once one has been won on this server, or when botmatch adds some with -record.'))
+		if (data.patches.length && st.who === 'people') {
+			const both = el('button', '', 'Count bots too')
+			both.onclick = () => set({ who: 'all' })
+			box.append(both)
+		}
+		main.append(box)
+		return
+	}
+	({ heroes, talents, builds, pairs, maps, patches })[st.tab]()
+	main.scrollTo(left, top)
+}
+
+async function load() {
+	const n = ++asked, q = { patch: st.patch === 'all' ? '' : st.patch, map: st.map, mode: st.mode, who: st.who === 'all' ? '' : st.who }
+	main.ariaBusy = 'true'
+	try {
+		const r = await fetch('/balance/data?' + new URLSearchParams(q))
+		if (!r.ok) throw new Error(await r.text())
+		const d = await r.json()
+		if (n !== asked) return // a later question is under way
+		data = d
+		for (const k of ['patches', 'heroes', 'every', 'maps', 'rows', 'talents', 'builds']) data[k] ||= []
+		draw()
+	} catch (e) {
+		if (n === asked) $('sum').textContent = 'Can’t load the matches: ' + e.message
+	} finally {
+		if (n === asked) main.ariaBusy = 'false'
+	}
+}
+
+// What is chosen stands in the address, so that a view can be sent on.
+function set(what) {
+	const ask = ['patch', 'map', 'mode', 'who'].some(k => k in what && what[k] !== st[k])
+	st = { ...st, ...what }
+	const q = new URLSearchParams(Object.entries(st).filter(([k, v]) => v !== START[k]))
+	history.replaceState(null, '', '#' + q)
+	ask ? load() : draw()
+}
+function fromAddress() {
+	st = { ...START }
+	for (const [k, v] of new URLSearchParams(location.hash.slice(1))) if (k in START) st[k] = v
+	if (!TABS[st.tab]) st.tab = START.tab
+	load()
+}
+form.addEventListener('change', e => { const x = e.target; set({ [x.name]: x.type === 'checkbox' ? x.checked ? '1' : '' : x.value }) })
+form.addEventListener('submit', e => e.preventDefault())
+addEventListener('hashchange', fromAddress)
+$('csv').onclick = () => {
+	const cell = v => { v = String(v); return /[",\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v }
+	const a = el('a'), u = URL.createObjectURL(new Blob(['\ufeff' + sheet.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }))
+	a.href = u; a.download = `gatepath-${st.tab}-${data?.patch || 'all'}.csv`; a.click()
+	setTimeout(() => URL.revokeObjectURL(u), 10000)
+}
+fromAddress()
+</script>
+</body>
+</html>

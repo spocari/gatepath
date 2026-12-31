@@ -86,6 +86,30 @@ the folder the lobby runs in; `-ratings` and `-accounts` name other files. Back
 both up. Use https once people have accounts. `-bots-after 5s` skips the
 three-minute wait for people while testing.
 
+### Balance
+
+`/balance` on the lobby, such as http://localhost:8080/balance, shows in tables how
+every hero, talent, build, matchup and map does: how often it is picked and
+wins, map by map, and what changed since the patch before. It can be filtered,
+sorted and saved as CSV, and flags what is picked or wins too much or too
+little. Anybody who can open the lobby can open it; it names no players. To keep
+it to yourself, have your proxy turn `/balance` away.
+
+It is made from `matches.jsonl` in the folder the lobby runs in (`-matches` names
+another), to which every match that was won is added. Back it up: it is the only
+record of older patches.
+
+**When you release changes, give the patch a new name in
+`internal/data/patch.json`.** Changed numbers and maps are told apart even if you
+forget, but changed code isn't. Build and restart the lobby and the match server
+together.
+
+Bots can fill the tables before people do. They show under **Played by: Bots**:
+
+```sh
+go run ./cmd/botmatch -n 200 -map highmoor -record matches.jsonl
+```
+
 ### On Android
 
 The browser is enough to play on a phone. The app is the same client built
@@ -189,6 +213,7 @@ the game it was made with.
 ## Change the game
 
 - Rules, creeps and towers: `internal/data/rules.json`, `units.json`.
+- The patch's name: `internal/data/patch.json`.
 - Pickups: `internal/data/pickups.json`; when they appear is `pickups` in `rules.json`.
 - Ratings, ranks and matchmaking: `internal/rating/ladder.json`.
 - Heroes: `internal/data/heroes/*.json`, and a model in `cmd/mkassets`.

@@ -13,6 +13,9 @@ true in the commit that changes them.
   differently on one breaks prediction.
 - `internal/sim` uses no clock, no global random numbers and no map
   iteration that changes the outcome: `TestSameSeedSameMatch` holds it to that.
+- Raise the name in `internal/data/patch.json` when a release changes how
+  matches go. `internal/stats` never names a player, and what it writes to
+  `matches.jsonl` must stay readable: old patches are only there.
 - Raise `proto.Version` when a message changes.
 - Numbers belong in `internal/data/*.json`, not in code.
 - Never send a client what its team can't see. `TestNoLeaks` checks.
