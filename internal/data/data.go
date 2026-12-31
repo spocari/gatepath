@@ -68,6 +68,7 @@ type Rules struct {
 	Pickups PickupRules `json:"pickups"`
 	Springs SpringRules `json:"springs"`
 	Orbs    OrbRules    `json:"orbs"`
+	Mount   MountRules  `json:"mount"`
 
 	WaveFirst float64  `json:"waveFirst"`
 	WaveEvery float64  `json:"waveEvery"`
@@ -75,6 +76,13 @@ type Rules struct {
 	BigWave   []string `json:"bigWave"` // instead, every BigEvery waves
 	BigEvery  int      `json:"bigEvery"`
 	CreepGrow float64  `json:"creepGrow"` // share stronger each minute
+}
+
+// MountRules are how heroes mount up to get about faster.
+type MountRules struct {
+	Calm    float64 `json:"calm"`    // seconds out of combat before a hero can
+	Channel float64 `json:"channel"` // seconds of standing still it takes
+	Speed   float64 `json:"speed"`   // share faster it goes then; of this and other haste the strongest counts
 }
 
 // Points are the rules for places that teams take by standing on them.
@@ -410,6 +418,9 @@ func (s *Set) Check() error {
 	}
 	if r.RecallTime <= 0 {
 		return fmt.Errorf("rules: recallTime must be above 0")
+	}
+	if m := r.Mount; m.Calm <= 0 || m.Channel <= 0 || m.Speed <= 0 {
+		return fmt.Errorf("rules: mount needs calm, channel and speed above 0")
 	}
 	if r.Pings.Burst < 1 || r.Pings.Every <= 0 {
 		return fmt.Errorf("rules: pings need a burst of 1 or more, and every above 0")

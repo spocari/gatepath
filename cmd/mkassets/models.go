@@ -548,6 +548,44 @@ func units() []stack {
 			g.box(steel, 10+4*p.strike, 0, 3, 4, 6.5, 10.5)
 		}))
 	}
+	// What heroes ride: a strider, a long lizard with a saddle in its side's
+	// colour. Whoever sits on it is drawn from the saddle up.
+	for _, s := range sides {
+		out = append(out, animated("strider"+s.suffix, 26, 16, func(g *grid, p pose) {
+			b := p.bob
+			hide, belly := hex(0xeadfc6), hex(0xb0583a)
+			for _, k := range []float64{-1, 1} { // legs, the far pair the other way about
+				for _, x := range []float64{-4.5, 5} {
+					way := p.stride * k
+					if x < 0 {
+						way = -way
+					}
+					g.box(hide.mul(0.75), x+2.6*way, 5*k, 2.4, 2.2, 0, 3.4)
+					g.box(hide.mul(0.85), x+1.2*way, 4.4*k, 3, 2.4, 3, 6+b)
+					g.box(belly, x+1+2.6*way, 5*k, 3.6, 2.6, 0, 1)
+				}
+			}
+			for i := range 6 { // the tail, swinging as it goes
+				t := float64(i) / 5
+				g.ball(hide.mul(0.95), -7-5*t, 2.2*p.stride*t, 6+b-1.5*t, 2.2-1*t, 2.3-1.4*t, 2-0.9*t)
+			}
+			g.ball(belly, 0, 0, 5+b, 7.4, 3.6, 2.4)
+			g.ball(hide, -0.5, 0, 6.4+b, 8.2, 4.2, 2.6)
+			g.box(hide, 7.6, 0, 4, 3.4, 6.4+b, 10+b) // neck and head
+			g.ball(hide.mul(1.1), 9.8, 0, 10.4+b, 3, 2.4, 2.2)
+			g.box(belly, 11.8, 0, 1.6, 2.6, 9+b, 10+b)
+			for _, k := range []float64{-1, 1} {
+				g.box(dark, 10.4, 2.2*k, 1.4, 1, 11+b, 12+b)
+			}
+			for i := range 3 { // a crest
+				g.box(belly, 8.4-1.6*float64(i), 0, 1.4, 1, 11.6+b-float64(i), 14+b-float64(i))
+			}
+			g.box(s.deep, -0.5, 0, 7.4, 9.4, 5+b, 8+b)
+			g.box(s.main, -0.5, 0, 6, 8.6, 8+b, 9.4+b)
+			g.box(s.main, -3.6, 0, 1.6, 6.4, 9+b, 10.6+b)
+			g.box(s.main, 7.6, 0, 1.4, 4.4, 7+b, 8.4+b) // the collar
+		}))
+	}
 	return out
 }
 

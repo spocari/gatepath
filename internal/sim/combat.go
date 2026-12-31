@@ -69,6 +69,9 @@ func (w *World) sum(u *Unit) {
 		e.rebirth = max(e.rebirth, b.Rebirth)
 		e.silence, e.hide, e.undying = e.silence || b.Silence, e.hide || b.Hide, e.undying || b.Undying
 	}
+	if u.Hero != nil && u.Hero.mounted {
+		haste = max(haste, w.Data.Rules.Mount.Speed)
+	}
 	e.speed = (1 - slow) * (1 + haste)
 	e.healed = 1 - min(cut, 1)
 	e.taken *= 1 + vuln
@@ -222,6 +225,8 @@ func (w *World) hit(src, u *Unit, amount float64, c cause) float64 {
 	u.HP -= left
 	if u.Hero != nil {
 		u.Hero.recall, u.Hero.take = 0, 0
+		w.dismount(u)
+		w.embroil(u)
 		w.remember(src, u, amount, c)
 	}
 	if u.eff.sleep {
@@ -240,6 +245,7 @@ func (w *World) hit(src, u *Unit, amount float64, c cause) float64 {
 		w.emit(Event{Kind: EvHit, Unit: u.ID, Src: id, Arg: spellish, Value: amount, Pos: u.Pos()})
 	}
 	if src != nil && src.Team != u.Team {
+		w.embroil(src)
 		src.revealed[u.Team] = max(src.revealed[u.Team], w.Data.Rules.RevealTime)
 		if src.Owner != 0 && w.byID[src.Owner] != nil {
 			u.blame(src.Owner, w.Time) // what it does counts as its hero's
@@ -359,6 +365,10 @@ func (w *World) heal(src, u *Unit, amount float64, quiet bool) float64 {
 
 // apply puts effects on u for src. scale is the level's worth.
 func (w *World) apply(src, u *Unit, es []data.Effect, scale float64, tag uint8, from Vec) {
+	if src != nil && src.Team != u.Team && len(es) > 0 { // even if it does no damage
+		w.embroil(src)
+		w.embroil(u)
+	}
 	for i := range es {
 		e := es[i]
 		if !u.Alive {
@@ -579,6 +589,8 @@ func (w *World) attack(u, v *Unit) bool {
 	}
 	u.Target = v.ID
 	if u.Reload <= 0 && u.Stats.Every > 0 {
+		w.dismount(u)
+		w.embroil(u)
 		pace := 1 / u.eff.attackSpeed
 		u.Swing = max(u.Stats.Windup*pace, w.Dt)
 		u.Reload = u.Stats.Every * pace

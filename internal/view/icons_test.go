@@ -67,7 +67,7 @@ func TestIcons(t *testing.T) {
 	for _, n := range refusals {
 		need("refusal", n)
 	}
-	for _, n := range []string{"stone", "cannon", "spring", "orb", "aram", "map", "dice", "gate"} {
+	for _, n := range []string{"stone", "cannon", "spring", "orb", "aram", "map", "dice", "gate", "recall", "mount"} {
 		need("maps", n)
 	}
 	for _, n := range []string{"party", "befriend", "more"} {

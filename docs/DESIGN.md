@@ -335,6 +335,32 @@ so do walking, attacking, casting, a stun and a push. Then it starts over when
 the player asks again. There is no cooldown. Who sees the hero sees it going.
 Bots use it when they are hurt and nobody is near.
 
+### Mounts
+
+A hero out of combat for 5 seconds can stand still for 3 to mount up, and then
+goes 40% faster (`mount` in `rules.json`: `calm`, `channel`, `speed`). It is
+haste like any other: only the strongest counts, and slows work on it.
+
+- **What ends it**, and breaks the 3 seconds off: any damage, through a shield
+  too; a stun, sleep, taunt or root; starting a basic attack; any ability or pickup used, helpful ones too; and
+  being moved by anything but its own feet: a push, a pull, a change of places, a
+  team mate's dash, a spring, the return to spawn. Walking
+  breaks off the 3 seconds only. A slow leaves a hero mounted, but as an
+  enemy's effect it is combat, so it breaks the 3 seconds off. Dying ends it.
+- **Combat** is being hurt, hurting somebody, attacking, using an ability, and
+  putting an effect on an enemy or getting one from them. What a hero summoned
+  fights on its own. Being moved without an enemy in it isn't combat, so
+  one can mount up again at once.
+- **Without an order a mounted hero attacks nobody**, or it would get off
+  whenever a creep came by. Told to attack, also along the way, it does.
+- Touching orbs, taking a pickup and standing on a point go on as on foot.
+- **It pays on long ways only.** The 3 seconds are won back only on a way that
+  takes 10.5 seconds on foot, some 40 tiles, about half a map. For shorter ones it is worth it when one
+  stands still anyway: getting well at spawn, or before the match begins. That is
+  when bots do it, and for ways longer than that.
+
+Everybody who sees the hero sees it mounting and mounted.
+
 ### Sight
 
 A team sees what its heroes, creeps and structures see. Walls block sight.

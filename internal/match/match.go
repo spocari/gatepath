@@ -496,6 +496,11 @@ func (m *Match) see(team int) *proto.Snapshot {
 			if u.Hold() < 0 {
 				p.Bits |= proto.BitDash
 			}
+			if t := w.Mounting(u); t == 1 {
+				p.Bits |= proto.BitMounted
+			} else if t > 0 {
+				p.Bits |= proto.BitMounting
+			}
 		}
 		s.Units = append(s.Units, p)
 	}
@@ -558,7 +563,8 @@ func (m *Match) self(i int) proto.Self {
 	u := m.w.Heroes[i]
 	h := u.Hero
 	return proto.Self{Ack: m.seats[i].ack, Pos: u.Pos(), Speed: u.Speed(), Hold: u.Hold(), Alive: u.Alive, Respawn: h.Respawn,
-		Level: uint8(min(h.Level, 255)), XP: h.XP / m.w.Need(h.Level), Home: m.w.Returning(u), Take: m.w.Taking(u), Held: pickup(h.Held), Ready: h.Ready}
+		Level: uint8(min(h.Level, 255)), XP: h.XP / m.w.Need(h.Level), Home: m.w.Returning(u), Take: m.w.Taking(u),
+		Mount: m.w.Mounting(u), Fray: m.w.Fray(u), Held: pickup(h.Held), Ready: h.Ready}
 }
 
 // heard is what a team is told of the last step's events.

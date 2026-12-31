@@ -1,6 +1,6 @@
 # Protocol
 
-Version 16 (`proto.Version`). Raise it whenever an older client would misread
+Version 17 (`proto.Version`). Raise it whenever an older client would misread
 a newer server; client, lobby and self-hosted machines are refused if theirs
 differs. `internal/proto` is the reference, and holds each layout once for
 both reading and writing.
@@ -138,16 +138,16 @@ new client.
 ### Orders
 
 One a tick, 30 a second: idle, walk a way, walk to a point, attack-move,
-attack a unit, stop, return to spawn. The last carries a number of the
-client's own: one that was broken off starts again only under another. The server carries one out each tick and acknowledges
+attack a unit, stop, return to spawn, mount up. The last two carry a number of the
+client's own, counted for both together: one that was broken off starts again only under another. The server carries one out each tick and acknowledges
 its number in the next snapshot. The client then takes the server's position
 and carries out again what came after.
 
 ### Snapshots
 
 15 a second: the player's own hero in full (exact position, speed, how long
-it can't move, cooldowns, how far a return to spawn or taking a pickup is, the
-pickup held), the seconds left until the match begins, then every unit, projectile and area effect the
+it can't move, cooldowns, how far a return to spawn, taking a pickup or mounting
+up is, with 1 for mounted, how much of the wait after combat is left, the pickup held), the seconds left until the match begins, then every unit, projectile and area effect the
 **team** can see. A shell from a map's cannon (look 255) everybody sees: it flies
 from one known place to another. Positions are in 1/256 tile. An ordinary one fits a
 datagram; longer ones are cut in parts of 1100 bytes, and one with a part

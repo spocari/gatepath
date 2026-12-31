@@ -406,6 +406,53 @@ func TestRecallOverTheNetwork(t *testing.T) {
 	}
 }
 
+// Mounting up as the client asks for it: it sees itself at it, then mounted,
+// and predicts the faster walk.
+func TestMountOverTheNetwork(t *testing.T) {
+	t.Parallel()
+	m, ctx := start(t)
+	a := join0(t, m, ctx, "a", func() bool { return rand.Float64() < 0.2 })
+	b := join0(t, m, ctx, "b", nil)
+	w := m.World()
+	w.Heroes[0].Move.Place(nav.Vec{X: 8, Y: 60})
+	foot := w.Heroes[0].Speed()
+	go m.Run(ctx)
+	at, seen := 0.0, false
+	r := w.Data.Rules.Mount
+	drive := func(secs float64, o nav.Order, each func()) {
+		tick(time.Duration(secs*float64(time.Second)), func() {
+			a.Update(o)
+			b.Update(nav.Order{})
+			if a.Last() != nil {
+				each()
+			}
+		})
+	}
+	drive(r.Channel+0.8, nav.Order{Kind: nav.Mount, Target: 7}, func() {
+		s := a.Last()
+		if s.Self.Mount < 1 {
+			at = max(at, s.Self.Mount)
+		}
+		for _, u := range s.Units {
+			seen = seen || u.ID == a.Welcome.Seats[0].Unit && u.Bits&proto.BitMounting != 0
+		}
+	})
+	if a.Err != nil {
+		t.Fatal(a.Err)
+	}
+	if s := a.Last().Self; s.Mount != 1 || at < 0.8 || !seen || s.Speed < foot*(1+r.Speed)-0.01 {
+		t.Errorf("mount %.2f after %.2f, shown at it %v, speed %.2f from %.2f", s.Mount, at, seen, s.Speed, foot)
+	}
+	off, last := 0.0, a.Me()
+	drive(1, nav.Order{Kind: nav.Dir, At: nav.Vec{Y: -1}}, func() {
+		off = max(off, a.Me().Dist(last)) // a jump would be a correction
+		last = a.Me()
+	})
+	if most := foot * (1 + r.Speed) / float64(w.Data.Rules.TickRate) * 2; off > most {
+		t.Errorf("it jumped %.2f in one tick, more than %.2f", off, most)
+	}
+}
+
 // A player's own prediction stops at the shut gate, as the server does, and
 // goes through it once the match begins.
 func TestWarmUpOverTheNetwork(t *testing.T) {

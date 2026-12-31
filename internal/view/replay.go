@@ -328,7 +328,7 @@ func (h *hud) layFilmBar() {
 	a, on := h.m.a, h.m.film != nil
 	e := h.doc.ByID("film")
 	showFlex(e, on)
-	for _, id := range []string{"ping", "recall", "net"} {
+	for _, id := range []string{"ping", "recall", "mount", "net"} {
 		show(h.doc.ByID(id), !on)
 	}
 	if !on {

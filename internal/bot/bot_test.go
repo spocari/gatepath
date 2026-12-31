@@ -246,6 +246,25 @@ func TestBotsReturnToSpawn(t *testing.T) {
 	}
 }
 
+// A bot mounts up while it gets well at spawn, and for a long way, but not for
+// a short one.
+func TestBotsMount(t *testing.T) {
+	w, run := team(t)
+	u := w.Heroes[1]
+	put(w, 1, w.SpawnPoint(0, 1))
+	u.HP = u.Stats.Health * 0.2
+	mounted := false
+	run(w.Data.Rules.Mount.Channel+3, func() { mounted = mounted || w.Mounting(u) == 1 })
+	if !mounted {
+		t.Error("it walks all the way")
+	}
+	b := &Brain{Seat: 1}
+	at := w.SpawnPoint(0, 1)
+	if b.farOff(w, u, at.Add(sim.Vec{Y: -5})) || !b.farOff(w, u, w.SpawnPoint(1, 1)) {
+		t.Error("it can't tell far from near")
+	}
+}
+
 // A bot takes a pickup that lies near, and uses it once there is reason to.
 func TestBotsUsePickups(t *testing.T) {
 	w, run := team(t)

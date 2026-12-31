@@ -76,6 +76,8 @@ func (w *World) Cast(seat, slot int, aim Vec, target uint16) Refusal {
 	}
 	u.Swing = 0
 	w.show(u)
+	w.dismount(u)
+	w.embroil(u)
 	if held {
 		h.Held = -1
 	} else {
@@ -187,6 +189,7 @@ func (w *World) release(u *Unit, c casting) {
 			for _, x := range []*Unit{u, v} {
 				x.Move.Clear()
 				x.Swing, x.shove = 0, Vec{}
+				w.dismount(x)
 			}
 			u.Move.Place(w.Grid.Nearest(u.Team, b))
 			v.Move.Place(w.Grid.Nearest(v.Team, a))

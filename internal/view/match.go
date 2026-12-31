@@ -31,6 +31,7 @@ var (
 	painCol  = color.RGBA{255, 92, 84, 255}
 	goldCol  = color.RGBA{255, 214, 102, 255}
 	homeCol  = color.RGBA{150, 230, 255, 255} // of returning to spawn
+	mountCol = color.RGBA{232, 196, 120, 255} // of mounting up
 )
 
 // heroCol is the colour of a hero's magic.
@@ -72,7 +73,7 @@ type matchScene struct {
 	shake    float64
 	units    []proto.Unit
 	names    map[uint16]string
-	homing   uint16          // the last try to return to spawn
+	homing   uint16          // the last try to return to spawn or to mount up
 	homeAt   int             // and the tick it began on
 	hauls    map[uint16]haul // who hangs on a hook
 	over     int             // winner, -1 before the end
@@ -204,6 +205,9 @@ func (m *matchScene) tick() {
 	}
 	if m.order.Kind == nav.Home && m.ticks > m.homeAt+30 && m.returning() == 0 {
 		m.order = nav.Order{} // there, or broken off
+	}
+	if t := m.mounting(); m.order.Kind == nav.Mount && m.ticks > m.homeAt+30 && (t == 0 || t == 1) {
+		m.order = nav.Order{}
 	}
 	was := math.Ceil(m.wait())
 	c.Update(m.order)
@@ -453,6 +457,17 @@ func (m *matchScene) event(e *proto.Event) {
 		} else {
 			snd.play("cast", 0.4*m.loud(e.Pos))
 		}
+	case sim.EvMount:
+		switch e.Arg {
+		case 1:
+			m.fx.ring(e.Pos, 1.3, mountCol, 0.5, true)
+			m.fx.burst(e.Pos, 16, 2.5, mountCol)
+			snd.play("mount", 0.8*m.loud(e.Pos))
+		case 2:
+			m.fx.burst(e.Pos, 14, 3, dustCol)
+		default:
+			snd.play("cast", 0.3*m.loud(e.Pos))
+		}
 	case sim.EvSpring:
 		m.sprung(e)
 	case sim.EvOrb:
@@ -589,6 +604,9 @@ func (m *matchScene) control() {
 	if key(ebiten.KeyB) {
 		m.goHome()
 	}
+	if key(ebiten.KeyZ) {
+		m.mountUp()
+	}
 	if key(ebiten.KeyS) {
 		m.order = nav.Order{Kind: nav.Stop}
 	}
@@ -608,6 +626,38 @@ func (m *matchScene) goHome() {
 func (m *matchScene) returning() float64 {
 	if l := m.c.Last(); l != nil && l.Self.Alive {
 		return l.Self.Home
+	}
+	return 0
+}
+
+// mountUp starts mounting up, if the hero has been out of combat for long
+// enough.
+func (m *matchScene) mountUp() {
+	if !m.alive() || m.mounting() > 0 {
+		return
+	}
+	if m.fray() > 0 {
+		m.say(sign{icon: "sword", col: &painCol}, sign{icon: "hourglass", col: &painCol})
+		m.a.snd.play("no", 0.6)
+		return
+	}
+	m.homing++
+	m.homeAt = m.ticks
+	m.order = nav.Order{Kind: nav.Mount, Target: m.homing}
+}
+
+// mounting is how much of mounting up is done, 0 to 1, and 1 while mounted.
+func (m *matchScene) mounting() float64 {
+	if l := m.c.Last(); l != nil && l.Self.Alive {
+		return l.Self.Mount
+	}
+	return 0
+}
+
+// fray is how much of the time is left until the hero is out of combat.
+func (m *matchScene) fray() float64 {
+	if l := m.c.Last(); l != nil && l.Self.Alive {
+		return l.Self.Fray
 	}
 	return 0
 }
@@ -1418,7 +1468,22 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		y -= cam.tile * max(0.5, lift)
 		m.fx.burst(u.Pos, 1, 0.5, heroCol(m.c.Set, int(u.Type)))
 	}
-	m.a.models.unit(dst, u.ID, m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, m.ticks*2+btoi(!m.half), u.Flags&sim.FlagHide != 0)
+	tick, faint := m.ticks*2+btoi(!m.half), u.Flags&sim.FlagHide != 0
+	if u.Bits&(proto.BitMounted|proto.BitMounting) != 0 {
+		steed, there := "strider_them", u.Bits&proto.BitMounted != 0
+		if int(u.Team) == m.c.Team {
+			steed = "strider_us"
+		}
+		m.a.models.unit(dst, riding|uint32(u.ID), steed, anim, x, y, cam.angle(u.Face), cam.tile*steedSize, tick, faint || !there)
+		if there {
+			y -= cam.tile * saddle
+			anim = "idle" // it sits
+			if u.Bits&proto.BitWalk != 0 && m.ticks%5 == 0 {
+				m.fx.burst(u.Pos, 1, 0.6, dustCol)
+			}
+		}
+	}
+	m.a.models.unit(dst, uint32(u.ID), m.model(u), anim, x, y, cam.angle(u.Face), cam.tile, tick, faint)
 	if u.Kind == uint8(sim.Creep) && m.c.Set.Units[u.Type].Tend > 0 {
 		m.drawTending(u)
 	}
@@ -1462,6 +1527,13 @@ func (m *matchScene) drawUnit(dst *ebiten.Image, u *proto.Unit, x, y float64) {
 		}
 	}
 }
+
+// steedSize is how much bigger than heroes what they ride is drawn, and saddle
+// how high up they sit on it, in tiles.
+const steedSize, saddle = 1.65, 0.68
+
+// dustCol is what a steed kicks up.
+var dustCol = color.RGBA{196, 176, 140, 255}
 
 // steamCol is what comes off somebody with something about to go off on them.
 var steamCol = color.RGBA{236, 232, 222, 255}
@@ -1542,6 +1614,9 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	case sim.Core:
 		w, h, high = t*3.2, 7, 3.3
 	}
+	if u.Bits&proto.BitMounted != 0 {
+		high += saddle
+	}
 	x, y := m.cam.screen(u.Pos, high+m.aloft(u))
 	x, y = math.Round(x-w/2), math.Round(y)
 	col := usCol
@@ -1573,7 +1648,10 @@ func (m *matchScene) drawBar(dst *ebiten.Image, u *proto.Unit) {
 	if k == 0 {
 		k, busy = m.taking(), goldCol
 	}
-	if u.ID == m.me() && k > 0 { // how far its return to spawn is, or taking a pickup
+	if t := m.mounting(); k == 0 && t < 1 {
+		k, busy = t, mountCol
+	}
+	if u.ID == m.me() && k > 0 { // how far its return to spawn is, or taking a pickup, or mounting
 		rect(x-1, y+h+7, w+2, 5, color.RGBA{12, 12, 18, 230})
 		rect(x, y+h+8, w*k, 3, busy)
 	}

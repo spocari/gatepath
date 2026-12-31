@@ -105,6 +105,7 @@ func sounds() []sound {
 		{"hit", sweep("hit", "square", 0.12, 240, 90, 26, 0.45), []int{0}, 40},
 		{"cast", sweep("cast", "tri", 0.3, 320, 900, 8, 0.15), []int{0}, 40},
 		{"dash", sweep("dash", "sine", 0.32, 300, 1200, 8, 0.7), []int{0}, 40},
+		{"mount", sweep("hoof", "sine", 0.11, 260, 110, 22, 0.35), []int{0, 5, x, 0, 5, x, 2, 7}, 46},
 		{"blast", sweep("blast", "saw", 0.5, 170, 40, 7, 0.55), []int{0}, 50},
 		{"heal", bell, []int{0, x, 4, x, 7, x, 12}, 30},
 		{"ult", bell, []int{-12, x, -5, x, 0, x, 7, x, 12, x, 19}, 46},

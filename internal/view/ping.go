@@ -1,6 +1,7 @@
 package view
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -270,7 +271,6 @@ func (m *matchScene) drawWheel(dst *ebiten.Image) {
 	label(dst, word, max(half, min(float64(m.a.w)-half, x)), y-float64(r)-36, 1, fade(pings[now].col, 1))
 }
 
-// paintPing draws the ping button.
 // paintRecall is the button for going back to spawn, filling up on the way.
 func (h *hud) paintRecall(dst *ebiten.Image, r image.Rectangle) {
 	m := h.m
@@ -286,6 +286,34 @@ func (h *hud) paintRecall(dst *ebiten.Image, r image.Rectangle) {
 	}
 }
 
+// paintMount is the button for mounting up. It fills up on the way, stays lit
+// while mounted, and is dark with the seconds to go after combat.
+func (h *hud) paintMount(dst *ebiten.Image, r image.Rectangle) {
+	m := h.m
+	x, y, rad := float32(r.Min.X+r.Max.X)/2, float32(r.Min.Y+r.Max.Y)/2, float32(r.Dx())/2-2
+	t, wait := m.mounting(), m.fray()
+	back, edge, k := color.NRGBA{16, 20, 28, 210}, shade(mountCol, 0.6), look{}
+	switch {
+	case t == 1:
+		back, edge = color.NRGBA{84, 62, 22, 240}, mountCol
+	case wait > 0:
+		edge, k.faint = shade(mountCol, 0.35), 0.65
+	}
+	vector.FillCircle(dst, x, y, rad, back, true)
+	vector.StrokeCircle(dst, x, y, rad, 2, edge, true)
+	if t > 0 && t < 1 {
+		arc(dst, float64(x), float64(y), float64(rad), -math.Pi/2, -math.Pi/2+2*math.Pi*t, 3, mountCol)
+	}
+	m.a.icons.draw(dst, "mount", float64(x), float64(y), 1, k)
+	if wait > 0 && t == 0 {
+		label(dst, fmt.Sprint(int(math.Ceil(wait*m.c.Set.Rules.Mount.Calm))), float64(x), float64(y)-6, 1, color.NRGBA{255, 246, 220, 255})
+	}
+	if !m.a.in.touch {
+		label(dst, "Z", float64(r.Min.X)+5, float64(r.Max.Y)-12, 1, color.NRGBA{255, 246, 220, 255})
+	}
+}
+
+// paintPing draws the ping button.
 func (h *hud) paintPing(dst *ebiten.Image, r image.Rectangle) {
 	x, y, rad := float32(r.Min.X+r.Max.X)/2, float32(r.Min.Y+r.Max.Y)/2, float32(r.Dx())/2-2
 	back, edge := color.NRGBA{16, 20, 28, 210}, shade(pings[sim.Look].col, 0.7)

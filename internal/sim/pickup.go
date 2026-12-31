@@ -83,7 +83,7 @@ func (w *World) spotUnder(u *Unit) *Spot {
 // from taking a pickup.
 func (w *World) occupied(u *Unit) bool {
 	h := u.Hero
-	return !u.Alive || u.Walking || u.Swing > 0 || h.cast != nil || h.dash != nil || h.recall > 0 ||
+	return !u.Alive || u.Walking || u.Swing > 0 || h.cast != nil || h.dash != nil || h.recall > 0 || h.mounting > 0 ||
 		u.shove != (Vec{}) || u.hauler != 0 || u.eff.stun || u.eff.taunt != 0 || u.eff.hide
 }
 

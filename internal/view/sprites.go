@@ -13,7 +13,7 @@ import (
 type models struct {
 	units, works ebistack.Sheet
 	names        map[string]*ebistack.Sheet
-	sprites      map[uint16]*sprite // by unit
+	sprites      map[uint32]*sprite // by unit, and riding and its id for what one rides
 	loose        map[string]*ebistack.Sprite
 	still        map[string]*ebiten.Image // models that never move, drawn once
 	tile         float64
@@ -28,7 +28,7 @@ type sprite struct {
 }
 
 func loadModels() (*models, error) {
-	m := &models{names: map[string]*ebistack.Sheet{}, sprites: map[uint16]*sprite{}, loose: map[string]*ebistack.Sprite{},
+	m := &models{names: map[string]*ebistack.Sheet{}, sprites: map[uint32]*sprite{}, loose: map[string]*ebistack.Sprite{},
 		still: map[string]*ebiten.Image{}}
 	for name, s := range map[string]*ebistack.Sheet{"units.png": &m.units, "works.png": &m.works} {
 		b, err := assets.FS.ReadFile(name)
@@ -57,8 +57,11 @@ func flat(x, y float64) *ebiten.DrawImageOptions {
 	return op
 }
 
+// riding marks the sprites of what units ride.
+const riding = 1 << 16
+
 // unit draws a moving unit.
-func (m *models) unit(dst *ebiten.Image, id uint16, model, anim string, x, y, angle, tile float64, tick int, faint bool) {
+func (m *models) unit(dst *ebiten.Image, id uint32, model, anim string, x, y, angle, tile float64, tick int, faint bool) {
 	if m.names[model] == nil {
 		return
 	}

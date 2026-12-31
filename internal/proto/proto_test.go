@@ -11,7 +11,7 @@ import (
 
 func snapshot(units int) *Snapshot {
 	s := &Snapshot{Tick: 900, Wait: 7.25, Gates: 5, Exposed: 2,
-		Self: Self{Ack: 77, Pos: nav.Vec{X: 1.25, Y: 70.5}, Speed: 3.75, Hold: -1, Alive: true, Level: 6, Held: 2, Take: 1, Ready: [4]float64{0, 1.5, 12, 60}}}
+		Self: Self{Ack: 77, Pos: nav.Vec{X: 1.25, Y: 70.5}, Speed: 3.75, Hold: -1, Alive: true, Level: 6, Held: 2, Take: 1, Mount: 1, Ready: [4]float64{0, 1.5, 12, 60}}}
 	for i := range units {
 		s.Units = append(s.Units, Unit{ID: uint16(i + 1), Kind: uint8(i % 5), Team: uint8(i % 2), Type: 2,
 			Pos: nav.Vec{X: float64(i), Y: 3.5}, HP: 50, Max: 100})

@@ -169,6 +169,7 @@ const (
 	EvShell                     // a shell of team Arg's came down on Unit at Pos
 	EvSpring                    // a spring at Pos threw Unit; with Arg 1 it came down there
 	EvOrb                       // Unit took a healing orb at Pos
+	EvMount                     // Unit began to mount up at Pos; with Arg 1 it did, with 2 it is on foot again
 )
 
 // Event is something that happened in a step, for clients to show and

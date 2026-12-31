@@ -22,7 +22,7 @@ import (
 )
 
 // Version changes whenever an older client would misread a newer server.
-const Version = 16
+const Version = 17
 
 // Message types.
 const (
@@ -220,6 +220,8 @@ const (
 	BitSwing
 	BitCast
 	BitDash
+	BitMounting // about to be mounted
+	BitMounted
 )
 
 // Shot is a projectile in a snapshot.
@@ -269,6 +271,8 @@ type Self struct {
 	XP      float64 // 0..1 of the way to the next level
 	Home    float64 // 0..1 of a return to spawn, 0 without one
 	Take    float64 // 0..1 of taking a pickup, the same
+	Mount   float64 // 0..1 of mounting up, 0 when not at it, 1 once mounted
+	Fray    float64 // 0..1 of the time to go until it counts as out of combat and can mount
 	Held    uint8   // the pickup it can cast, an index in Set.Pickups, or NoPickup
 	Ready   [4]float64
 }
@@ -436,7 +440,7 @@ func (o *SeqOrder) code(c *coder) {
 	switch o.Kind {
 	case nav.Dir, nav.Point, nav.AttackMove:
 		c.exact(&o.At)
-	case nav.Attack, nav.Home:
+	case nav.Attack, nav.Home, nav.Mount:
 		c.u16(&o.Target)
 	}
 }
@@ -517,6 +521,8 @@ func (s *Snapshot) code(c *coder) {
 	c.fix16(&s.Self.XP, 60000)
 	c.fix8(&s.Self.Home, 255)
 	c.fix8(&s.Self.Take, 255)
+	c.fix8(&s.Self.Mount, 255)
+	c.fix8(&s.Self.Fray, 255)
 	c.u8(&s.Self.Held)
 	for i := range s.Self.Ready {
 		c.fix16(&s.Self.Ready[i], 100)

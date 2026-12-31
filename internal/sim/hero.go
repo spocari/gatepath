@@ -33,7 +33,10 @@ type HeroState struct {
 	casts        int
 	calls        float64 // pings it may make now
 	recall       float64 // seconds until it is back at spawn, 0 without a return under way
-	tried        uint16  // the last Home order acted on: one broken off doesn't start again
+	mounting     float64 // seconds until it is mounted, 0 when not at it
+	mounted      bool
+	fray         float64 // seconds until it counts as out of combat
+	tried        uint16  // the last Home or Mount order acted on: one broken off doesn't start again
 }
 
 // Score is what the scoreboard shows.
@@ -120,6 +123,7 @@ func (w *World) stepHero(u *Unit) {
 	if !w.Warming() {
 		w.gain(u, w.Data.Rules.XPPassive*dt)
 	}
+	h.fray = max(0, h.fray-dt)
 	if !u.Alive {
 		h.recall = 0
 		h.Respawn -= dt
@@ -132,8 +136,17 @@ func (w *World) stepHero(u *Unit) {
 		w.heal(nil, u, u.Stats.Health*w.Data.Rules.FountainHeal*dt, true)
 	}
 	u.Walking = false
-	if h.Order.Kind != nav.Home || h.dash != nil || h.cast != nil || u.shove != (Vec{}) || u.hauler != 0 || u.eff.stun || u.eff.taunt != 0 {
+	moved := h.dash != nil || u.shove != (Vec{}) || u.hauler != 0
+	held := u.eff.stun || u.eff.taunt != 0
+	busy := moved || held || h.cast != nil
+	if h.Order.Kind != nav.Home || busy {
 		h.recall = 0
+	}
+	if h.Order.Kind != nav.Mount || busy {
+		h.mounting = 0
+	}
+	if moved || held || u.eff.root {
+		w.dismount(u)
 	}
 	if h.dash != nil {
 		u.shove = Vec{}
@@ -198,13 +211,16 @@ func (w *World) stepHero(u *Unit) {
 		} else {
 			w.walk(u, o.At, 0.05)
 		}
-	case nav.Home:
-		if w.stepRecall(u) {
+	case nav.Home, nav.Mount:
+		if o.Kind == nav.Home && w.stepRecall(u) || o.Kind == nav.Mount && w.stepMount(u) {
 			return
 		}
 		fallthrough // broken off: like any hero without an order
 	case nav.Idle:
 		u.Move.Clear()
+		if h.mounted { // it gets off to attack only when told to
+			return
+		}
 		if v := w.nearest(u, 0); v != nil {
 			w.attack(u, v)
 		}
@@ -232,6 +248,7 @@ func (w *World) stepRecall(u *Unit) bool {
 	}
 	h.recall, h.Order = 0, nav.Order{}
 	w.emit(Event{Kind: EvRecall, Unit: u.ID, Arg: 1, Pos: u.Pos()})
+	w.dismount(u)
 	u.Move.Place(home)
 	w.emit(Event{Kind: EvRecall, Unit: u.ID, Arg: 1, Pos: home})
 	return true
@@ -295,7 +312,7 @@ func (w *World) revive(u *Unit) {
 	u.HP = u.Stats.Health
 	u.Buffs, u.hurtBy, u.Hero.blows = nil, nil, nil
 	u.Swing, u.Reload, u.Target, u.shove, u.carried, u.hauler = 0, 0, 0, Vec{}, false, 0
-	u.Hero.Respawn, u.Hero.Order = 0, nav.Order{}
+	u.Hero.Respawn, u.Hero.Order, u.Hero.fray = 0, nav.Order{}, 0
 	u.Move.Place(w.SpawnPoint(u.Team, u.Hero.Seat))
 	w.sum(u)
 	w.emit(Event{Kind: EvRespawn, Unit: u.ID, Pos: u.Pos()})
@@ -439,6 +456,7 @@ func (w *World) kill(src, u *Unit) {
 		h.Score.Deaths++
 		w.settle(h)
 		h.cast, h.dash = nil, nil
+		h.mounted, h.mounting = false, 0
 		h.Held, h.take = -1, 0
 		h.Order = nav.Order{}
 		h.Respawn = min(r.RespawnBase+r.RespawnPerLevel*float64(h.Level)+r.RespawnPerMinute*max(0, w.Time/60-r.RespawnGrowsFrom), r.RespawnMax)

@@ -36,6 +36,9 @@ the core. "Gatepath" is a working title.
   you by 15%. It is your team's for 5 seconds, then anybody's.
 - Pickups appear on the map every 75 seconds: a turret, a golem, a healing ward,
   an escape, stronger spells or faster attacks. Stand still on one to take it.
+- Out of combat for 5 seconds, a hero can take 3 to mount up and go 40% faster,
+  until it is hurt, stunned, rooted, attacks, uses an ability or is moved by something,
+  a team mate too.
 - Pings: look here, help, defend, attack, retreat. Bots answer them.
 - Heroes are picked in a lobby of 30 seconds before each match. It begins with
   10 seconds to walk about behind the first gates.
@@ -214,6 +217,7 @@ the game it was made with.
 | Use a pickup | its gold button: tap, or drag to aim | F at the cursor |
 | Ping | ping button, then press a place and slide | hold G or the middle button at a place and slide |
 | Return to spawn | house button, then 5 seconds unhurt and still | B |
+| Mount up | steed button, 5 seconds after combat, then 3 seconds still | Z |
 | Improve | tap the level-up mark, a card, then the card again | 1 2 3 |
 | Talents, taken and to come | tap your level | click your level |
 | Scores and menu | tap the menu | Tab, Esc |

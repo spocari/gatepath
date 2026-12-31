@@ -19,7 +19,7 @@ type Brain struct {
 	home bool
 	call sim.Call // the ping it acts on; the last one, if it is over
 	till float64  // when it is done with it
-	back uint16   // counts its returns to spawn
+	back uint16   // counts its returns to spawn and mountings
 	tryT float64  // no other before this
 }
 
@@ -31,7 +31,11 @@ func (b *Brain) Think(w *sim.World) {
 	u := w.Heroes[b.Seat]
 	h := u.Hero
 	if w.Warming() {
-		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: b.line(w, u)})
+		at := b.line(w, u)
+		if t := w.Mounting(u); t > 0 && t < 1 || t == 0 && u.Pos().Dist(at) < 1 && b.mount(w, u, 0) {
+			return // while it has to wait anyway
+		}
+		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: at})
 		return
 	}
 	if len(h.Picks) > 0 {
@@ -85,6 +89,9 @@ func (b *Brain) Think(w *sim.World) {
 		b.home = false
 	}
 	b.use(w, u, friends, foe, health)
+	if t := w.Mounting(u); t > 0 && t < 1 && len(foes)+foeCreeps == 0 {
+		return // nearly there
+	}
 	if b.home {
 		b.support(w, u, friends)
 		if len(foes) > 0 {
@@ -98,6 +105,9 @@ func (b *Brain) Think(w *sim.World) {
 		}
 		if b.recall(w, u, spawn, len(foes)+foeCreeps) {
 			return
+		}
+		if me.Dist(spawn) < w.Data.Rules.FountainRadius/2 && b.mount(w, u, len(foes)+foeCreeps) {
+			return // while it gets well
 		}
 		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: spawn})
 		return
@@ -143,6 +153,9 @@ func (b *Brain) Think(w *sim.World) {
 		}
 		if call.Pos.Dist(me) > 7 && (foe == nil || foe.Pos().Dist(me) > 5 && foe.Pos().Dist(call.Pos) > 9) {
 			if danger(me) == nil || creeps > 1 || bold {
+				if b.farOff(w, u, call.Pos) && b.mount(w, u, len(foes)+foeCreeps) {
+					return
+				}
 				w.Order(b.Seat, nav.Order{Kind: nav.Point, At: short(w.Grid.Nearest(u.Team, call.Pos), bold)})
 				return
 			}
@@ -220,6 +233,9 @@ func (b *Brain) Think(w *sim.World) {
 		w.Order(b.Seat, nav.Order{Kind: nav.Point, At: b.hold(w, u, lane)})
 		return
 	}
+	if b.farOff(w, u, front) && b.mount(w, u, len(foes)+foeCreeps) {
+		return
+	}
 	if creeps > 1 || bold {
 		for _, v := range w.Units {
 			if v.Alive && v.Team != u.Team && v.Kind.Structure() && w.CanTarget(u, v) && v.Pos().Dist(me) < u.Stats.Range+4 && foeCreeps < 3 {
@@ -258,6 +274,24 @@ func (b *Brain) recall(w *sim.World, u *sim.Unit, spawn sim.Vec, near int) bool 
 	b.back++
 	b.tryT = w.Time + w.Data.Rules.RecallTime + 3
 	w.Order(b.Seat, nav.Order{Kind: nav.Home, Target: b.back})
+	return true
+}
+
+// farOff reports whether a place is so far that standing still to mount up
+// first gets a hero there sooner.
+func (b *Brain) farOff(w *sim.World, u *sim.Unit, to sim.Vec) bool {
+	r := &w.Data.Rules.Mount
+	return u.Pos().Dist(to) > u.Speed()*r.Channel*(1+r.Speed)/r.Speed*1.1
+}
+
+// mount mounts up where nobody is around, and reports whether it is at it.
+func (b *Brain) mount(w *sim.World, u *sim.Unit, near int) bool {
+	if near > 0 || w.Mounting(u) > 0 || w.Fray(u) > 0 || b.tryT != 0 && w.Time < b.tryT { // the clock is below 0 before the match
+		return false
+	}
+	b.back++
+	b.tryT = w.Time + w.Data.Rules.Mount.Channel + 3
+	w.Order(b.Seat, nav.Order{Kind: nav.Mount, Target: b.back})
 	return true
 }
 

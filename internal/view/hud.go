@@ -57,6 +57,7 @@ const hudMarkup = `
 <div id="b4" class="ab" data-slot="4"></div>
 <div id="ping" data-act="ping" data-hint="Ping"></div>
 <div id="recall" data-act="recall" data-hint="Return to spawn: stand still, unhurt"></div>
+<div id="mount" data-act="mount" data-hint="Mount up, a while after combat: stand still. Faster until you are hurt, stunned, rooted, thrown, attack or cast"></div>
 <div id="tip"></div>
 <div id="me"></div>
 <div id="level" data-act="talents" data-hint="Talents"></div>
@@ -77,7 +78,7 @@ const hudCSS = `
 #net { position: absolute; right: 52px; top: 10px; width: 18px; height: 14px; }
 .small { position: absolute; right: 6px; top: 6px; width: 44px; height: 30px; background: #10141ccc; border: 1px solid #39424f; }
 #levelup { position: absolute; }
-.ab, #attack, #ping, #recall { position: absolute; }
+.ab, #attack, #ping, #recall, #mount { position: absolute; }
 #tip { position: absolute; background: #10141cee; border: 1px solid #46536a; padding: 6px; width: 230px; pointer-events: none; }
 #me { position: absolute; pointer-events: none; }
 #drop { position: absolute; left: 50%; translate: -50% 0px; width: 64px; height: 64px; background: #5a1c1ccc; border: 1px solid #ff5c54; }
@@ -106,6 +107,7 @@ func newHUD(m *matchScene) *hud {
 	doc.ByID("mini").Paint = h.paintMini
 	doc.ByID("ping").Paint = h.paintPing
 	doc.ByID("recall").Paint = h.paintRecall
+	doc.ByID("mount").Paint = h.paintMount
 	doc.ByID("me").Paint = h.paintMe
 	doc.ByID("level").Paint = h.paintLevel
 	doc.ByID("levelup").Paint = h.paintLevelUp
@@ -168,17 +170,20 @@ func (h *hud) update() {
 		show(h.doc.ByID("attack"), true)
 		place(h.doc.ByID("ping"), w-52, ht-196, 44)
 		place(h.doc.ByID("recall"), w-112, ht-164, 44)
+		place(h.doc.ByID("mount"), w-166, ht-150, 44)
 	} else {
 		show(h.doc.ByID("attack"), false)
 		place(h.doc.ByID("b4"), max(22, w/2-78-52), ht-26, 40)
 		for i := range 4 {
 			place(h.doc.ByID(fmt.Sprintf("b%d", i)), w/2-78+i*52, ht-32, 48)
 		}
-		place(h.doc.ByID("ping"), w/2-78+4*52, ht-28, 40)
-		if x := w/2 - 78 + 4*52 + 44; x+20 <= w {
-			place(h.doc.ByID("recall"), x, ht-28, 40)
-		} else {
-			place(h.doc.ByID("recall"), x-44, ht-72, 40)
+		x, y := w/2-78+4*52, ht-28
+		for _, id := range []string{"ping", "recall", "mount"} {
+			if x+20 > w { // no more room in this row: on top of it
+				x, y = w/2-78+4*52, y-44
+			}
+			place(h.doc.ByID(id), x, y, 40)
+			x += 44
 		}
 	}
 	me := h.doc.ByID("me")
@@ -621,6 +626,8 @@ func (h *hud) held() {
 		switch e.Attr("data-act") {
 		case "recall":
 			m.goHome()
+		case "mount":
+			m.mountUp()
 		case "open":
 			h.openTalents()
 		case "talents":
